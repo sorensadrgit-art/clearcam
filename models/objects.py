@@ -69,7 +69,8 @@ class OpenCLIP:
     state_dict = safe_load(fetch("https://huggingface.co/roryclear/CLIP-ViT-L-14-laion2B-s32B-b82K/resolve/main/CLIP-ViT-L-14-laion2B-s32B-b82K.safetensors"))
     load_state_dict(self, state_dict)
       
-  def precompute_embedding(self, x):
+  def __call__(self, x):
+    if len(x.shape) == 3:x = x.unsqueeze(0)
     x = self.visual_conv1(x)
     x = x.reshape(x.shape[0], x.shape[1], -1)
     x = x.permute(0, 2, 1)
@@ -119,6 +120,13 @@ class OpenCLIP:
     text_emb = encode_text(self, tokens)
     if realize: return text_emb.numpy()
     return text_emb
+
+  def preprocess(self, img):
+    img = cv2.resize(img, (224, 224), interpolation=cv2.INTER_CUBIC)
+    img = img.astype(np.float32) / 255.0
+    img = (img - 0.5) / 0.5
+    img = np.transpose(img, (2, 0, 1))
+    return img
 
 @TinyJit
 def encode_text(model, text):
@@ -174,13 +182,14 @@ class ObjectFinder:
         self.face = False # todo
         self.jit_cache = {}
 
-    def init_clip(self):
+    def init_clip(self, prewarm=True):
       if self.clip: return
       self.clip = True
       self.model = OpenCLIP()
-      print("prewarming CLIP....")
-      for _ in range(2): _ = self.model._encode_text("text here", realize=True)
-      for _ in range(2): _ = jit_infer(self.model.precompute_embedding, Tensor.rand(1, 3, 224, 224), jit_cache=self.jit_cache).numpy()
+      if prewarm:
+        print("prewarming CLIP....")
+        for _ in range(2): _ = self.model._encode_text("text here", realize=True)
+        for _ in range(2): _ = jit_infer(self.model, Tensor.rand(3, 224, 224), jit_cache=self.jit_cache).numpy()
       print("DONE")
 
     def turn_off_clip(self):
@@ -212,13 +221,6 @@ class ObjectFinder:
                             object_folders.append(date_path)
         return object_folders
 
-    def preprocess(self, img):
-        img = cv2.resize(img, (224, 224), interpolation=cv2.INTER_CUBIC)
-        img = img.astype(np.float32) / 255.0
-        img = (img - 0.5) / 0.5
-        img = np.transpose(img, (2, 0, 1))
-        return img
-
     def preprocess_clip(self, img):
       if type(img) == bytes:
         img = cv2.imdecode(np.frombuffer(img, np.uint8), cv2.IMREAD_COLOR)
@@ -226,7 +228,7 @@ class ObjectFinder:
         img = f"data/cameras{img}"
         img = cv2.imread(img) 
       img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-      return [self.preprocess(img)]
+      return self.model.preprocess(img)
     
     def preprocess_face(self, img):
       if type(img) == bytes: # todo dup of above
@@ -235,101 +237,8 @@ class ObjectFinder:
         img = f"data/cameras{img}"
         img = cv2.imread(img) 
       img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-      if img.shape != (112, 112, 3): img = self.img_to_face(img)
+      if img.shape != (112, 112, 3): img = self.blazeface.preprocess(img)
       return img
-
-    def img_to_face(self, orig):
-        orig_full = orig.copy()
-        h, w = orig.shape[:2]
-        scale = 640 / max(h, w)
-        resized = cv2.resize(orig, (int(w*scale), int(h*scale)))
-        delta_w, delta_h = 640 - resized.shape[1], 640 - resized.shape[0]
-        top, bottom = delta_h // 2, delta_h - (delta_h // 2)
-        left, right = delta_w // 2, delta_w - (delta_w // 2)
-        orig = cv2.copyMakeBorder(resized, top, bottom, left, right, cv2.BORDER_CONSTANT, value=[0,0,0])
-        detections = self.blazeface(Tensor(orig)).numpy()
-        detections = detections[detections[:, 0] != 0]
-        # one face per person for now
-        if detections.shape[0] > 0:
-          y1, x1, y2, x2 = detections[0][:4]
-          left_eye = np.array([detections[0][4], detections[0][5]])
-          right_eye = np.array([detections[0][6], detections[0][7]])
-          x1 -= left; x2 -= left
-          y1 -= top; y2 -= top
-          left_eye -= np.array([left, top])
-          right_eye -= np.array([left, top])
-          x1 /= scale; x2 /= scale
-          y1 /= scale; y2 /= scale
-          left_eye /= scale
-          right_eye /= scale
-
-          if (x2 - x1) < 50: return None
-          TARGET_LEFT_EYE = np.array([38, 51])
-          TARGET_RIGHT_EYE = np.array([73, 51])
-
-          eye_center = (left_eye + right_eye) / 2
-          target_eye_distance = np.linalg.norm(TARGET_RIGHT_EYE - TARGET_LEFT_EYE)
-
-          angle_rad = np.arctan2(right_eye[1] - left_eye[1], right_eye[0] - left_eye[0])
-          angle = np.degrees(angle_rad)
-
-          face_width = x2 - x1
-          face_height = y2 - y1
-
-          crop_size = max(face_width, face_height) * 2.0
-
-          x1_crop = int(eye_center[0] - crop_size / 2)
-          y1_crop = int(eye_center[1] - crop_size / 2)
-          x2_crop = int(eye_center[0] + crop_size / 2)
-          y2_crop = int(eye_center[1] + crop_size / 2)
-
-          orig = orig_full
-          H, W = orig_full.shape[:2]
-          x1_crop = max(0, x1_crop)
-          y1_crop = max(0, y1_crop)
-          x2_crop = min(W, x2_crop)
-          y2_crop = min(H, y2_crop)
-
-          if x2_crop <= x1_crop or y2_crop <= y1_crop: return None
-              
-          cropped = orig[y1_crop:y2_crop, x1_crop:x2_crop]
-          crop_h, crop_w = cropped.shape[:2]
-
-          if crop_h == 0 or crop_w == 0: return None
-          
-          left_eye_crop = left_eye - np.array([x1_crop, y1_crop])
-          right_eye_crop = right_eye - np.array([x1_crop, y1_crop])
-
-          rot_mat = cv2.getRotationMatrix2D((crop_w/2, crop_h/2), angle, 1.0)
-
-          cos_a = np.abs(rot_mat[0, 0])
-          sin_a = np.abs(rot_mat[0, 1])
-          new_w = int(crop_h * sin_a + crop_w * cos_a)
-          new_h = int(crop_h * cos_a + crop_w * sin_a)
-          
-          rot_mat[0, 2] += (new_w / 2) - crop_w / 2
-          rot_mat[1, 2] += (new_h / 2) - crop_h / 2
-          
-          rotated = cv2.warpAffine(cropped, rot_mat, (new_w, new_h))
-  
-          left_eye_rot = rot_mat[:, :2] @ left_eye_crop + rot_mat[:, 2]
-          right_eye_rot = rot_mat[:, :2] @ right_eye_crop + rot_mat[:, 2]
-
-          rot_eye_distance = np.linalg.norm(right_eye_rot - left_eye_rot)
-          final_scale = target_eye_distance / rot_eye_distance
-          
-          tx = TARGET_LEFT_EYE[0] - left_eye_rot[0] * final_scale
-          ty = TARGET_LEFT_EYE[1] - left_eye_rot[1] * final_scale
-          
-          transform_mat = np.array([[final_scale, 0, tx], [0, final_scale, ty]], dtype=np.float32)
-          
-          face_img = cv2.warpAffine(rotated, transform_mat, (112, 112))
-          
-          face_img = cv2.cvtColor(face_img, cv2.COLOR_RGB2BGR)
-          
-          return face_img
-        
-        return None
 
     def search(self, query=None, top_k=10, cam_name=None, timestamp=None, text_embedding=None, is_face=False):
         embeddings = self.face_embeddings if is_face else self.image_embeddings
@@ -368,32 +277,32 @@ class ObjectFinder:
         return results[:top_k]
 
     def _load_all_embeddings(self, face=False):
-        total_loaded = 0
-        valid_paths = set()
-        cache_filename = "embeddings.pkl"
-        target_embeddings = self.face_embeddings if face else self.image_embeddings
+      total_loaded = 0
+      valid_paths = set()
+      cache_filename = "embeddings.pkl"
+      target_embeddings = self.face_embeddings if face else self.image_embeddings
 
-        for camera_folder in os.listdir(self.base_path):
-          camera_path = os.path.join(self.base_path, camera_folder)
-          if not os.path.isdir(camera_path): continue
-          objects_path = os.path.join(camera_path, "faces" if face else "objects")
-          if not os.path.isdir(objects_path): continue
-          for date_folder in os.listdir(objects_path):
-            date_path = os.path.join(objects_path, date_folder)
-            if not os.path.isdir(date_path): continue
-            cache_file = os.path.join(date_path, cache_filename)
-            if not os.path.exists(cache_file): continue
-            with open(cache_file, "rb") as f: cache = pickle.load(f)
-            folder_embeddings = cache.get("embeddings", {})
-            valid_paths.update(folder_embeddings.keys())
-            target_embeddings.update(folder_embeddings)
-            total_loaded += len(folder_embeddings)
-        stale_keys = set(target_embeddings.keys()) - valid_paths
-        for k in stale_keys: del target_embeddings[k]
+      for camera_folder in os.listdir(self.base_path):
+        camera_path = os.path.join(self.base_path, camera_folder)
+        if not os.path.isdir(camera_path): continue
+        objects_path = os.path.join(camera_path, "faces" if face else "objects")
+        if not os.path.isdir(objects_path): continue
+        for date_folder in os.listdir(objects_path):
+          date_path = os.path.join(objects_path, date_folder)
+          if not os.path.isdir(date_path): continue
+          cache_file = os.path.join(date_path, cache_filename)
+          if not os.path.exists(cache_file): continue
+          with open(cache_file, "rb") as f: cache = pickle.load(f)
+          folder_embeddings = cache.get("embeddings", {})
+          valid_paths.update(folder_embeddings.keys())
+          target_embeddings.update(folder_embeddings)
+          total_loaded += len(folder_embeddings)
+      stale_keys = set(target_embeddings.keys()) - valid_paths
+      for k in stale_keys: del target_embeddings[k]
 
-        if face:
-          self.face_embeddings = target_embeddings
-        else:
-          self.image_embeddings = target_embeddings
+      if face:
+        self.face_embeddings = target_embeddings
+      else:
+        self.image_embeddings = target_embeddings
 
-        print(f"\nTotal {'face' if face else 'image'} embeddings loaded: {total_loaded}")
+      print(f"\nTotal {'face' if face else 'image'} embeddings loaded: {total_loaded}")
