@@ -477,19 +477,32 @@ test('withdrawal cancels and unlocks an independent stalled reader without await
 
 test('withdrawal during GLB decode disposes late assets and never touches the canvas', { timeout: 3000 }, async () => {
   const create = await sceneFactory();
-  const pendingDecode = deferred();
-  const began = deferred();
+  const craniumEntered = deferred(), digitEntered = deferred(), pendingDecode = deferred();
+  const craniumClosed = deferred(), bindingRetired = deferred();
   const retires = cancellation();
-  const { config, calls } = fixture({ onDecode(entry, asset) {
-    if (entry.id === ids[1]) { began.resolve(asset); return pendingDecode.promise; }
-    return asset();
-  } });
+  const { config, calls } = fixture({
+    onThree(binding) {
+      binding.dispose = () => bindingRetired.resolve();
+      return binding;
+    },
+    onDecode(entry, asset) {
+      if (entry.id === ids[1]) { digitEntered.resolve(asset); return pendingDecode.promise; }
+      const early = asset();
+      const close = early.dispose;
+      early.dispose = function () { close.call(this); craniumClosed.resolve(); };
+      craniumEntered.resolve();
+      return early;
+    },
+  });
   const pending = create({ ...config, cancellation: retires.token });
-  const late = await began.promise;
+  // Independent fixture digests can enter the decoders in either order.
+  const [late] = await Promise.all([digitEntered.promise, craniumEntered.promise]);
   retires.abort();
   assert.equal(await pending, null);
+  await craniumClosed.promise;
+  assert.deepEqual(calls.closed, [ids[0]], 'the early asset closes while the late decode is still pending');
   pendingDecode.resolve(late());
-  await nextTurn();
+  await bindingRetired.promise;
   assert.equal(calls.contexts, 0);
   assert.deepEqual([...calls.closed].sort(), ids);
 });
