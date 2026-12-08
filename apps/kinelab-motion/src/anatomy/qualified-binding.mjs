@@ -11,13 +11,17 @@ function effectiveDescriptor(value, key) {
   return undefined;
 }
 
-// Match the pack decoder's native-Promise boundary. The intrinsic checks the
-// Promise brand; a raw binding is never passed to await or Promise.resolve.
+// The intrinsic checks the Promise brand; a raw binding is never passed to
+// await or Promise.resolve.
 export function bindingCompletion(result, takeBinding) {
   try {
     const constructor = effectiveDescriptor(result, 'constructor');
-    if (!constructor || !Object.hasOwn(constructor, 'value') || constructor.value !== NativePromise ||
-        !nativeSpecies || Object.getOwnPropertyDescriptor(NativePromise, Symbol.species)?.get !== nativeSpecies) return null;
+    if (!constructor || !Object.hasOwn(constructor, 'value')) return null;
+    if (constructor.value === undefined) {
+      // An own undefined constructor selects the intrinsic's default species.
+      if (!Object.hasOwn(result, 'constructor') || Object.getPrototypeOf(result) !== NativePromise.prototype) return null;
+    } else if (constructor.value !== NativePromise || !nativeSpecies ||
+        Object.getOwnPropertyDescriptor(NativePromise, Symbol.species)?.get !== nativeSpecies) return null;
     return Reflect.apply(nativeThen, result, [takeBinding]);
   } catch { return null; }
 }

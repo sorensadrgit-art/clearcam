@@ -544,15 +544,47 @@ test('invalid runtime bindings release claimed leases while an unlabeled binding
   assert.deepEqual(calls.tasks, []);
 });
 
-for (const mode of ['throwing accessor', 'inherited callable']) {
+for (const mode of ['fulfills', 'fulfills after withdrawal', 'rejects after withdrawal']) {
+  test(`a native Vision Promise with undefined constructor ${mode}`, { timeout: 3000 }, async () => {
+    const make = await ownerFactory();
+    const started = deferred(), completion = deferred();
+    const live = mode === 'fulfills', rejects = mode === 'rejects after withdrawal';
+    const { config, calls } = harness({
+      onRuntime(build) {
+        started.resolve(build);
+        return Object.defineProperty(completion.promise, 'constructor', { value: undefined });
+      },
+      onRelease() {},
+    });
+    const owner = make(config);
+    const readiness = owner.enable(1);
+    try {
+      const build = await started.promise;
+      if (!live) {
+        owner.stop();
+        assert.equal(await readiness, false, 'Stop must not wait for the provider');
+      }
+      if (rejects) completion.reject(new Error('delayed Vision provider rejection'));
+      else completion.resolve(build());
+      assert.equal(await readiness, live, 'a live native fulfillment must be adopted');
+      assert.equal(calls.tasks.length, live ? 2 : 0);
+    } finally { owner.stop(); }
+    await nextTurn();
+    assert.deepEqual(calls.releases, rejects ? [] : [1], 'the original fulfilled lease must release once');
+  });
+}
+
+for (const mode of ['throwing accessor', 'inherited callable', 'counterfeit default-species accessor']) {
   test(`a direct runtime lease with ${mode} then is released without assimilation`, { timeout: 3000 }, async () => {
     const make = await ownerFactory();
     let probes = 0;
     const { config, calls } = harness({
       onRuntime(build) {
         const lease = build();
-        if (mode === 'throwing accessor') {
-          Object.defineProperty(lease, 'constructor', { value: Promise }); // Not a native Promise.
+        if (mode !== 'inherited callable') {
+          const counterfeit = mode === 'counterfeit default-species accessor';
+          if (counterfeit) Object.setPrototypeOf(lease, Promise.prototype); // No Promise slots.
+          Object.defineProperty(lease, 'constructor', { value: counterfeit ? undefined : Promise });
           Object.defineProperty(lease, 'then', { get() { probes++; throw new Error('raw runtime then'); } });
         } else Object.setPrototypeOf(lease, { then(resolve) {
           probes++;

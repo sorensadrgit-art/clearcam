@@ -16,9 +16,9 @@ const head = { id: ids[0], matrix: [2, 0, 0, 12, 0, 2, 0, -5, 0, 0, 2, 0, 0, 0, 
 const digit = { id: ids[1], matrix: [1, 0, 0, 19, 0, 1, 0, -20, 0, 0, 1, 0, 0, 0, 0, 1] };
 
 function deferred() {
-  let resolve;
-  const promise = new Promise(yes => { resolve = yes; });
-  return { promise, resolve };
+  let resolve, reject;
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
 }
 
 function cancellation() {
@@ -357,7 +357,36 @@ test('the Three binding must use the renderer’s reviewed revision', async () =
   assert.deepEqual(released, [true], 'even an invalid binding returns its lease exactly once');
 });
 
-for (const mode of ['throwing accessor', 'inherited callable']) {
+for (const mode of ['fulfills', 'fulfills after withdrawal', 'rejects after withdrawal']) {
+  test(`a native Three Promise with undefined constructor ${mode}`, { timeout: 3000 }, async () => {
+    const create = await sceneFactory();
+    const started = deferred(), completion = deferred(), retires = cancellation();
+    const live = mode === 'fulfills', rejects = mode === 'rejects after withdrawal';
+    const released = [];
+    const { config, calls } = fixture({ onThree(binding) {
+      binding.dispose = function () { released.push(this === binding); };
+      started.resolve(binding);
+      return Object.defineProperty(completion.promise, 'constructor', { value: undefined });
+    } });
+    const pending = create({ ...config, cancellation: retires.token });
+    const binding = await started.promise;
+    if (!live) {
+      retires.abort();
+      assert.equal(await pending, null, 'withdrawal must not wait for the provider');
+    }
+    if (rejects) completion.reject(new Error('delayed Three provider rejection'));
+    else completion.resolve(binding);
+    const scene = await pending;
+    scene?.dispose();
+    scene?.dispose();
+    await nextTurn();
+    assert.equal(scene !== null, live, 'a live native fulfillment must be adopted');
+    assert.deepEqual([...calls.decode].sort(), live ? ids : []);
+    assert.deepEqual(released, rejects ? [] : [true], 'the original fulfilled lease must dispose once');
+  });
+}
+
+for (const mode of ['throwing accessor', 'inherited callable', 'counterfeit default-species accessor']) {
   test(`a direct Three lease with ${mode} then is disposed without assimilation`, async () => {
     const create = await sceneFactory();
     let probes = 0;
@@ -365,8 +394,10 @@ for (const mode of ['throwing accessor', 'inherited callable']) {
     const { config, calls } = fixture({ onThree(binding) {
       const substitute = { ...binding };
       binding.dispose = function () { released.push(this === binding); };
-      if (mode === 'throwing accessor') {
-        Object.defineProperty(binding, 'constructor', { value: Promise }); // Not a native Promise.
+      if (mode !== 'inherited callable') {
+        const counterfeit = mode === 'counterfeit default-species accessor';
+        if (counterfeit) Object.setPrototypeOf(binding, Promise.prototype); // No Promise slots.
+        Object.defineProperty(binding, 'constructor', { value: counterfeit ? undefined : Promise });
         Object.defineProperty(binding, 'then', { get() { probes++; throw new Error('raw Three then'); } });
       } else Object.setPrototypeOf(binding, { then(resolve) { probes++; resolve(substitute); } });
       return binding;
