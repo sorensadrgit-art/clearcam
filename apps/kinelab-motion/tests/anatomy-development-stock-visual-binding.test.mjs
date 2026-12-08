@@ -4,6 +4,7 @@ import { SessionRecorder } from '../src/sessions/session-recorder.mjs';
 import { SessionStorage } from '../src/sessions/session-storage.mjs';
 import { exportToCSV, exportToJSON } from '../src/sessions/export-helpers.mjs';
 import { createDevStockVisualReplay } from '../src/anatomy/dev-stock-visual-replay.mjs';
+import { createStockBaseWitness } from '../src/anatomy/dev-stock-visual-base.mjs';
 
 function storageFixture() {
   const entries = new Map();
@@ -96,4 +97,40 @@ test('required realm fence failure preserves the stopped data but does not mutat
   assert.equal((await stopped.completion).cleanupStatus, 'pending');
   assert.equal(storage.entries.size, 0);
   assert.equal(opens(), 0);
+});
+
+test('unavailable, duplicate, or stale stock index prevents writes before the stock operation', () => {
+  const index = 'kinelab_sessions_index_v1', id = 'session_1';
+  for (const failure of [null, '[]', JSON.stringify([{ id }, { id }])]) {
+    const storage = storageFixture(), stock = new SessionStorage({ storage });
+    assert.equal(stock.saveSession({ id, hasVideo: false }), true);
+    const before = [...storage.entries];
+    const witness = createStockBaseWitness({ ...storage, getItem(key) {
+      if (key !== index) return storage.getItem(key);
+      if (failure === null) throw Error('fixture index unavailable');
+      return failure;
+    } });
+    const result = witness.mutate(store => store.saveSession({ id: 'session_2' }), {
+      candidateId: 'session_2', occupied: [id],
+    });
+    assert.deepEqual([result.value, result.uncertain, result.removed, result.ambiguous], [false, true, [], []]);
+    assert.deepEqual([...storage.entries], before);
+  }
+});
+
+test('index-only stock delete cannot grant physical erasure of its target or touch its peer', () => {
+  const index = 'kinelab_sessions_index_v1', target = 'session_1', peer = 'session_2';
+  const storage = storageFixture(), stock = new SessionStorage({ storage });
+  for (const id of [target, peer]) assert.equal(stock.saveSession({ id, hasVideo: false }), true);
+  const key = `kinelab_session_data_${target}`, raw = storage.getItem(key);
+  let writing = false;
+  const witness = createStockBaseWitness({ ...storage,
+    setItem(key, raw) { storage.setItem(key, raw); if (key === index) writing = true; },
+    getItem(name) { if (writing && name === key) throw Error('fixture data unavailable'); return storage.getItem(name); },
+  });
+  const result = witness.mutate(store => store.deleteSession(target), { target, occupied: [target, peer] });
+  assert.deepEqual([result.value, result.uncertain, result.removed, result.ambiguous], [false, true, [], [target]]);
+  assert.equal(storage.getItem(key), raw);
+  assert.deepEqual(stock.getIndex().map(({ id }) => id), [peer]);
+  assert.equal(stock.getSession(peer).id, peer);
 });

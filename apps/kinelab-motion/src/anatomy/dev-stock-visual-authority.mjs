@@ -13,11 +13,14 @@ const pin = ({ baseId, captureId }) => ({ baseId, captureId });
 const same = (a, b) => a?.baseId === b?.baseId && a?.captureId === b?.captureId;
 const validSlot = slot => ownShape(slot, ['baseId', 'captureId', 'phase', 'baseDigest']) && identity(slot) &&
   (slot.phase === 'bound' ? slot.baseDigest === null :
+    slot.phase === 'quarantined' ? (slot.baseDigest === null || validDigest(slot.baseDigest)) :
     (slot.phase === 'pending' || slot.phase === 'confirmed') && validDigest(slot.baseDigest));
+const validJournal = journal => journal === null || validCaptureId(journal) ||
+  (ownShape(journal, ['id', 'target']) && validCaptureId(journal.id) && (journal.target === null || validBaseId(journal.target)));
 
 function validCatalog(state) {
   if (!ownShape(state, ['epoch', 'journal', 'active', 'retired']) || !validCaptureId(state.epoch) ||
-      !(state.journal === null || validCaptureId(state.journal)) ||
+      !validJournal(state.journal) ||
       !Array.isArray(state.active) || state.active.length > MAX_ACTIVE || !state.active.every(validSlot) ||
       !Array.isArray(state.retired) || state.retired.length > MAX_RETIRED ||
       !state.retired.every(slot => ownShape(slot, ['baseId', 'captureId']) && identity(slot))) return false;
@@ -39,8 +42,26 @@ function retire(state, shouldRetire) {
 }
 
 const find = (state, baseId) => state.active.find(slot => slot.baseId === baseId);
-const confirmed = (state, ref) => state.epoch === ref.epoch && state.active.some(slot =>
+const confirmed = (state, ref) => state.active.some(slot =>
   same(slot, ref) && slot.phase === 'confirmed' && slot.baseDigest === ref.baseDigest);
+
+function quarantine(state, possiblyChanged) {
+  const quarantined = [];
+  for (const slot of state.active) {
+    if (!possiblyChanged(slot)) continue;
+    slot.phase = 'quarantined';
+    quarantined.push(pin(slot));
+  }
+  return quarantined;
+}
+
+function recoverJournal(state) {
+  // An interrupted save/eviction or clear might have touched any active id.
+  // An interrupted id-delete could only touch that data key. Old UUID-only
+  // journals carry no such scope. None of these is evidence of actual removal.
+  const target = state.journal?.target;
+  return quarantine(state, slot => !target || slot.baseId === target);
+}
 
 /** The only source of publication ownership. No payload, stock bytes, or media. */
 export function createStockVisualAuthority(indexedDB, makeId) {
@@ -66,7 +87,7 @@ export function createStockVisualAuthority(indexedDB, makeId) {
       } else if (state.journal) {
         // Caller holds the stock writer lock: an existing journal is abandoned.
         // No byte-identical reinstall can inherit the authority of this crash.
-        retire(state, () => true);
+        recoverJournal(state);
         state.epoch = makeId();
         state.journal = null;
         commit(state, { status: 'ready', epoch: state.epoch, state });
@@ -74,23 +95,24 @@ export function createStockVisualAuthority(indexedDB, makeId) {
     }, { create });
   }
 
-  function begin({ clear, expect }, access) {
+  function begin({ clear, target, expect }, access) {
     return withState('readwrite', (state, done, commit) => {
       if (!state) { done(result('missing')); return; }
       if (expect && (state.journal || !confirmed(state, expect))) { done(result('stale')); return; }
-      const reset = clear || state.journal !== null;
-      const retired = reset ? retire(state, () => true) : [];
-      if (reset) state.epoch = makeId();
-      state.journal = makeId();
-      commit(state, { status: 'fenced', journal: state.journal, epoch: state.epoch, retired,
-        occupied: state.active.map(slot => slot.baseId) });
+      const recovered = state.journal ? recoverJournal(state) : [];
+      if (clear || state.journal) state.epoch = makeId();
+      state.journal = { id: makeId(), target: validBaseId(target) ? target : null };
+      commit(state, { status: 'fenced', journal: state.journal.id, epoch: state.epoch, recovered,
+        occupied: state.active.map(slot => slot.baseId),
+        indexedOwners: state.active.filter(slot => clear || slot.phase !== 'quarantined').map(slot => slot.baseId) });
     }, { access });
   }
 
-  function end(fence, { touched, indexedIds, candidate }) {
+  function end(fence, { removed = [], ambiguous = [], candidate }) {
     return withState('readwrite', (state, done, commit) => {
-      if (!state || state.journal !== fence.journal || state.epoch !== fence.epoch) { done(result('stale')); return; }
-      const retired = retire(state, slot => touched.includes(slot.baseId) || !indexedIds?.includes(slot.baseId));
+      if (!state || state.journal?.id !== fence.journal || state.epoch !== fence.epoch) { done(result('stale')); return; }
+      const retired = retire(state, slot => removed.includes(slot.baseId));
+      const quarantined = quarantine(state, slot => ambiguous.includes(slot.baseId));
       let binding = null;
       if (candidate?.epoch === state.epoch && state.active.length < MAX_ACTIVE && !find(state, candidate.baseId)) {
         const slot = { ...pin(candidate), phase: 'bound', baseDigest: null };
@@ -98,7 +120,9 @@ export function createStockVisualAuthority(indexedDB, makeId) {
         binding = { ...pin(slot), epoch: state.epoch };
       }
       state.journal = null;
-      commit(state, { status: 'committed', binding, retired: [...fence.retired, ...retired] });
+      const recovered = fence.recovered.filter(ref => same(find(state, ref.baseId), ref) &&
+        !quarantined.some(slot => same(slot, ref)));
+      commit(state, { status: 'committed', binding, retired, quarantined: [...recovered, ...quarantined] });
     });
   }
 
@@ -117,7 +141,8 @@ export function createStockVisualAuthority(indexedDB, makeId) {
     return withState('readwrite', (state, done, commit) => {
       if (state?.journal) { done(result('pending')); return; }
       const slot = state && find(state, ref.baseId);
-      if (state?.epoch !== ref.epoch || !same(slot, ref)) { done(result('gone')); return; }
+      if (!same(slot, ref)) { done(result('gone')); return; }
+      if (slot.phase === 'quarantined') { done(result('pending')); return; }
       if (publishedOnly && !confirmed(state, ref)) { done(result('gone')); return; }
       retire(state, candidate => candidate === slot);
       commit(state, result('withdrawn'));
@@ -153,7 +178,8 @@ export function createStockVisualAuthority(indexedDB, makeId) {
         return;
       }
       if (!same(owner, ref) || (row && owner.baseDigest !== row.baseDigest)) { done(result('pending')); return; }
-      if (!recover || owner.phase === 'bound' || (row && owner.phase === 'confirmed')) {
+      if (owner.phase === 'quarantined' && (row || !recover)) { done(result('pending')); return; }
+      if (!recover || (row && owner.phase === 'confirmed')) {
         done(result('keep')); return;
       }
       retire(state, candidate => candidate === owner);

@@ -16,6 +16,7 @@ DOCUMENT = '''<!doctype html><meta charset=utf-8><title>Stock visual fixture</ti
 <script type=module src="/fixture.mjs"></script>'''
 FIXTURE = '''
 import { createDevStockVisualReplay } from '/src/anatomy/dev-stock-visual-replay.mjs';
+import { createStockVisualAuthority } from '/src/anatomy/dev-stock-visual-authority.mjs';
 import { SessionRecorder } from '/src/sessions/session-recorder.mjs';
 import { SessionStorage } from '/src/sessions/session-storage.mjs';
 import { VideoStore } from '/src/sessions/video-store.mjs';
@@ -48,7 +49,7 @@ class GeneratedMediaRecorder {
 }
 const recorder = new SessionRecorder({MediaRecorderClass:GeneratedMediaRecorder});
 const video = new VideoStore();
-const ports = { localPreview: true, cooperatingRealm: true, recorder, storage: localStorage, locks: navigator.locks,
+const ports = { localPreview: true, cooperatingRealm: true, coordinatingMedia: true, recorder, storage: localStorage, locks: navigator.locks,
   indexedDB, crypto, videoStore:video, eventTarget: window, onInvalidate() { invalidations++; } };
 const visual = createDevStockVisualReplay(ports);
 const idx = 'kinelab_sessions_index_v1';
@@ -56,6 +57,7 @@ const key = id => 'kinelab_session_data_' + id;
 const marker = id => 'kinelab_motion_stock_visual_binding_v1_' + id;
 const dbName = 'kinelab_motion_stock_visual_replay_v1';
 const idbStore = 'sidecars';
+const stockLock = 'kinelab-motion-stock-visual-v1';
 const data = (timeMs, quality = 'good') => ({ timeMs, quality, rigTransforms: quality === 'lost' ? [] : [
   {id:'left-shank', translation:[1,2,3], rotation:[0,0,0,1]},
 ], rawHandLandmarks: [{xyz:[.1,.2,.3]}] });
@@ -69,7 +71,8 @@ function start({ ms = 0, consent = true, mediaStream } = {}) {
   }
   return result;
 }
-function offers(recording) {
+async function offers(recording) {
+  await recording.visualReady;
   return [visual.offer(recording.receipt, 10, () => data(10)),
     visual.offer(recording.receipt, 120, () => data(120, 'lost')),
     visual.offer(recording.receipt, 180, () => data(180))];
@@ -78,7 +81,7 @@ const prepare = () => visual.prepare({consent:true});
 async function capture(options = {}) {
   if (options.consent !== false) await prepare();
   const recording = start(options);
-  const offered = offers(recording);
+  const offered = await offers(recording);
   const result = await visual.finish(recording.receipt);
   return { status:result.status, ...await result.completion, offered, id:result.sessionData?.id };
 }
@@ -105,6 +108,7 @@ async function open(id, attached = false) {
 }
 const erase = async id => visual.erase({ confirmed:true, baseRecord:await select(id) });
 window.fixture = { stock, recorder, video, visual, key, marker, idx, dbName, idbStore,
+  stockLock, authority: () => createStockVisualAuthority(indexedDB, () => crypto.randomUUID()),
   adapter: options => createDevStockVisualReplay({...ports, ...options}),
   start, data, offers, prepare, capture, rows, select, open, erase, exportToCSV, exportToJSON, TimelinePlayer,
   invalidations: () => invalidations };
@@ -119,8 +123,9 @@ class StockVisualBrowser(unittest.TestCase):
         cls.browser = pw.chromium.launch(
             executable_path=os.environ.get('KINELAB_FIXTURE_CHROME') or None,
             chromium_sandbox=True, headless=True,
-            args=['--disable-background-networking', '--proxy-server=http://127.0.0.1:9',
-                  '--proxy-bypass-list=<-loopback>'],
+            args=['--disable-background-networking', '--disable-component-update', '--disable-sync',
+                  '--proxy-server=http://127.0.0.1:9', '--proxy-bypass-list=<-loopback>',
+                  '--host-resolver-rules=MAP * ~NOTFOUND'],
         )
         cls.addClassCleanup(cls.browser.close)
         print(f'Chromium {cls.browser.version}; offline, isolated, native IDB', flush=True)
@@ -218,7 +223,7 @@ class StockVisualBrowser(unittest.TestCase):
                                     'remaining': [b['id']]})
 
     def test_cooperative_identical_replacement_fences_across_tabs(self):
-        self.page.evaluate('''async () => { await fixture.prepare(); fixture.recording = fixture.start(); fixture.offers(fixture.recording); }''')
+        self.page.evaluate('''async () => { await fixture.prepare(); fixture.recording = fixture.start(); return fixture.offers(fixture.recording); }''')
         other = self.fixture_page()
         self.assertEqual(other.evaluate('''async () => {
           await fixture.prepare();
@@ -275,7 +280,7 @@ class StockVisualBrowser(unittest.TestCase):
             });
           };
           await f.prepare();
-          const started = f.start(); f.offers(started);
+          const started = f.start(); await f.offers(started);
           const result = await f.visual.finish(started.receipt);
           f.completion = result.completion;
           return [result.status, result.sessionData.id];
@@ -317,7 +322,7 @@ class StockVisualBrowser(unittest.TestCase):
           const f = fixture, native = IDBDatabase.prototype.transaction, outcomes = [];
           for (const [ms, boundary] of [[0,'success'], [1,'complete'], [2,'replacement']]) {
             await f.prepare();
-            const started = f.start({ms}); f.offers(started);
+            const started = f.start({ms}); await f.offers(started);
             let observed = false;
             const trigger = () => {
               observed = true;
@@ -388,7 +393,7 @@ class StockVisualBrowser(unittest.TestCase):
         actual = self.page.evaluate('''async () => {
           const f = fixture, media = {defer:true}; await f.prepare();
           const started = f.start({mediaStream:media});
-          f.offers(started);
+          const offered = await f.offers(started);
           const pending = f.visual.finish(started.receipt);
           const before = f.visual.offer(started.receipt, 200, () => { throw Error('must not run'); });
           const revoke = f.visual.revoke(started.receipt);
@@ -396,10 +401,10 @@ class StockVisualBrowser(unittest.TestCase):
           media.complete();
           const result = await pending, {visualStatus} = await result.completion;
           const session = result.sessionData;
-          return [before, revoke, late, result.status, visualStatus, session.videoBlob.size,
+          return [offered, before, revoke, late, result.status, visualStatus, session.videoBlob.size,
             f.stock.getSession(session.id).finalReps, (await f.rows()).length];
         }''')
-        self.assertEqual(actual, ['stale', 'revoked', 'stale', 'saved', 'stale', 5, 4, 0])
+        self.assertEqual(actual, [['stale']*3, 'stale', 'stale', 'stale', 'saved', 'video-unproven', 5, 4, 0])
 
     def test_native_confirmation_abort_rolls_back_only_optional_payload(self):
         actual = self.page.evaluate('''async () => {
@@ -425,6 +430,7 @@ class StockVisualBrowser(unittest.TestCase):
         actual = self.page.evaluate('''async () => {
           const f = fixture; await f.prepare();
           const started = f.start(), offer = (now, fn) => f.visual.offer(started.receipt, now, fn);
+          await started.visualReady;
           const bad = [offer(4, () => f.data(7)), offer(400, () => f.data(1)),
             offer(9, () => { const s = f.data(9); s.rigTransforms[0].rotation[0] = NaN; return s; }),
             offer(9, () => { const s = f.data(9); s.rigTransforms[0].faceLandmarks = []; return s; })];
@@ -469,24 +475,28 @@ class StockVisualBrowser(unittest.TestCase):
         result = self.page.evaluate('''async () => {
           const f = fixture;
           await f.prepare();
-          const started = f.start({mediaStream:{}}); f.offers(started);
+          const started = f.start({mediaStream:{}}); const offered = await f.offers(started);
           const ended = await f.visual.finish(started.receipt);
           const session = ended.sessionData, visual = (await ended.completion).visualStatus;
-          await f.video.saveVideo(session.id, session.videoBlob);
+          await f.visual.saveVideo(session.id, session.videoBlob);
           const storedVideo = await f.video.getVideo(session.id);
-          const legacy = {...f.stock.getSession(session.id), id:'session_1700000000100'};
-          f.stock.saveSession(legacy);
+          const sidecar = await f.capture({ms:1}), legacy=await f.capture({ms:2,consent:false});
+          const rowsBefore=(await f.rows()).map(row=>row.baseId);
           localStorage.setItem('fixture_settings', 'keep');
           const erased = await f.visual.deleteSession(session.id);
-          return { visual, hasVideo:session.hasVideo, videoBytes:[...new Uint8Array(await storedVideo.arrayBuffer())],
+          const deletedSidecar=await f.visual.deleteSession(sidecar.id);
+          return { visual, offered, hasVideo:session.hasVideo, videoBytes:[...new Uint8Array(await storedVideo.arrayBuffer())],
             videoStillNative:(await f.video.getVideo(session.id))?.size > 0, status:erased.status,
-            cleanup:(await erased.completion).cleanupStatus,
+            cleanup:(await erased.completion).cleanupStatus, rowsBefore,
+            sidecarCleanup:[deletedSidecar.status,(await deletedSidecar.completion).cleanupStatus],
             legacy:(await f.open(legacy.id)).status, reps:f.stock.getSession(legacy.id).finalReps,
             stockDeleted:f.stock.getSession(session.id) === null,
             settings:localStorage.getItem('fixture_settings'), rows:(await f.rows()).length };
         }''')
-        self.assertEqual(result, {'visual': 'saved', 'hasVideo': True, 'videoBytes': [26, 69, 223, 163, 42], 'videoStillNative': True,
+        self.assertEqual(result, {'visual': 'video-unproven', 'offered': ['stale']*3, 'hasVideo': True,
+                                 'videoBytes': [26, 69, 223, 163, 42], 'videoStillNative': True,
                                  'status': 'removed', 'cleanup': 'clean', 'legacy': 'unbound', 'reps': 4,
+                                 'rowsBefore': ['session_1700000000001'], 'sidecarCleanup': ['removed','clean'],
                                  'stockDeleted': True, 'settings': 'keep', 'rows': 0})
 
     def test_stock_eviction_keeps_stock_callback_and_erases_only_evicted_payload(self):
@@ -574,7 +584,7 @@ class StockVisualBrowser(unittest.TestCase):
             });
           };
           await f.prepare();
-          const started=f.start(); f.offers(started);
+          const started=f.start(); await f.offers(started);
           f.first=await f.visual.finish(started.receipt);
         }''')
         self.page.wait_for_function('Boolean(fixture.releaseDigest)')
@@ -601,14 +611,14 @@ class StockVisualBrowser(unittest.TestCase):
         self.assertEqual([finished_while_paused, outcome],
                          [[True, True], ['saved', 'saved', ['session_1700000000000']]])
 
-    def test_round1_clear_cuts_off_preclear_receipt_waiting_for_media(self):
+    def test_round1_clear_does_not_change_stock_video_still_finishing(self):
         other = self.fixture_page()
         self.assertEqual(self.page.evaluate('''async () => {
           const f=fixture; await f.prepare();
           f.media={defer:true}; const started=f.start({mediaStream:f.media});
-          const samples=f.offers(started); f.finishing=f.visual.finish(started.receipt);
+          const samples=await f.offers(started); f.finishing=f.visual.finish(started.receipt);
           return [samples, Boolean(f.media.complete)];
-        }'''), [['accepted'] * 3, True])
+        }'''), [['stale'] * 3, True])
         cleared = other.evaluate('''async () => {
           const c=await fixture.visual.clearSessions();
           return [c.status,(await c.completion).cleanupStatus,(await fixture.rows()).length];
@@ -618,7 +628,27 @@ class StockVisualBrowser(unittest.TestCase):
           return [r.status,(await r.completion).visualStatus,r.sessionData.videoBlob.size,
             f.stock.getSession(r.sessionData.id).finalReps,(await f.rows()).length];
         }''')
-        self.assertEqual([cleared, actual], [['removed', 'clean', 0], ['saved', 'stale', 5, 4, 0]])
+        self.assertEqual([cleared, actual], [['removed', 'clean', 0], ['saved', 'video-unproven', 5, 4, 0]])
+
+    def test_round1_clear_cuts_off_preclear_receipt_waiting_for_stop(self):
+        other = self.fixture_page()
+        self.assertEqual(self.page.evaluate('''async () => {
+          const f=fixture; await f.prepare();
+          const started=f.start(), samples=await f.offers(started), native=f.recorder.stop.bind(f.recorder);
+          f.recorder.stop=()=>{ const data=native(); return new Promise(resolve=>{f.resumeStop=()=>resolve(data);}); };
+          f.finishing=f.visual.finish(started.receipt);
+          return [samples, Boolean(f.resumeStop)];
+        }'''), [['accepted'] * 3, True])
+        cleared = other.evaluate('''async () => {
+          const c=await fixture.visual.clearSessions();
+          return [c.status,(await c.completion).cleanupStatus,(await fixture.rows()).length];
+        }''')
+        actual = self.page.evaluate('''async () => {
+          const f=fixture; f.resumeStop(); const r=await f.finishing;
+          return [r.status,(await r.completion).visualStatus,r.sessionData.videoBlob,
+            f.stock.getSession(r.sessionData.id).finalReps,(await f.rows()).length];
+        }''')
+        self.assertEqual([cleared, actual], [['removed', 'clean', 0], ['saved', 'stale', None, 4, 0]])
 
     def test_round1_erase_abort_then_clear_retries_exact_native_orphan_with_consent_off(self):
         actual = self.page.evaluate('''async () => {
@@ -666,7 +696,7 @@ class StockVisualBrowser(unittest.TestCase):
           const implicit=(await f.visual.open({consent:true,baseRecord})).status;
           const initial=(await f.open(id)).status;
           const attached=(await f.open(id,true)).status;
-          await f.video.saveVideo(id,new Blob(['separate video'],{type:'video/webm'}));
+          await f.visual.saveVideo(id,new Blob(['separate video'],{type:'video/webm'}));
           const associated=(await f.open(id)).status;
           return [implicit,initial,attached,associated,f.stock.getSession(id).hasVideo,
             (await f.video.getVideo(id)).size,(await f.rows()).length];
@@ -708,7 +738,7 @@ class StockVisualBrowser(unittest.TestCase):
               store.count().onsuccess=()=>{keepAlive();done();};
             };
           });
-          const s=f.start({ms:1}); f.offers(s); f.staging=await f.visual.finish(s.receipt);
+          const s=f.start({ms:1}); await f.offers(s); f.staging=await f.visual.finish(s.receipt);
         }''')
         other.evaluate('''() => {
           const f=fixture,s=f.start({ms:2,consent:false});
@@ -786,10 +816,13 @@ class StockVisualBrowser(unittest.TestCase):
           finally { IDBObjectStore.prototype.put=put; }
           const prior=(await f.open(a.id)).status, before=(await f.rows()).length;
           const recovery=await f.visual.sweep(), after=(await f.rows()).length;
-          const fresh=await f.capture({ms:2});
-          return [observed,next.status,next.cleanupStatus,f.stock.getIndex().length,prior,before,recovery,after,fresh.visualStatus];
+          const fresh=await f.capture({ms:2}), retained=f.stock.getSession(a.id)?.finalReps;
+          const stockCount=f.stock.getIndex().length;
+          const deletion=await f.visual.deleteSession(a.id);
+          return [observed,next.status,next.cleanupStatus,stockCount,prior,before,recovery,after,fresh.visualStatus,retained,
+            (await deletion.completion).cleanupStatus,(await f.rows()).map(row=>row.baseId)];
         }''')
-        self.assertEqual(actual, [True,'saved','pending',3,'unbound',1,'clean',0,'saved'])
+        self.assertEqual(actual, [True,'saved','pending',3,'unbound',1,'pending',1,'saved',4,'clean',['session_1700000000002']])
 
     def test_round1_sweep_reconciles_owned_catalog_without_payload_store(self):
         actual = self.page.evaluate('''async () => {
@@ -810,11 +843,303 @@ class StockVisualBrowser(unittest.TestCase):
         actual = self.page.evaluate('''async () => {
           const f=fixture,s=f.start();
           const early=f.recorder.isRecording, armed=await f.prepare();
-          const samples=f.offers(s), r=await f.visual.finish(s.receipt);
+          const samples=await f.offers(s), r=await f.visual.finish(s.receipt);
           const before=(await f.rows()).length, next=await f.capture({ms:1});
           return [s.visualStatus,early,armed.status,samples,r.status,(await r.completion).visualStatus,before,next.visualStatus];
         }''')
         self.assertEqual(actual, ['unarmed',True,'ready',['stale']*3,'saved','unarmed',0,'saved'])
+
+    def test_round2_unavailable_index_before_any_write_preserves_unrelated_exact_owner(self):
+        actual = self.page.evaluate('''async () => {
+          const f=fixture,a=await f.capture(),k=f.key(a.id), before=[localStorage.getItem(f.idx),localStorage.getItem(k)];
+          const get=Storage.prototype.getItem, set=Storage.prototype.setItem, rm=Storage.prototype.removeItem;
+          let writes=0, result;
+          Storage.prototype.getItem=function(key) {
+            if (key===f.idx) throw Error('fixture index unavailable');
+            return get.call(this,key);
+          };
+          Storage.prototype.setItem=function(...args) {writes++;return set.apply(this,args);};
+          Storage.prototype.removeItem=function(...args) {writes++;return rm.apply(this,args);};
+          try { result=await f.capture({ms:1,consent:false}); }
+          finally { Storage.prototype.getItem=get; Storage.prototype.setItem=set; Storage.prototype.removeItem=rm; }
+          const replay=await f.open(a.id);
+          return [result.status,result.cleanupStatus,writes,before.join('')===[localStorage.getItem(f.idx),localStorage.getItem(k)].join(''),
+            replay.status,(await f.visual.seek(replay.lease,10))?.timeMs,(await f.rows()).map(row=>row.baseId),await f.visual.sweep()];
+        }''')
+        self.assertEqual(actual, ['base-unsaved','pending',0,True,'loaded',10,['session_1700000000000'],'clean'])
+
+    def test_round2_stale_index_clear_does_not_erase_then_verified_clear_does(self):
+        actual = self.page.evaluate('''async () => {
+          const f=fixture,a=await f.capture(),k=f.key(a.id), index=localStorage.getItem(f.idx), raw=localStorage.getItem(k);
+          const get=Storage.prototype.getItem;
+          let uncertain, status;
+          Storage.prototype.getItem=function(key) {return key===f.idx?null:get.call(this,key);};
+          try { uncertain=await f.visual.clearSessions(); status=(await uncertain.completion).cleanupStatus; }
+          finally { Storage.prototype.getItem=get; }
+          const preserved=[localStorage.getItem(f.idx)===index,localStorage.getItem(k)===raw,
+            (await f.open(a.id)).status,(await f.rows()).length];
+          const clear=await f.visual.clearSessions();
+          return [uncertain.status,status,preserved,clear.status,(await clear.completion).cleanupStatus,
+            localStorage.getItem(k),(await f.rows()).length];
+        }''')
+        self.assertEqual(actual, ['unavailable','pending',[True,True,'loaded',1],'removed','clean',None,0])
+
+    def test_round2_unverified_index_after_real_same_id_write_quarantines_only_touched_owner(self):
+        actual = self.page.evaluate('''async () => {
+          const f=fixture,a=await f.capture(),b=await f.capture({ms:1}), key=f.key(b.id), prior=localStorage.getItem(key);
+          const aRaw=localStorage.getItem(f.key(a.id)), get=Storage.prototype.getItem, set=Storage.prototype.setItem;
+          let wrote=false, outcome;
+          Storage.prototype.setItem=function(key,value) {
+            const ret=set.call(this,key,value); if (key===f.idx) wrote=true; return ret;
+          };
+          Storage.prototype.getItem=function(key) {return wrote&&key===f.idx?'[]':get.call(this,key);};
+          try { outcome=await f.capture({ms:1,consent:false}); }
+          finally { Storage.prototype.getItem=get; Storage.prototype.setItem=set; }
+          const old=(await f.visual.select(b.id)).status, same=localStorage.getItem(key)===prior;
+          const pending=await f.visual.sweep(), nativeBefore=(await f.rows()).map(row=>row.baseId).sort();
+          const peer=(await f.open(a.id)).status; f.visual.revoke();
+          const retry=await f.visual.deleteSession(b.id);
+          return [wrote,outcome.status,outcome.cleanupStatus,old,same,pending,nativeBefore,peer,
+            retry.status,(await retry.completion).cleanupStatus,(await f.rows()).map(row=>row.baseId),
+            aRaw===localStorage.getItem(f.key(a.id))];
+        }''')
+        self.assertEqual(actual, [True,'saved','pending','unbound',True,'pending',
+                                  ['session_1700000000000','session_1700000000001'],'loaded',
+                                  'removed','clean',['session_1700000000000'],True])
+
+    def test_round2_uncoordinated_same_id_native_video_race_is_denied(self):
+        actual = self.page.evaluate('''async () => {
+          const f=fixture,{id}=await f.capture(), unqualified=f.adapter({coordinatingMedia:false,eventTarget:null});
+          // Create the real native store with an unrelated generated Blob so count(id) is exercised.
+          await f.video.saveVideo('fixture-control',new Blob(['control']));
+          const {baseRecord}=await unqualified.select(id), player=new f.TimelinePlayer();
+          player.loadSession(baseRecord);
+          const opened=await unqualified.open({consent:true,telemetryOnly:true,baseRecord,player});
+          let first=null, seen, associated;
+          if (opened.lease) {
+            const count=IDBObjectStore.prototype.count;
+            const probed=new Promise(resolve=>{seen=resolve;});
+            IDBObjectStore.prototype.count=function(key) {
+              const r=count.apply(this,arguments);
+              if (this.transaction.db.name==='kinelab_motion_media_v1' && key===id) {
+                r.addEventListener('success',()=>seen(r.result),{once:true});
+              }
+              return r;
+            };
+            let seeking, release;
+            const entered=new Promise(resolve=>{release=resolve;});
+            let exit;
+            const held=navigator.locks.request(f.stockLock,()=>new Promise(resolve=>{exit=resolve;release();}));
+            try {
+              await entered;
+              seeking=unqualified.seek(opened.lease,10);
+              const n=await Promise.race([probed,new Promise(resolve=>setTimeout(()=>resolve('no-probe'),500))]);
+              if (n!==0) throw Error(`Expected the round-1 unlocked zero-key probe, got ${n}`);
+              await f.video.saveVideo(id,new Blob(['generated']));
+              associated=await f.video.hasVideo(id); // A new native transaction orders after the put.
+            } finally { exit(); await held; IDBObjectStore.prototype.count=count; }
+            first=(await seeking)?.timeMs ?? null;
+          } else {
+            await f.video.saveVideo(id,new Blob(['generated']));
+            associated=await f.video.hasVideo(id);
+          }
+          return [opened.status,first,associated,await unqualified.seek(opened.lease,10)];
+        }''')
+        self.assertEqual(actual, ['video-unproven',None,True,None])
+
+    def test_round2_video_backed_rec_never_calls_visual_producer_or_persists(self):
+        actual = self.page.evaluate('''async () => {
+          const f=fixture; await f.prepare();
+          const s=f.start({mediaStream:{}}); let calls=0;
+          const offered=f.visual.offer(s.receipt,10,()=>{calls++;return f.data(10);});
+          const immediate=f.recorder.isRecording;
+          const r=await f.visual.finish(s.receipt), c=await r.completion;
+          return [immediate,s.visualStatus,offered,calls,r.status,c.visualStatus,r.sessionData.hasVideo,
+            [...new Uint8Array(await r.sessionData.videoBlob.arrayBuffer())],(await f.rows()).length];
+        }''')
+        self.assertEqual(actual, [True,'video-unproven','stale',0,'saved','video-unproven',True,[26,69,223,163,42],0])
+
+    def test_round2_participating_same_id_native_put_waits_for_release_but_other_id_does_not(self):
+        writer = self.fixture_page()
+        opened = self.page.evaluate('''async () => {
+          const f=fixture,a=await f.capture(), other='session_1700000000001';
+          if (!await f.visual.saveVideo('session_9',new Blob(['control']))) throw Error('Native control write failed');
+          const quiet=f.adapter({eventTarget:null}), {baseRecord}=await quiet.select(a.id), player=new f.TimelinePlayer();
+          player.loadSession(baseRecord);
+          const opened=await quiet.open({consent:true,telemetryOnly:true,baseRecord,player});
+          const count=IDBObjectStore.prototype.count;
+          IDBObjectStore.prototype.count=function(key) {
+            const r=count.apply(this,arguments);
+            if (this.transaction.db.name==='kinelab_motion_media_v1' && key===a.id) {
+              r.addEventListener('success',()=>{ f.probed=r.result; },{once:true});
+            }
+            return r;
+          };
+          const entered=new Promise(resolve=>{ f.stockHeld=resolve; });
+          f.stockTask=navigator.locks.request(f.stockLock,()=>new Promise(resolve=>{f.releaseStock=resolve;f.stockHeld();}));
+          await entered;
+          f.seeking=quiet.seek(opened.lease,10);
+          f.nextSeek=()=>{ IDBObjectStore.prototype.count=count; return quiet.seek(opened.lease,10); };
+          return [opened.status,a.id,other];
+        }''')
+        self.assertEqual(opened[0], 'loaded')
+        try:
+            self.page.wait_for_function('fixture.probed === 0')
+            before = writer.evaluate('''async ([id,other]) => {
+              const f=fixture;
+              f.writing=f.visual.saveVideo(id,new Blob(['same id']));
+              const independent=await f.visual.saveVideo(other,new Blob(['different id']));
+              const {pending}=await navigator.locks.query();
+              return [pending.some(lock=>lock.name===`${f.stockLock}:media:${id}`&&lock.mode==='exclusive'),
+                await f.video.hasVideo(id),independent,await f.video.hasVideo(other)];
+            }''', opened[1:])
+        finally:
+            self.page.evaluate('fixture.releaseStock()')
+        self.assertEqual(before, [True, False, True, True])
+        self.assertEqual(self.page.evaluate('fixture.seeking.then(frame=>frame?.timeMs)'), 10)
+        self.assertEqual(writer.evaluate('''async id=>[await fixture.writing,await fixture.video.hasVideo(id)]''', opened[1]),
+                         [True, True])
+        self.assertIsNone(self.page.evaluate('fixture.nextSeek()'))
+        # The different id was video-associated before REC; offer must never call its producer.
+        self.assertEqual(self.page.evaluate('''async () => {
+          const f=fixture; await f.prepare(); const s=f.start({ms:1});
+          let calls=0; const offer=()=>f.visual.offer(s.receipt,10,()=>{calls++;return f.data(10);});
+          const early=offer(), ready=await s.visualReady, late=offer(), ended=await f.visual.finish(s.receipt);
+          return [early,ready,late,calls,ended.status,(await ended.completion).visualStatus,
+            f.stock.getSession(ended.sessionData.id).finalReps,(await f.rows()).map(row=>row.baseId)];
+        }'''), ['stale','video-unproven','stale',0,'saved','video-unproven',4,[opened[1]]])
+
+    def test_round2_pending_media_proof_does_not_delay_immediate_rec_or_plain_base_save(self):
+        actual = self.page.evaluate('''async () => {
+          const f=fixture; await f.prepare();
+          let enter, release;
+          const entered=new Promise(resolve=>{enter=resolve;});
+          const held=navigator.locks.request(`${f.stockLock}:media:session_1700000000000`,()=>new Promise(resolve=>{
+            release=resolve; enter();
+          }));
+          try {
+            await entered;
+            const s=f.start(), immediate=f.recorder.isRecording;
+            let calls=0; const offered=f.visual.offer(s.receipt,10,()=>{calls++;return f.data(10);});
+            const stopped=await f.visual.finish(s.receipt);
+            return [immediate,s.visualStatus,offered,calls,stopped.status,stopped.sessionData.finalReps,
+              (await stopped.completion).visualStatus,(await f.rows()).length];
+          } finally { release(); await held; }
+        }''')
+        self.assertEqual(actual, [True,'checking-media','stale',0,'saved',4,'video-unproven',0])
+
+    def test_round2_unavailable_native_media_and_local_fallback_never_collect(self):
+        actual = self.page.evaluate('''async () => {
+          const f=fixture;
+          const control=await f.capture();
+          const mediaDB='kinelab_motion_media_v1';
+          const initiallyMissing=!(await indexedDB.databases()).some(db=>db.name===mediaDB);
+          await f.visual.saveVideo('session_9',new Blob(['create native media store']));
+          const transaction=IDBDatabase.prototype.transaction;
+          let aborted=false, unavailable;
+          IDBDatabase.prototype.transaction=function(...args) {
+            const tx=transaction.apply(this,args);
+            if (this.name===mediaDB && args[1]==='readonly') { aborted=true; tx.abort(); }
+            return tx;
+          };
+          try { unavailable=await f.capture({ms:1}); }
+          finally { IDBDatabase.prototype.transaction=transaction; }
+          f.video.useMemoryFallback=true;
+          await f.visual.saveVideo(control.id,new Blob(['fixture fallback']));
+          const fallback=await f.capture({ms:2});
+          return [initiallyMissing,aborted,unavailable.status,unavailable.visualStatus,unavailable.offered,
+            fallback.status,fallback.visualStatus,fallback.offered,(await f.open(control.id)).status,
+            (await f.rows()).map(row=>row.baseId)];
+        }''')
+        self.assertEqual(actual, [True,True,'saved','video-unproven',['stale']*3,
+                                  'saved','video-unproven',['stale']*3,'video-unproven',['session_1700000000000']])
+
+    def test_round2_abandoned_committed_bound_recovers_without_erasing_stock_or_another_owner(self):
+        actual = self.page.evaluate('''async () => {
+          const f=fixture,a=await f.capture(), b=await f.capture({ms:1,consent:false}), auth=f.authority();
+          const before=localStorage.getItem(f.key(b.id)), captureId=crypto.randomUUID();
+          const bound=await navigator.locks.request(f.stockLock,async()=>{
+            const fence=await auth.begin({});
+            return auth.end(fence,{candidate:{baseId:b.id,captureId,epoch:fence.epoch}});
+          });
+          // Deliberately omit scheduling the finishing lane after durable end, as on owner exit.
+          const active=async()=> (await auth.catalog()).state.active.find(x=>x.captureId===captureId)?.phase ?? null;
+          const phase=await active(), swept=await f.visual.sweep();
+          return [bound.status,phase,swept,await active(),localStorage.getItem(f.key(b.id))===before,
+            (await f.rows()).map(row=>row.baseId),(await f.open(a.id)).status];
+        }''')
+        self.assertEqual(actual, ['committed','bound','clean',None,True,['session_1700000000000'],'loaded'])
+
+    def test_round2_live_bound_recovery_reports_pending_then_finishes(self):
+        actual = self.page.evaluate('''async () => {
+          const f=fixture,auth=f.authority(), digest=SubtleCrypto.prototype.digest;
+          let enter, leave;
+          const entered=new Promise(resolve=>{enter=resolve;});
+          SubtleCrypto.prototype.digest=function(...args) {
+            const hash=digest.apply(this,args);
+            return new Promise(resolve=>{leave=()=>resolve(hash);enter();});
+          };
+          try {
+            await f.prepare(); const s=f.start(); await f.offers(s);
+            const stopped=await f.visual.finish(s.receipt);
+            await entered;
+            const active=async()=>(await auth.catalog()).state.active.find(x=>x.baseId===stopped.sessionData.id)?.phase;
+            const before=await active(), swept=await f.visual.sweep(), after=await active();
+            leave();
+            return [before,swept,after,(await stopped.completion).visualStatus,await active(),await f.visual.sweep()];
+          } finally {SubtleCrypto.prototype.digest=digest;leave?.();}
+        }''')
+        self.assertEqual(actual, ['bound','pending','bound','saved','confirmed','clean'])
+
+    def test_round2_real_page_exit_releases_finishing_lock_after_durable_end(self):
+        owner = self.fixture_page()
+        bound = owner.evaluate('''async () => {
+          const f=fixture, put=IDBObjectStore.prototype.put;
+          let liveness;
+          IDBObjectStore.prototype.put=function(value,...args) {
+            if (this.transaction.db.name==='kinelab_motion_stock_visual_authority_v1') {
+              const slot=value.active.find(ref=>ref.phase==='bound');
+              if (slot && !liveness) liveness=navigator.locks.query().then(({held})=>held.some(
+                lock=>lock.name===`${f.stockLock}:generation:${slot.captureId}`&&lock.mode==='exclusive'));
+            }
+            return put.call(this,value,...args);
+          };
+          SubtleCrypto.prototype.digest=()=>new Promise(()=>{}); // paused optional work, not a hung native store
+          await f.prepare(); const s=f.start(); await f.offers(s);
+          const ended=await f.visual.finish(s.receipt);
+          return [ended.status,ended.sessionData.id,await liveness];
+        }''')
+        before = self.page.evaluate('''async id=>{
+          const f=fixture, state=(await f.authority().catalog()).state;
+          const ref=state.active.find(ref=>ref.baseId===id);
+          return [state.journal,ref?.phase,await f.visual.sweep(),(await f.rows()).length,ref?.captureId];
+        }''', bound[1])
+        owner.close()
+        after = self.page.evaluate('''async ([id,captureId])=>{
+          const f=fixture;
+          // Page close may be acknowledged before the browser lock manager tears
+          // down the renderer. Wait on the exact native lock, not elapsed time.
+          await navigator.locks.request(`${f.stockLock}:generation:${captureId}`,{signal:AbortSignal.timeout(3000)},()=>{});
+          const outcome=await f.visual.sweep(), state=(await f.authority().catalog()).state;
+          return [outcome,state.active.some(ref=>ref.baseId===id),(await f.rows()).length,f.stock.getSession(id)?.finalReps];
+        }''', [bound[1],before[4]])
+        self.assertEqual([bound[0],bound[2],before[:4],after],
+                         ['saved',True,[None,'bound','pending',0],['clean',False,0,4]])
+
+    def test_round2_abandoned_id_delete_journal_does_not_retire_or_quarantine_other_owner(self):
+        actual = self.page.evaluate('''async () => {
+          const f=fixture,a=await f.capture(), b=await f.capture({ms:1}), auth=f.authority();
+          await navigator.locks.request(f.stockLock,async()=>{
+            const fence=await auth.begin({target:a.id});
+            if (fence.status!=='fenced' || !f.stock.deleteSession(a.id)) throw Error('Could not stage stock delete');
+            // Simulate interruption before the native end records the positive stock outcome.
+          });
+          const pending=await f.visual.sweep(), exact=(await f.open(b.id)).status, before=(await f.rows()).length;
+          const erased=await f.visual.deleteSession(a.id);
+          return [pending,exact,before,erased.status,(await erased.completion).cleanupStatus,
+            (await f.rows()).map(row=>row.baseId),(await f.open(b.id)).status];
+        }''')
+        self.assertEqual(actual, ['pending','loaded',2,'removed','clean',['session_1700000000001'],'loaded'])
 
 
 if __name__ == '__main__':

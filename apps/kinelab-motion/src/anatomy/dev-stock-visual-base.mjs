@@ -69,62 +69,102 @@ export function createStockBaseWitness(storage) {
     try { return operation(stock); } catch { return false; }
   }
 
-  function mutate(operation, candidateId) {
-    let vacant = false;
-    try { vacant = validBaseId(candidateId) && get(dataKey(candidateId)) === null &&
-      !index(get(INDEX)).some(row => row?.id === candidateId); } catch { /* no exact proof */ }
-    let observedData, observedIndex, indexWrote = false, value = false;
-    const touched = new Map();
-    function touch(key) {
-      if (!key.startsWith(DATA)) return;
-      const id = key.slice(DATA.length);
-      if (!validBaseId(id) || touched.has(id)) return;
-      let before;
-      if (id !== candidateId) {
-        try { before = get(key); } catch { /* uncertain, do not restore ownership */ }
+  function stockKeys() {
+    const ids = [];
+    const count = storage.length;
+    if (!Number.isSafeInteger(count) || count < 0) throw Error('Stock keys unavailable');
+    for (let i = 0; i < count; i++) {
+      const key = storage.key(i);
+      if (typeof key !== 'string') throw Error('Stock keys changed during observation');
+      if (key.startsWith(DATA)) ids.push(key.slice(DATA.length));
+    }
+    return ids;
+  }
+
+  function mutate(operation, { candidateId, target, clear, occupied }) {
+    const evidence = { value: false, proof: null, vacant: false, removed: [], ambiguous: [], uncertain: false };
+    let originalIndex, originalIds, observedIndex, indexWrote = false, indexIntent;
+    const touches = new Map();
+    try {
+      originalIndex = observedIndex = get(INDEX);
+      const ids = index(originalIndex).map(row => row?.id);
+      originalIds = new Set(ids);
+      if (ids.some(id => typeof id !== 'string' || !id) || ids.length !== originalIds.size ||
+          occupied.some(id => id !== target && !originalIds.has(id)) ||
+          (clear && stockKeys().some(id => !originalIds.has(id)))) throw Error('Unverified stock index');
+      evidence.vacant = validBaseId(candidateId) && get(dataKey(candidateId)) === null && !originalIds.has(candidateId);
+      if (get(INDEX) !== originalIndex) throw Error('Stock index changed before mutation');
+    } catch { return { ...evidence, uncertain: true }; }
+
+    function write(key, raw, operation) {
+      const isIndex = key === INDEX;
+      let touch;
+      if (isIndex) indexIntent = raw;
+      else if (key.startsWith(DATA)) {
+        const id = key.slice(DATA.length);
+        touch = touches.get(id);
+        if (!touch) {
+          touch = { before: get(key), writes: [] };
+          touches.set(id, touch); // A throwing adapter may have partially applied a write.
+        }
       }
-      touched.set(id, { before, writes: [] });
+      operation();
+      if (isIndex) { observedIndex = raw; indexWrote = true; }
+      else touch?.writes.push(raw);
     }
     const facade = {
-      getItem: get,
-      setItem(key, raw) {
-        touch(key);
-        storage.setItem(key, raw);
-        if (key === INDEX) { observedIndex = raw; indexWrote = true; }
-        else if (key === dataKey(candidateId)) observedData = raw;
-        else touched.get(key.slice(DATA.length))?.writes.push(raw);
-      },
-      removeItem(key) {
-        touch(key);
-        storage.removeItem(key);
-        if (key === INDEX) { observedIndex = null; indexWrote = true; }
-        else if (key === dataKey(candidateId)) observedData = undefined;
-        else touched.get(key.slice(DATA.length))?.writes.push(null);
-      },
+      // The real stock algorithm reads twice and silently maps a failed read to
+      // []. Only feed it the validated preimage (or its own successful write).
+      getItem: key => key === INDEX ? observedIndex : get(key),
+      setItem: (key, raw) => write(key, raw, () => storage.setItem(key, raw)),
+      removeItem: key => write(key, null, () => storage.removeItem(key)),
     };
-    try { value = operation(new SessionStorage({ storage: facade })); } catch { /* Preserve stock failure. */ }
+    try { evidence.value = operation(new SessionStorage({ storage: facade })); }
+    catch { evidence.uncertain = true; }
 
-    let proof = null, indexedIds = null;
+    let rows, finalIds, verified = false;
     try {
       const finalIndex = get(INDEX);
-      const rows = index(finalIndex);
-      if (!indexWrote || finalIndex === observedIndex) {
-        const unique = new Set(), repeated = new Set();
-        for (const { id } of rows) (unique.has(id) ? repeated : unique).add(id);
-        indexedIds = [...unique].filter(id => !repeated.has(id));
-        if (value === true && vacant && indexWrote && observedData && get(dataKey(candidateId)) === observedData) {
-          proof = snapshot(candidateId, observedData, rows)?.proof ?? null;
-        }
-        // Preserve a different slot only when our stock rollback actually put
-        // its exact original bytes back and its index entry is still present.
-        const present = new Set(indexedIds);
-        for (const [id, { before, writes }] of touched) {
-          if (id !== candidateId && typeof before === 'string' && writes.length >= 2 &&
-              writes[0] === null && writes.at(-1) === before && present.has(id) && get(dataKey(id)) === before) touched.delete(id);
-        }
+      if (finalIndex === observedIndex && (indexIntent === undefined || (indexWrote && indexIntent === observedIndex))) {
+        rows = index(finalIndex);
+        finalIds = new Set(rows.map(row => row.id));
+        verified = true;
       }
-    } catch { /* No optional trust on malformed or unavailable storage. */ }
-    return { value, proof, vacant, touched: [...touched.keys()], indexedIds };
+      if (clear) evidence.value = verified && indexWrote && finalIndex === null &&
+        [...originalIds].every(id => touches.get(id)?.writes.at(-1) === null && get(dataKey(id)) === null) &&
+        stockKeys().length === 0;
+    } catch { verified = false; }
+    if (clear && !verified) evidence.value = false;
+    if (!verified || (clear && !evidence.value)) evidence.uncertain = true;
+
+    for (const [id, { before, writes }] of touches) {
+      if (!validBaseId(id)) continue;
+      let after;
+      try { after = get(dataKey(id)); } catch { /* An unknown postimage is never erasure evidence. */ }
+      const last = writes.at(-1);
+      if (verified && evidence.value === true && indexWrote && writes.length && last === after &&
+          (last === null ? !finalIds.has(id) : id === candidateId && finalIds.has(id))) {
+        evidence.removed.push(id); // Committed stock replacement or explicit data removal/eviction.
+        if (id === candidateId && evidence.vacant && last !== null) {
+          try { evidence.proof = snapshot(id, last, rows)?.proof ?? null; } catch { /* Not a visual base. */ }
+        }
+      } else if (!(verified && observedIndex === originalIndex && before === after &&
+          (!writes.length || (id !== candidateId && writes[0] === null && writes.length >= 2 && last === before)))) {
+        evidence.ambiguous.push(id);
+        evidence.uncertain = true;
+      }
+    }
+    // Stock delete rewrites the index first. If that write can have withdrawn
+    // the target's entry but the matching data removal didn't verify, fence
+    // exactly that target even when the data-key write was never reached.
+    if (validBaseId(target) && originalIds.has(target) && indexIntent !== undefined &&
+        !evidence.removed.includes(target) && !evidence.ambiguous.includes(target)) {
+      evidence.ambiguous.push(target);
+      evidence.uncertain = true;
+    }
+    // A contradictory index can deny corroboration, never erase an owner.
+    if (verified && occupied.some(id => !finalIds.has(id) && !evidence.removed.includes(id))) evidence.uncertain = true;
+    return evidence;
   }
 
   // These v1 markers are not credentials. Only exact, owned residue is removed;
