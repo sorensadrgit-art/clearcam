@@ -1,0 +1,105 @@
+# Implementation execution ledger
+
+Branch: `feat/kinelab-anatomy-development`. Latest tested code snapshot represented by the task rows: `e331635a181055579f12466028770aefb3f68478`. This ledger is not the formal-gate ledger. **T36: HOLD**; formal acceptances 0/36; public deployment and comprehensive qualification were not performed here.
+
+Implementation completion: **6/36 (16.7%)**. Denominator is all original task IDs, equally weighted. Only `IMPLEMENTED_DEV_VERIFIED` or `IMPLEMENTED_QUALIFICATION_PENDING` counts; partial, externally blocked and held rows do not. No percentage estimates for partial work.
+
+## Source authority and rulings
+
+- Original December 6 implementation plan SHA-256: `66ffdbd65bc5a7f2ce9e650d4b7f4d1c26edd9286afcdcddcbf10b6f932f70e7`. Requirements below show its exact task title, dependency text and source lines; the plan includes its design specification in Part I. No separate companion copy was found at either declared location.
+- Owner’s current December 8 implementation mandate supersedes the original serial stop at T01 for isolated development only; the current formal-gate ledger SHA-256 `93ca40f0a0c8c5fd950a4ebb5e75dd11a41f114129aa77a8a5331fb7587e17bf` remains the approval authority. Desktop Chrome is required for T01, Android is not; the later device matrix is unchanged. No rights, device, or release evidence is inferred.
+- Latest GitHub `main` readback `d2b17e11a7299322a8c18045f078afc431833280` is merged PR #18, tree-identical to the prior preview commit. Local-only predecessor `48088a0d1fd5ebd7e69e33f76d4b9d4427858e01` contains the previously verified working-copy additions. Do not re-import dirty files from older worktrees.
+- Preservation review: current diff is restricted to the isolated app, its development tests and roadmap documentation. No asset admission, raw motion data, protected worktrees, stock recorder/export schemas or NVR change.
+- Shared interfaces: T04–T10 own settings/observation/lifecycle; T11–T21 consume that interface and explicit manifest/pose mappings. T22/T33 may observe but not write core performance, model, angle or rep state. T23–T28 share educational catalog/render geometry; T29–T32 consume only consented visual transforms and exact recording identity. T34–T36 consume candidate-bound evidence, not fixture promotion.
+
+## Task ledger
+
+| ID / original title (plan line) | Original dependencies | Status | Files / development evidence at code snapshot above | Remaining qualification or next required action |
+| --- | --- | --- | --- | --- |
+| T01 Freeze baseline and establish change budget (L113) | none | `BLOCKED_EXTERNAL` | T01 desktop operator kit and L01 receipt reviewer | Stock trace and camera-free reviewer exist. Obtain consented standalone desktop Chrome same-side hip/knee coverage and independent review; Android is removed for T01 only. |
+| T02 Audit source and asset redistribution (L119) | T01 | `BLOCKED_EXTERNAL` | PR0 `asset-manifest.mjs`, `assets/anatomy/manifest.json`, `t02-holds` | Pinned provenance/deny checks exist; all 23 rows remain held, 0 admitted. Confirm exact source member, mapping, output hash, license and redistribution rights. |
+| T03 Prove SDK compatibility without changing pose defaults (L127) | T01 | `BLOCKED_EXTERNAL` | PR0 `vision-runtime.mjs`; `qualified-resources.mjs`, `optional-vision-owner.mjs` | Fixture SDK, cancellation and transport checks exist. Qualify the real pinned SDK/models/device and egress; no changes to stock Pose. |
+| T04 Feature flag and settings migration (L136) | T01 | `IMPLEMENTED_DEV_VERIFIED` | `extension-contracts.mjs`, `settings-schema.mjs` | Default OFF/Motion and separate replay OFF are implemented; existing migrations and protected settings are regression-checked. |
+| T05 Immutable observation contract and stale generation guard (L144) | T04 | `IMPLEMENTED_DEV_VERIFIED` | `observation.mjs`, `dev-body-surface.mjs` | Immutable, bounded generation/timestamp admission is used by live Body. Format-change invalidation is covered. |
+| T06 Shared projection and mirror transforms (L152) | T05 | `IMPLEMENTED_QUALIFICATION_PENDING` | `projection.mjs`, `dev-body-surface.mjs` | Shared Body projection and mirrored letterbox verified with fixture canvases; physical orientation/fit qualification pending. |
+| T07 Isolated lifecycle controller (L160) | T03,T05 | `IMPLEMENTED_DEV_VERIFIED` | `controller.mjs`, `app-bridge.mjs`, `dev-live-bridge.mjs` | Motion owns one camera/loop; preview attaches and retires optional surfaces with tested generation ownership. Subsequent optional owners must keep the same contract. |
+| T08 Latest-only inference scheduler (L168) | T05,T07 | `IN_PROGRESS` | `inference-scheduler.mjs`, `optional-vision-owner.mjs` | Latest-only scheduling and frame/SDK retirement verified in fixtures; still needs a qualified same-capture optional inference caller and integrated budget. |
+| T09 Lazy asset loading and ownership (L176) | T02,T07 | `IN_PROGRESS` | `asset-loader.mjs`, `qualified-resources.mjs`, `qualified-live-scene.mjs` | Verified bounded lazy load, all-byte/digest gate, and ownership. Integrate an admitted scene only when exact assets and runtime clear review. |
+| T10 Connect core lifecycle and read-only frame publication (L184) | T04–T09 | `IMPLEMENTED_QUALIFICATION_PENDING` | `app.mjs`, `dev-preview.mjs`, `app-bridge.mjs` | Marked loopback Motion publishes Body snapshots after stock work; Study/disconnect retire stage ownership; ordinary entry stays unaffected. Live optional SDK still gated (T12/T16). |
+| T11 Create transparent Three.js renderer (L193) | T03,T06,T09,T10 | `IN_PROGRESS` | `renderer.mjs`, `qualified-live-scene.mjs` | Transparent renderer and owned scene seam exist; connect approved or explicit development-fixture render path and verify context-loss fallback without real asset admission. |
+| T12 Face tracking adapter (L201) | T03,T05,T08 | `IN_PROGRESS` | `face-tracker.mjs`, `optional-vision-owner.mjs` | Face lifecycle and same-stamp loss tested. Connect an exact capture broker and resolve subject association; no real runtime activation. |
+| T13 Head reference rig and skull pack (L209) | T06,T09,T11,T12 | `IN_PROGRESS` | `head-rig.mjs` | Fixture transforms validated; placement adapter exists outside the candidate. Integrate and prove axis convention with fixture; live alignment and approved skull pending. |
+| T14 Add articulated jaw and eyes (L217) | T13 | `IN_PROGRESS` | `head-rig.mjs`, `head-layers.mjs` | Jaw/eyes component contracts exist; connect row-major hinge results and approved layer bindings, no gaze inference. |
+| T15 Add brain and facial muscle layers (L225) | T09,T13 | `IN_PROGRESS` | `head-layers.mjs`, `qualified-live-scene.mjs` | Lazy layer demand checked; explicit shared authored bindings and approved brain/facial references remain unavailable. |
+| T16 Hand tracking and subject association (L233) | T05,T08,T12 | `IN_PROGRESS` | `hand-tracker.mjs`, `subject-association.mjs`, `optional-vision-owner.mjs` | Native hand batch and association fixtures exist; pass the full exact-capture candidates through the application, with ambiguity/loss closed. |
+| T17 Articulated reference hand bones (L241) | T06,T09,T11,T16 | `IN_PROGRESS` | `hand-rig.mjs` | Planar articulated solver and mirror fixtures exist; finish app placement for authored bindings and review approved bone geometry. |
+| T18 Fit calibration controls (L249) | T13,T17 | `IN_PROGRESS` | `calibration.mjs`, `anatomy-ui.mjs` | Fit values, validation and reset exist as components; implement effective fit for the qualified scene and verify no measurement writes. |
+| T19 Solid, X-ray, split and manual reveal modes (L257) | T11,T13 | `IN_PROGRESS` | `reveal-material.mjs` | Solid/X-ray/split/lens math and material contract exist; apply scoped masks to the scene through the real controls. |
+| T20 Optional fingertip lens (L265) | T16,T19 | `IN_PROGRESS` | `fingertip-lens.mjs`, `reveal-material.mjs` | Occlusion/mirror selector exists; wire combined reveal only for admitted same-capture hand; preserve manual fallback. |
+| T21 Labels and accessible mode controls (L273) | T14,T15,T17,T18,T19,T20 | `IN_PROGRESS` | `anatomy-ui.mjs`, `labels.mjs`, `dev-preview.mjs` | Reviewed controls in foundation and local Body/Study controls exist. Complete reliable accessible live layer/fit/reveal bindings and native accessibility qualification. |
+| T22 MVP performance and regression gate (L281) | T10–T21 | `IN_PROGRESS` | `050ca9ccc9f763c2b09eea047fbea15e2e530109`: `app.mjs`, `dev-runtime-timing.mjs`, L04 paired adapter and fixture tests | Explicit runtime taps and joined comparator intake are implemented and checked. Requires completed live head/hand workflow, matched core angle/rep evidence and paired qualified timings/device cleanup. No physical measurements. |
+| T23 Articulated full-body skeleton retargeting (L290) | T22 | `IN_PROGRESS` | `body-rig.mjs`, `dev-body-surface.mjs` | Procedural limbs/torso with format-safe placement. Complete full-body articulated chain hierarchy and review geometry. |
+| T24 Major muscles and joint educational overlays (L298) | T23 | `IN_PROGRESS` | `e331635a181055579f12466028770aefb3f68478`: `educational-overlays.mjs`, `body-rig.mjs`, `dev-body-surface.mjs`, `dev-preview.mjs` | Named shoulder, hip, thigh and trunk fixtures plus read-only current Motion joint labels are wired and tested. Reviewed muscle assets/attachment accuracy, educator nomenclature and physical alignment are not established. |
+| T25 Reference atlas metadata and provenance (L307) | T02,T15,T17,T23 | `IN_PROGRESS` | `catalog.mjs`; review-only sourced draft | Fictional validation/search exists; complete exact-input admission and gated loading. Source/rights review required for authoritative atlas. |
+| T26 Neuroanatomy educational pack (L315) | T25 | `IN_PROGRESS` | `neuro-schematic.mjs`; review-only sourced draft | Fictional schematics and separate sourced pathway candidate are not approved real content; keep draft gated and validate in the software path. |
+| T27 Camera-free 3D Study mode (L323) | T11,T19,T25,T26 | `IN_PROGRESS` | `study-view.mjs`, `dev-study-panel.mjs`, `dev-study-interlock.mjs` | Camera-free fictional explorer with isolation correction works. Connect admitted content architecture; real phone/accessibility evidence later. |
+| T28 Interactive anatomy practical exams (L331) | T25–T27 | `IN_PROGRESS` | `quiz-engine.mjs`, `dev-study-panel.mjs` | Real scoring and text alternative for fictional prompts. Load only cleared, reviewed question banks; educator review pending. |
+| T29 Optional replay visual-frame contract (L340) | T05,T22,T23 | `IMPLEMENTED_QUALIFICATION_PENDING` | `visual-frame.mjs`, `select-visual-frame.mjs` | Bounded versioned transform-only and loss-marker codec is tested with literal opt-in, independent of legacy exports. Privacy review before exposing persistence. |
+| T30 Local recording sidecar and deletion (L348) | T29 | `IN_PROGRESS` | `dev-recording-authority.mjs`, `anatomy-session-store.mjs`, `dev-visual-db.mjs`, `dev-replay-runtime.mjs` | Exact base authority and staged readiness compose in synthetic transactions only. Prove native durable identity/deletion, including concurrent sessions, before wiring stock handling. |
+| T31 Synchronize replay and timeline (L356) | T30 | `IN_PROGRESS` | `dev-replay-view.mjs`, `select-visual-frame.mjs` | Detached explicit selector and no-camera draw exist. Connect genuine selection/seek and correct timebase after identity and consent boundary. |
+| T32 Privacy controls and export compatibility (L364) | T30,T31 | `IN_PROGRESS` | `dev-replay-runtime.mjs`, `dev-recording-authority.mjs` | Default stock JSON/CSV unchanged. Add explicit visual opt-in, status, revocation, erasure and failure behavior with verified exact ownership. |
+| T33 Performance adaptation and LOD (L373) | T22,T23,T24,T27 | `IN_PROGRESS` | `80608a73f9b03810ad641035bc32dbdb0ec2f0c1`: `optional-budget.mjs`, `dev-body-surface.mjs`, `dev-preview.mjs`; `050ca9c` in-app diagnostics | Body suspension now stops upstream offers and persists across tab visibility changes; explicit Resume restores it. Still requires a combined inference/render budget and device evidence; combined beta stays disabled. |
+| T34 Cross-browser and failure-path verification (L381) | T21,T28,T31,T33 | `IN_PROGRESS` | L09 fixtures; `test_anatomy_development_lifecycle_browser.py`; [qualification plan](FORMAL-QUALIFICATION-PLAN.md) | Synthetic lifecycle checks available. Refresh artifact pin after integration; device and AT qualification are reserved, not performed. |
+| T35 Security, license and release candidate review (L389) | T02,T28,T32,T34 | `IN_PROGRESS` | L10 `rollback-witness.mjs`; [rollback procedure](ROLLBACK-PLAN.md) | Settings-only rollback verified offline. Independent candidate/licensing/security/privacy review and exact staging/deployed rollback evidence are pending. |
+| T36 Controlled beta and rollback handoff (L397) | T35 | `HOLD` | [Release hold](RELEASE-HOLD-STATUS.md); formal ledger; [artifact](DEVELOPMENT-CANDIDATE.md) | Source snapshot and handoff criteria recorded. Requires all preceding formal gates and explicit owner authorization. No beta or deploy. |
+
+## Original acceptance criteria
+
+References are to the exact original task text. The criteria establish what the implementation rows must still satisfy; the hardware and rights requirements are not waived.
+
+| ID | Original acceptance / verification line |
+| --- | --- |
+| T01 | Run node --test apps/kinelab-motion/tests/*.test.mjs from repository root. Full suite passes or failures are documented and fixed in separate baseline work before continuing. |
+| T02 | Asset provenance and permission reviewed; manifest allows only relative approved runtime asset paths. |
+| T03 | Face/hand sample succeeds on supported browser, or explicit compatibility NO-GO; record network requests and resources. |
+| T04 | Existing settings and integrations tests pass; old storage keys preserved. |
+| T05 | Same generation and monotonic frame identities verified; immutable inputs. |
+| T06 | Fixtures pass in both orientations; browser check crop alignment. |
+| T07 | No resource leaks on 20 fake start/stop cycles. |
+| T08 | No stale callbacks or unbounded work; no promise blocking core. |
+| T09 | No network when disabled; assets are versioned, no unreviewed blobs. |
+| T10 | Full suite, DOM contract and existing clip metrics match baseline with OFF. |
+| T11 | WebGL unavailable => Motion still works, no duplicate loops. |
+| T12 | Fixture face turns and jaw values; missing face safely hidden. |
+| T13 | Static and live head alignment on consented clip; mirrored/rotated tests. |
+| T14 | Open/close demo, no skull detachment; approved assets only. |
+| T15 | Layer visibility and alignment reviewed; no unnecessary downloads. |
+| T16 | One/two hands and occlusion fixtures; ambiguity limitations documented. |
+| T17 | Finger flex/extend and left/right fixtures; no NaN/mesh explosion. |
+| T18 | Calibration cannot modify biomechanics or raw landmarks. |
+| T19 | GPU context tests and touch/keyboard alternative; user-visible demo not real X-ray. |
+| T20 | Occlusion and mirrored mapping tests pass. |
+| T21 | Manual keyboard/touch, mobile portrait/landscape and error-state smoke. |
+| T22 | Head/hand MVP passes all gates or stays disabled; independent milestone review. |
+| T23 | Side/front/oblique fixtures, seated/standing, no silent person switching; independent geometry review. |
+| T24 | Review nomenclature, attachments and laterality; no false physiological claims. |
+| T25 | No unsourced generated anatomy facts; catalog coverage and ownership checked. |
+| T26 | Anatomy educator/source review; explicit illustrative pathway geometry. |
+| T27 | Works with camera denied, on desktop and phone; dispose on exit. |
+| T28 | Reviewed question bank, accessible alternatives, keyboard/touch completion. |
+| T29 | Legacy sessions are unaffected; privacy review before wiring persistence. |
+| T30 | Existing recording/replay suite plus quota/delete tests; no automatic recording. |
+| T31 | Record/seek/export legacy and new sessions; identical angle and rep values. |
+| T32 | Request interception, local storage and legacy export regression review. |
+| T33 | Meet agreed concurrent and display gates or disable combined beta. |
+| T34 | No release if required device is untested or blocking regressions remain. |
+| T35 | Independent whole-branch reviewer signs spec, correctness, security, privacy, accessibility and performance. No P0/P1 issues. |
+| T36 | Owner approval, green approved CI (or documented equivalent automated release verification if CI is not yet configured), documented baseline + rollback, device results. |
+
+## Checkpoints
+
+- `48088a0d1fd5ebd7e69e33f76d4b9d4427858e01`: loopback lifecycle/replay/SDK predecessor reconciliation on merged PR #18; 802 tested Motion cases, 0 failures (Node 24).
+- `b98733877113b80a981c957a10fb36f995132010`: exact five review-fix sets integrated and all candidate checks rerun; [integration and verification evidence](INTEGRATION-REPORT.md). Independent follow-up review is separate.
+- `80608a73f9b03810ad641035bc32dbdb0ec2f0c1`: sticky optional Body suspension; Motion 852/852 on both Node versions, current fixture lifecycle passed in Chrome and Edge.
+- `050ca9ccc9f763c2b09eea047fbea15e2e530109`: explicit local runtime timing, paired intake and loss/restart tests. Motion 854/854, paired 24/24 on both Node versions, generated-frame lifecycle 8/8 in each Chrome and Edge. CLI accepted the authored synthetic pair and refused a teardown earlier than Stop. No physical metrics or stage gate promoted.
+- `e331635a181055579f12466028770aefb3f68478`: integrated schematic teaching groups and Motion labels. A future source clock now retains the attempt and marks that stage unobserved. Motion 855/855 on each Node, lifecycle 10/10 on each browser, exact frozen stock benchmark bytes on each Node. [Evidence](DEVELOPMENT-VERIFICATION-REPORT.md) and the [candidate snapshot](DEVELOPMENT-CANDIDATE.md) are local development only.
