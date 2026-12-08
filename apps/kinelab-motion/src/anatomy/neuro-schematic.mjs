@@ -1,6 +1,6 @@
 // Ordered schematic route validation retained from L02-atlas/input/neuro-schematic.mjs.
 import { DEVELOPMENT_CATALOG, DEVELOPMENT_PROVENANCE_ID, searchStructures } from './catalog.mjs';
-import { isStudyId, isStudyText, studyFields, studyList, studyRefs } from './study-content-fields.mjs';
+import { isStudyId, isStudyText, studyDataField, studyFields, studyList, studyRefs } from './study-content-fields.mjs';
 
 const ROUTE_KEYS = ['id', 'kind', 'pathIds', 'sourceRef'];
 const MAX_ROUTES = 16;
@@ -77,20 +77,22 @@ export function validateNeuroSchematic(routes, catalog) {
   }
 }
 
-export function validateStudyRoutes(routes, catalog, isAttributed) {
+export function validateStudyRoutes(routes, catalog, attributionOf) {
   const rows = studyList(routes, 0, MAX_ROUTES);
   if (!rows) return null;
   const ids = new Set();
   const structureIds = new Set(searchStructures(catalog, '').map(({ id }) => id));
   const checked = [];
   for (const entry of rows) {
+    const id = studyDataField(entry, 'id');
+    if (!isStudyId(id) || ids.has(id)) return null;
+    const attribution = attributionOf(entry);
     const row = studyFields(entry, ['id', 'kind', 'label', 'pathIds', 'sourceRefs', 'license', 'limitation']);
-    if (!row || !isStudyId(row.id) || ids.has(row.id) || row.kind !== 'schematic'
-      || !isStudyText(row.label, 128) || !isStudyText(row.limitation) || !isAttributed(row)) return null;
+    if (!attribution || row?.kind !== 'schematic' || !isStudyText(row.label, 128) || !isStudyText(row.limitation)) return null;
     const path = studyRefs(row.pathIds, structureIds, 2, MAX_PATH_IDS);
     if (!path) return null;
     ids.add(row.id);
-    checked.push(Object.freeze({ ...row, pathIds: Object.freeze(path), sourceRefs: Object.freeze([...row.sourceRefs]),
+    checked.push(Object.freeze({ ...row, attribution, pathIds: Object.freeze(path), sourceRefs: Object.freeze([...row.sourceRefs]),
       interpretation: 'Illustrative reference only' }));
   }
   return Object.freeze(checked);
@@ -164,15 +166,18 @@ const routeLinks = (routes) => [...new Map(routes.flatMap(({ pathIds }) => pathI
 const links = routeLinks(DEVELOPMENT_ROUTES);
 
 // Small, inline unitless solids; no executable assets, measured scale, or patient input.
-export function validateStudyMeshes(geometry, isAttributed) {
+export function validateStudyMeshes(geometry, attributionOf) {
   const fields = studyFields(geometry, ['units', 'meshes']);
   if (fields?.units !== 'unitless-schematic') return null;
   const rows = studyList(fields.meshes, 1, 32);
   if (!rows) return null;
   const meshes = new Map();
   for (const entry of rows) {
+    const id = studyDataField(entry, 'id');
+    if (!isStudyId(id) || meshes.has(id)) return null;
+    const attribution = attributionOf(entry);
     const mesh = studyFields(entry, ['id', 'color', 'vertices', 'triangles', 'sourceRefs', 'license']);
-    if (!mesh || !isStudyId(mesh.id) || meshes.has(mesh.id) || !isAttributed(mesh)) return null;
+    if (!attribution || !mesh) return null;
     const color = studyList(mesh.color, 3, 3);
     const points = studyList(mesh.vertices, 4, 64);
     const polygons = studyList(mesh.triangles, 4, 96);
@@ -183,7 +188,7 @@ export function validateStudyMeshes(geometry, isAttributed) {
     const faces = validateFaces(polygons, vertices);
     if (!faces) return null;
     const center = [0, 1, 2].map((axis) => vertices.reduce((sum, point) => sum + point[axis], 0) / vertices.length);
-    meshes.set(mesh.id, { vertices, faces, center, color });
+    meshes.set(mesh.id, { vertices, faces, center, color, attribution });
   }
   return meshes;
 }

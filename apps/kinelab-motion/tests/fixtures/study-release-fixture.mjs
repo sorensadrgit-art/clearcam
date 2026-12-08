@@ -128,3 +128,28 @@ export function challengeStudyText(variant) {
   }
   return JSON.stringify(pack);
 }
+
+// Mock reference metadata exercises URL/terms display. The content is invented;
+// these fixture records are not evidence of rights or educator review.
+export function attributionStudyText() {
+  const pack = JSON.parse(STUDY_SAMPLE_TEXT);
+  pack.classification = 'educational-reference';
+  pack.licenses = [{ id: 'CC-BY-4.0', notice: 'Fixture reuse terms, for this test only.',
+    termsUrl: 'https://creativecommons.org/licenses/by/4.0/', evidenceRef: 'study-test-rights' }];
+  pack.sources = [];
+  function cite(row, key, title, credit, section) {
+    const id = `study-fixture-${key}`;
+    pack.sources.push({ id, title, credit, section, license: 'CC-BY-4.0', url: `https://example.invalid/${key}/` });
+    Object.assign(row, { sourceRefs: [id], license: 'CC-BY-4.0' });
+  }
+  cite(pack.structures[0], 'copper', 'Connector description notes', 'Connector text author', 'Description §1');
+  cite(pack.structures[1], 'indigo', 'Stop description notes', 'Stop text author', 'Description §2');
+  cite(pack.structures[2], 'paper', 'Margins description notes', 'Margin text author', 'Description §3');
+  cite(pack.geometry.meshes[0], 'connector-mesh', 'Fixture connector mesh', 'Connector mesh author', 'Mesh revision A');
+  cite(pack.geometry.meshes[1], 'stop-mesh', 'Fixture stop mesh', 'Stop mesh author', 'Mesh revision B');
+  pack.geometry.meshes.reverse(); // The description must resolve its actual mesh ID, not match by index.
+  cite(pack.routes[0], 'bench-route', 'Fixture bench route', 'Route author', 'Route drawing 7');
+  cite(pack.questions[0], 'stop-item', 'The answer is Indigo block', 'Marked-solid exam author', 'Practical item 14');
+  cite(pack.questions[1], 'connector-item', 'The answer is Copper spindle', 'Connector exam author', 'Practical item 18');
+  return JSON.stringify(pack);
+}

@@ -1,13 +1,14 @@
 import { validateStudyCatalog } from './catalog.mjs';
 import { bindStudyProjector, validateStudyMeshes, validateStudyRoutes } from './neuro-schematic.mjs';
 import { prepareStudyPractical } from './quiz-engine.mjs';
-import { isStudyId, isStudyText, studyFields, studyList, studyRefs } from './study-content-fields.mjs';
+import { isStudyId, isStudyText, studyDataField, studyFields, studyList, studyRefs } from './study-content-fields.mjs';
 
 const MAX_ENTRIES = 4;
 const MAX_BYTES = 128 * 1024;
 const INVENTORIES = new WeakMap();
 const EMPTY = Object.freeze({ kind: 'empty' });
-const UNAVAILABLE = Object.freeze({ kind: 'unavailable' });
+const unavailable = (reason) => Object.freeze({ kind: 'unavailable', reason });
+const BAD_ATTRIBUTION = Symbol('Study attribution is incomplete');
 const PACK_KEYS = ['schema', 'id', 'version', 'classification', 'title', 'review', 'licenses', 'sources',
   'structures', 'geometry', 'routes', 'questions'];
 const PIN_KEYS = ['id', 'version', 'classification', 'byteLength', 'sha256', 'educatorReviewId', 'rightsReviewId', 'bytes'];
@@ -61,19 +62,23 @@ export const LOCAL_STUDY_RELEASE_INVENTORY = createStudyReleaseInventory({ activ
 
 export async function loadStudyRelease(inventory, { signal } = {}) {
   try {
-    if (signal?.aborted || !INVENTORIES.has(inventory)) return UNAVAILABLE;
+    if (signal?.aborted) return unavailable('cancelled');
+    if (!INVENTORIES.has(inventory)) return unavailable('invalid-content');
     const pin = INVENTORIES.get(inventory);
     if (!pin) return EMPTY;
     const subtle = globalThis.crypto?.subtle;
-    if (!subtle) return UNAVAILABLE;
+    if (typeof subtle?.digest !== 'function') return unavailable('verification-unsupported');
     const digest = await subtle.digest('SHA-256', pin.bytes);
-    if (signal?.aborted) return UNAVAILABLE;
+    if (signal?.aborted) return unavailable('cancelled');
     const sha256 = Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('');
-    if (sha256 !== pin.sha256) return UNAVAILABLE;
-    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(pin.bytes);
-    const content = validatePack(parseStudyJson(text), pin);
-    return content ? Object.freeze({ kind: 'admitted', content }) : UNAVAILABLE;
-  } catch { return UNAVAILABLE; }
+    if (sha256 !== pin.sha256) return unavailable('integrity');
+    try {
+      const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(pin.bytes);
+      return validatePack(parseStudyJson(text), pin);
+    } catch (error) {
+      return unavailable(error === BAD_ATTRIBUTION ? 'attribution' : 'invalid-content');
+    }
+  } catch { return unavailable('load-failed'); }
 }
 
 function parseStudyJson(text) {
@@ -138,28 +143,51 @@ function readSources(input, synthetic, licenses) {
 }
 
 function validatePack(input, pin) {
+  if (input?.schema !== 'kinelab-study-release/v1' || input.id !== pin.id || input.version !== pin.version
+    || input.classification !== pin.classification || !isStudyText(input.title, 128)) return unavailable('invalid-content');
+  // Deliberately coarse reason codes, and only after the pinned envelope
+  // matches. Never return raw rejected fields, identifiers, or errors.
+  if (!Object.hasOwn(input, 'review')) return unavailable('unapproved');
+  if (!Object.hasOwn(input, 'licenses') || !Object.hasOwn(input, 'sources')) return unavailable('attribution');
+  if (!Object.hasOwn(input, 'geometry')) return unavailable('geometry');
   const pack = studyFields(input, PACK_KEYS);
-  if (pack?.schema !== 'kinelab-study-release/v1' || pack.id !== pin.id || pack.version !== pin.version
-    || pack.classification !== pin.classification || !isStudyText(pack.title, 128)) return null;
+  if (!pack) return unavailable('invalid-content');
   const review = studyFields(pack.review, ['educator', 'rights']);
   if (!review || !reviewMatches(review.educator, pin.educatorReviewId, 'educational-accuracy')
-    || !reviewMatches(review.rights, pin.rightsReviewId, 'static-study-distribution')) return null;
+    || !reviewMatches(review.rights, pin.rightsReviewId, 'static-study-distribution')) return unavailable('unapproved');
   const synthetic = pack.classification === 'synthetic-test';
   const licenses = readLicenses(pack.licenses, synthetic, pin.rightsReviewId);
   const sources = licenses && readSources(pack.sources, synthetic, licenses);
-  if (!sources) return null;
-  const isAttributed = ({ license, sourceRefs }) => licenses.has(license) && Boolean(studyRefs(sourceRefs, sources));
-  const meshes = validateStudyMeshes(pack.geometry, isAttributed);
-  if (!meshes) return null;
-  const catalog = validateStudyCatalog(pack.structures, {
+  if (!sources) return unavailable('attribution');
+  const citations = new Map([...sources].map(([id, row]) => [id, Object.freeze({ ...row, license: licenses.get(row.license) })]));
+  const attributionOf = (row, maxRefs = 16) => {
+    const license = licenses.get(studyDataField(row, 'license'));
+    const refs = studyRefs(studyDataField(row, 'sourceRefs'), citations, 1, maxRefs);
+    if (!license || !refs) throw BAD_ATTRIBUTION;
+    return Object.freeze({ license, sources: Object.freeze(refs.map((id) => citations.get(id))) });
+  };
+  const meshes = validateStudyMeshes(pack.geometry, attributionOf);
+  if (!meshes) return unavailable('geometry');
+  const structures = studyList(pack.structures, 1, 256);
+  if (!structures?.every((row) => isStudyId(row?.id))) return unavailable('invalid-content');
+  const structureCredits = new Map();
+  for (const row of structures) {
+    if (isStudyId(row.meshId) && !meshes.has(row.meshId)) return unavailable('geometry');
+    structureCredits.set(row.id, Object.freeze({
+      description: attributionOf(row, 32), geometry: meshes.get(row.meshId)?.attribution ?? null,
+    }));
+  }
+  const catalog = validateStudyCatalog(structures, {
     sourceIds: [...sources.keys()], meshIds: [...meshes.keys()], licenseIds: licenses,
   });
-  if (!catalog) return null;
-  const routes = validateStudyRoutes(pack.routes, catalog, isAttributed);
-  const project = routes && bindStudyProjector(meshes, catalog, routes);
-  const createPractical = project && prepareStudyPractical(pack.questions, catalog, project, isAttributed);
-  if (!createPractical) return null;
-  return Object.freeze({ classification: pack.classification, id: pack.id, version: pack.version, title: pack.title,
-    catalog, routes, project, createPractical,
-    sources: Object.freeze([...sources.values()]), licenses: Object.freeze([...licenses.values()]) });
+  if (!catalog) return unavailable('invalid-content');
+  const routes = validateStudyRoutes(pack.routes, catalog, attributionOf);
+  if (!routes) return unavailable('invalid-content');
+  const project = bindStudyProjector(meshes, catalog, routes);
+  if (!project) return unavailable('geometry');
+  const createPractical = prepareStudyPractical(pack.questions, catalog, project, attributionOf, structureCredits);
+  if (!createPractical) return unavailable('invalid-content');
+  const content = Object.freeze({ classification: pack.classification, id: pack.id, version: pack.version, title: pack.title,
+    catalog, routes, project, createPractical, structureAttribution: (id) => structureCredits.get(id) });
+  return Object.freeze({ kind: 'admitted', content });
 }

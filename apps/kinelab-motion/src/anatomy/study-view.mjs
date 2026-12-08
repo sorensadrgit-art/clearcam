@@ -123,6 +123,21 @@ export function studyButton(doc, text, onClick, className = '') {
   return node;
 }
 
+// Read-only attribution from the admitted release. Addresses are copyable
+// text, not fetches, embeds, or links that a browser might prefetch.
+export function studyAttribution(doc, label, { license, sources }) {
+  const details = studyElement(doc, 'details', null, 'dev-study__credits');
+  const list = studyElement(doc, 'ul');
+  const terms = ({ id, notice, termsUrl }) => `${id}. ${notice}${termsUrl ? ` Terms: ${termsUrl}` : ''}`;
+  for (const source of sources) {
+    const citation = `${source.title} — ${source.section}. Credit: ${source.credit}.`;
+    list.append(studyElement(doc, 'li', `${citation}${source.url ? ` Source: ${source.url}` : ''}`
+      + (source.license === license ? '' : ` Source license: ${terms(source.license)}`)));
+  }
+  details.append(studyElement(doc, 'summary', label), list, studyElement(doc, 'p', `Item license: ${terms(license)}`));
+  return details;
+}
+
 const ns = 'http://www.w3.org/2000/svg';
 function svgElement(doc, tag, attributes) {
   const node = doc.createElementNS(ns, tag);
@@ -132,16 +147,27 @@ function svgElement(doc, tag, attributes) {
 
 export function createStudyScene(doc, label) {
   try {
-    return svgElement(doc, 'svg', {
+    const scene = svgElement(doc, 'svg', {
       class: 'dev-study__scene', role: 'img', 'aria-label': label,
       viewBox: `0 0 ${SCHEMATIC_SIZE.width} ${SCHEMATIC_SIZE.height}`,
     });
+    const SVG = doc.defaultView?.SVGSVGElement;
+    if (typeof doc.defaultView?.getComputedStyle === 'function'
+      && (typeof SVG !== 'function' || !(scene instanceof SVG) || typeof scene.createSVGPoint !== 'function')) return null;
+    return scene;
   } catch {
     return null;
   }
 }
 
 export function paintStudyScene(scene, { items, focusOverlay = false }) {
+  try {
+    drawStudyScene(scene, items, focusOverlay);
+    return true;
+  } catch { return false; }
+}
+
+function drawStudyScene(scene, items, focusOverlay) {
   const doc = scene.ownerDocument;
   const draw = (shape) => {
     if (shape.kind === 'link') {
@@ -215,21 +241,21 @@ function bindOrbit(scene, act, view) {
 export function createStudyExplorer(doc, prefix, content = null) {
   const catalog = content?.catalog ?? DEVELOPMENT_CATALOG;
   const records = new Map(catalog.map((record) => [record.id, record]));
-  const sources = new Map(content?.sources.map((source) => [source.id, source]));
   const layerModes = layersFor(catalog);
   const view = createStudyView(catalog, content?.project ?? projectDevelopmentSchematic, layerModes, Boolean(content));
   const root = studyElement(doc, 'div', null, 'dev-study__atlas');
   const layout = studyElement(doc, 'div', null, 'dev-study__layout');
   const viewport = studyElement(doc, 'div', null, 'dev-study__viewport');
-  const scene = createStudyScene(doc, content ? `Interactive 3D schematic: ${content.title}`
+  let scene = createStudyScene(doc, content ? `Interactive 3D schematic: ${content.title}`
     : 'Interactive 3D schematic of the fictional branching model');
   const readout = studyElement(doc, 'p', null, 'dev-study__viewpoint dev-study__muted');
   if (scene) {
     const figure = studyElement(doc, 'figure', null, 'dev-study__figure');
     scene.setAttribute('class', 'dev-study__scene dev-study__orbit');
     scene.setAttribute('tabindex', '0');
-    const help = studyElement(doc, 'figcaption',
-      'Drag to orbit or use the view buttons. With the scene focused: arrow keys orbit, + and − zoom, Home resets the viewpoint.', 'dev-study__muted');
+    const controls = 'Drag to orbit or use the view buttons. With the scene focused: arrow keys orbit, + and − zoom, Home resets the viewpoint.';
+    const help = studyElement(doc, 'figcaption', content ? `${controls} Select a structure for its credits. Route credits are in the text map.`
+      : controls, 'dev-study__muted');
     help.id = `${prefix}-orbit-help`;
     scene.setAttribute('aria-describedby', help.id);
     figure.append(scene, help);
@@ -243,7 +269,7 @@ export function createStudyExplorer(doc, prefix, content = null) {
     viewport.append(figure, nav);
     bindOrbit(scene, act, view);
   } else {
-    viewport.append(studyElement(doc, 'p', '3D scene unavailable. Use the Structure explorer and Text map below.'));
+    showTextFallback();
   }
 
   const explorer = studyElement(doc, 'section', null, 'dev-study__explorer');
@@ -298,11 +324,12 @@ export function createStudyExplorer(doc, prefix, content = null) {
   const detailDescription = studyElement(doc, 'p', 'Choose a structure to read about its shape and role in this model.');
   const detailRole = studyElement(doc, 'p');
   const detailNote = studyElement(doc, 'p');
-  const detailSource = studyElement(doc, 'p', null, 'dev-study__muted');
-  detailNote.hidden = detailSource.hidden = true;
+  const descriptionCredit = studyElement(doc, 'div');
+  const geometryCredit = studyElement(doc, 'div');
+  detailNote.hidden = descriptionCredit.hidden = geometryCredit.hidden = true;
   let displayedRecord = null;
   const detail = studyElement(doc, 'div', null, 'dev-study__detail');
-  detail.append(detailName, detailDescription, detailRole, detailNote, detailSource);
+  detail.append(detailName, detailDescription, detailRole, detailNote, descriptionCredit, geometryCredit);
   explorer.append(explorerHeading, searchLabel, matches, list, isolationLabel, opacityLabel, visibility, detail);
   layout.append(viewport, explorer);
 
@@ -311,26 +338,20 @@ export function createStudyExplorer(doc, prefix, content = null) {
   for (const route of content?.routes ?? DEVELOPMENT_ROUTES) {
     const label = content ? route.label : route.id === 'fixture-west-route' ? 'West route' : 'East route';
     const path = route.pathIds.map((id) => records.get(id).name).join(' → ');
-    routeList.append(studyElement(doc, 'li', `${label}: ${path}.${content ? ` ${route.limitation}` : ''}`));
+    const routeItem = studyElement(doc, 'li', `${label}: ${path}.${content ? ` ${route.limitation}` : ''}`);
+    if (content) routeItem.append(studyAttribution(doc, 'Route sources and license', route.attribution));
+    routeList.append(routeItem);
   }
   textMap.append(studyElement(doc, 'summary', 'Text map and routes'), studyElement(doc, 'p',
     content ? 'Routes are conceptual. Station order does not describe measured anatomy or an individual pathway.'
       : 'Both fictional routes share a centerline and split at the lower hub. West and east refer to left and right in the front view, not clinical directions.'), routeList);
   root.append(layout, textMap);
-  if (content) {
-    const notices = studyElement(doc, 'details', null, 'dev-study__text-map');
-    const list = studyElement(doc, 'ul');
-    for (const source of content.sources) {
-      list.append(studyElement(doc, 'li', `${describeSource(source)} · ${source.license}${source.url ? ` · ${source.url}` : ''}`));
-    }
-    for (const license of content.licenses) {
-      list.append(studyElement(doc, 'li', `${license.id}: ${license.notice}${license.termsUrl ? ` · ${license.termsUrl}` : ''}`));
-    }
-    notices.append(studyElement(doc, 'summary', 'Sources and licenses'), list);
-    root.append(notices);
-  }
 
-  function describeSource({ title, credit, section }) { return `${title} — ${section} (${credit})`; }
+  function showTextFallback() {
+    viewport.replaceChildren(studyElement(doc, 'p',
+      '3D scene unavailable. This browser could not render it. Use structure search and the Text map and routes below.'),
+      studyButton(doc, 'Go to structure search', () => search.focus()));
+  }
 
   function filterList() {
     const found = new Set(view.search(search.value).map(({ id }) => id));
@@ -349,7 +370,8 @@ export function createStudyExplorer(doc, prefix, content = null) {
     isolateSelected.disabled = !record;
     isolation.value = mode;
     const isolationText = mode === 'selection' ? record.name : layerModes.get(mode);
-    const selection = record ? `Selected: ${record.name}.${content && record.meshId === null ? ' This entry is text only.' : ''}` : 'No structure selected.';
+    const textOnly = content && record?.meshId === null ? ' This entry is text only; read its description below.' : '';
+    const selection = record ? `Selected: ${record.name}.${textOnly}` : 'No structure selected.';
     const summary = scene
       ? `${selection} ${isolationText ? `Isolated: ${isolationText}.` : 'Showing all structures.'} Scene opacity ${percent}.`
       : selection;
@@ -361,16 +383,27 @@ export function createStudyExplorer(doc, prefix, content = null) {
       detailRole.textContent = record?.function ?? '';
       if (content) {
         detailNote.textContent = record?.clinicalNote ? `Learning note: ${record.clinicalNote}` : '';
-        detailSource.textContent = record ? `Sources: ${record.sourceRefs.map((id) => describeSource(sources.get(id))).join('; ')}. Content license: ${record.license}.` : '';
         detailNote.hidden = !detailNote.textContent;
-        detailSource.hidden = !detailSource.textContent;
+        const credits = record && content.structureAttribution(record.id);
+        descriptionCredit.replaceChildren(...(credits ? [studyAttribution(doc, 'Description sources and license', credits.description)] : []));
+        geometryCredit.replaceChildren(...(credits?.geometry ? [studyAttribution(doc, 'Geometry sources and license', credits.geometry)] : []));
+        descriptionCredit.hidden = !credits;
       }
     }
+    geometryCredit.hidden = !content || !scene || !record?.meshId || ratio === 0 || !view.visibleStructures().includes(record);
   }
 
   function render() {
     if (!scene) return;
-    paintStudyScene(scene, view.frame());
+    if (!paintStudyScene(scene, view.frame())) {
+      const refocus = viewport.contains(doc.activeElement);
+      scene = null;
+      isolationLabel.hidden = opacityLabel.hidden = true;
+      showTextFallback();
+      syncSelection();
+      if (refocus) search.focus();
+      return;
+    }
     const { yaw, pitch, zoom } = view.state;
     readout.textContent = `Turn ${Math.round(yaw)}° · Tilt ${Math.round(pitch)}° · Zoom ${Math.round(zoom * 100)}%`;
   }

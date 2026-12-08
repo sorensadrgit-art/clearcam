@@ -1,7 +1,7 @@
 // Grading core retained from L06-study/input/quiz-engine.mjs.
 import { DEVELOPMENT_CATALOG } from './catalog.mjs';
 import { projectDevelopmentSchematic } from './neuro-schematic.mjs';
-import { isStudyId, isStudyText, studyFields, studyLabelKey, studyList, studyRefs } from './study-content-fields.mjs';
+import { isStudyId, isStudyText, studyDataField, studyFields, studyLabelKey, studyList, studyRefs } from './study-content-fields.mjs';
 import { fitStudyCue } from './study-cue.mjs';
 
 const hasText = (value) => typeof value === 'string' && value.trim() !== '';
@@ -141,17 +141,19 @@ export function createDevelopmentPractical() {
 
 // The attribution check is release-local. Only the released catalog supplies
 // answer labels, while keys and focus IDs stay inside each practical instance.
-export function prepareStudyPractical(input, catalog, project, isAttributed) {
+export function prepareStudyPractical(input, catalog, project, attributionOf, structureCredits) {
   const rows = studyList(input, 1, 32);
   if (!rows) return null;
   const records = new Map(catalog.map((row) => [row.id, row]));
   const ids = new Set();
   const questions = [];
   for (const entry of rows) {
+    const id = studyDataField(entry, 'id');
+    if (!isStudyId(id) || ids.has(id)) return null;
+    const itemCredit = attributionOf(entry);
     const row = studyFields(entry, ['id', 'kind', 'focusId', 'prompt', 'textPrompt', 'choices', 'correctChoiceId',
       'feedback', 'sourceRefs', 'license']);
-    if (!row || !isStudyId(row.id) || ids.has(row.id) || !isStudyText(row.prompt, 512)
-      || !isStudyText(row.textPrompt, 512) || !isStudyText(row.feedback) || !isAttributed(row)) return null;
+    if (!itemCredit || !row || !isStudyText(row.prompt, 512) || !isStudyText(row.textPrompt, 512) || !isStudyText(row.feedback)) return null;
     // A visual item still requires an actual, validated linked mesh and its
     // approved text cue. A difficult projection isn't invalid source geometry.
     if (row.kind === 'identification' ? row.focusId !== row.correctChoiceId || !records.get(row.focusId)?.meshId
@@ -168,6 +170,8 @@ export function prepareStudyPractical(input, catalog, project, isAttributed) {
       choices: labels.map((text, i) => ({ id: String(i + 1), text })),
       correctChoiceId: String(choices.indexOf(row.correctChoiceId) + 1),
       feedback: row.feedback + (note ? ` Learning note: ${note}` : ''),
+      attribution: Object.freeze({ item: itemCredit, note: note ? structureCredits.get(row.correctChoiceId).description : null,
+        geometry: row.focusId ? structureCredits.get(row.focusId).geometry : null }),
     });
   }
   const structureIds = new Set(records.keys());
@@ -178,7 +182,7 @@ const TEXT_ONLY_CUE = Object.freeze({ kind: 'text-only' });
 
 function createPractical(questions, structureIds, project, focusOverlay = false) {
   const quiz = createQuiz({ questions, seed: 0x4b4c, structureIds });
-  const targetByQuestion = new Map(questions.map(({ id, focusId }) => [id, focusId]));
+  const byId = new Map(questions.map((question) => [question.id, question]));
   let active = null;
   return Object.freeze({
     next() {
@@ -188,7 +192,7 @@ function createPractical(questions, structureIds, project, focusOverlay = false)
     },
     preview(view) {
       if (!view || view !== active) return null;
-      const target = targetByQuestion.get(view.id);
+      const target = byId.get(view.id).focusId;
       if (target === null) return null;
       const front = project({
         yaw: 0, pitch: 0,
@@ -201,7 +205,10 @@ function createPractical(questions, structureIds, project, focusOverlay = false)
       return { ...scene, focusOverlay, items: scene.items.map(({ id, ...shape }) => shape) };
     },
     answer: quiz.answer,
-    reveal: quiz.reveal,
+    reveal() {
+      const result = quiz.reveal();
+      return result && focusOverlay ? Object.freeze({ ...result, attribution: byId.get(active.id).attribution }) : result;
+    },
     score: quiz.score,
     reset() { active = null; quiz.reset(); },
   });

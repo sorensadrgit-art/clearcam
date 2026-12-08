@@ -34,10 +34,12 @@ class StudyReleaseBrowser(unittest.TestCase):
         blocked = []
         errors = []
         requests = []
+        failed_load = False
         self.addCleanup(lambda: self.assertEqual(blocked, [], 'unexpected browser request'))
         self.addCleanup(lambda: self.assertEqual(errors, [], 'uncaught page error'))
 
         def intercept(route):
+            nonlocal failed_load
             req = route.request
             url = urlsplit(req.url)
             requests.append(req.url)
@@ -49,22 +51,47 @@ class StudyReleaseBrowser(unittest.TestCase):
                 if url.path == '/':
                     data = (APP / 'index.html').read_bytes().replace(b'</head>', MARKER + b'\n</head>', 1)
                     return route.fulfill(body=data, content_type='text/html; charset=utf-8')
-                if url.path == PANEL and not url.query and variant != 'bundled':
+                if url.path == '/src/anatomy/dev-study-panel.css' and variant == 'style-failed':
+                    return route.fulfill(status=503, body='Fixture stylesheet unavailable')
+                if url.path == PANEL and variant == 'load-failed' and not failed_load:
+                    failed_load = True
+                    return route.fulfill(status=503, body='Private Study module load failure')
+                if url.path == PANEL and not url.query and variant not in ('bundled', 'load-failed'):
                     # Substitute only the inventory input, not the panel, renderer, or grading code.
                     tamper = 'manifest.entries[0].bytes[0] ^= 1;' if variant == 'corrupted' else ''
-                    manifest_factory = 'overlappingStudyManifest()' if variant == 'overlap' else 'syntheticStudyManifest()'
-                    if variant in ('tiny', 'tall', 'sliver'):
+                    manifest_factory = ('overlappingStudyManifest()' if variant in ('overlap', 'style-failed')
+                                        else 'syntheticStudyManifest()')
+                    edits = {
+                        'invalid': "pack.schema = 'invalid-study-fixture';",
+                        'geometry': "pack.structures[0].meshId = 'study-missing-copper';",
+                        'attribution': "delete pack.geometry.meshes[1].sourceRefs;",
+                        'unapproved': "pack.review.rights.status = 'pending';",
+                    }
+                    if variant in edits:
+                        manifest_factory = '''(() => {
+                            const pack = JSON.parse(STUDY_SAMPLE_TEXT);
+                            pack.title = 'Private rejected title';
+                            ''' + edits[variant] + '''
+                            return syntheticStudyManifest(JSON.stringify(pack));
+                        })()'''
+                    elif variant == 'item-credits':
+                        manifest_factory = 'syntheticStudyManifest(attributionStudyText())'
+                    elif variant in ('tiny', 'tall', 'sliver'):
                         manifest_factory = f'syntheticStudyManifest(challengeStudyText({variant!r}))'
-                        tamper = '''
+                    if variant in edits or variant in ('tiny', 'tall', 'sliver', 'item-credits'):
+                        tamper += '''
                             const [pin] = manifest.entries;
                             pin.byteLength = pin.bytes.byteLength;
                             const digest = await crypto.subtle.digest('SHA-256', pin.bytes);
                             pin.sha256 = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
                         '''
+                    if variant == 'item-credits':
+                        tamper += "pin.classification = 'educational-reference';"
                     return route.fulfill(content_type='text/javascript', body=f'''
                         import {{ mountDevelopmentStudy as mount }} from '{PANEL}?actual';
                         import {{ createStudyReleaseInventory }} from './study-release.mjs';
-                        import {{ syntheticStudyManifest, overlappingStudyManifest, challengeStudyText }} from '{FIXTURE}';
+                        import {{ syntheticStudyManifest, overlappingStudyManifest, challengeStudyText,
+                            attributionStudyText, STUDY_SAMPLE_TEXT }} from '{FIXTURE}';
                         const manifest = {manifest_factory};
                         {tamper}
                         const releaseInventory = createStudyReleaseInventory(manifest);
@@ -89,6 +116,14 @@ class StudyReleaseBrowser(unittest.TestCase):
                 throw new DOMException('Fixture denies the camera', 'NotAllowedError');
             };
         ''')
+        if variant == 'unsupported-svg':
+            ctx.add_init_script('''
+                const create = Document.prototype.createElementNS;
+                Document.prototype.createElementNS = function(ns, name) {
+                    if (ns === 'http://www.w3.org/2000/svg' && name === 'polygon') throw new Error('Private paint failure');
+                    return create.call(this, ns, name);
+                };
+            ''')
         page = ctx.new_page()
         page.set_default_timeout(5000)
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -342,15 +377,121 @@ class StudyReleaseBrowser(unittest.TestCase):
         expect(form.get_by_text(re.compile('Correct answer: Indigo block'))).to_be_focused()
         self.assertEqual(page.evaluate('window.cameraCalls'), 0)
 
-    def test_corrupted_pin_does_not_render_or_keep_the_camera_lease(self):
-        page, _ = self.open_app('corrupted')
+    def test_missing_cue_styles_do_not_show_an_unverifiable_visual(self):
+        page, dialog, form = self.start_identification('style-failed')
+        expect(form.get_by_role('img')).to_have_count(0)
+        expect(form.get_by_role('group', name=re.compile('text cue', re.I))).to_be_visible()
+        expect(form.get_by_text(re.compile('use the text cue', re.I))).to_be_visible()
+        self.grade_identification(dialog, form)
+        self.assertEqual(page.evaluate('window.cameraCalls'), 0)
+
+    def expect_study_recovery(self, page, reason):
         opener = page.get_by_role('button', name='Open Study')
-        opener.click()
-        expect(page.get_by_text(re.compile('Study did not open'))).to_be_visible()
+        opener.press('Enter')
+        message = page.get_by_text(re.compile(f'Study did not open.*{reason}', re.I))
+        expect(message).to_be_visible()
+        self.assertNotRegex(message.inner_text(), re.compile('camera prompt|camera permission', re.I))
         expect(page.get_by_role('dialog')).to_have_count(0)
         expect(opener).to_be_focused()
+        expect(opener).to_have_accessible_description(re.compile(reason, re.I))
         expect(page.locator('#start-button')).to_be_enabled()
         expect(page.get_by_role('button', name='Start practical')).to_have_count(0)
+        self.assertNotIn('Private rejected title', page.locator('body').inner_text())
+        self.assertEqual(page.evaluate('window.cameraCalls'), 0)
+
+    def test_corrupted_pin_does_not_render_or_keep_the_camera_lease(self):
+        page, _ = self.open_app('corrupted')
+        self.expect_study_recovery(page, r'could not verify the bundled reference.*approved')
+
+    def test_malformed_or_unapproved_content_has_specific_recovery(self):
+        for variant, reason in (
+            ('invalid', r'invalid.*approved'), ('geometry', r'required geometry.*bundle'),
+            ('attribution', r'attribution.*maintainer'), ('unapproved', r'educator and rights approval'),
+        ):
+            with self.subTest(variant=variant):
+                page, _ = self.open_app(variant)
+                self.expect_study_recovery(page, reason)
+
+    def test_failed_study_module_load_announces_reload_and_can_recover_without_media(self):
+        page, _ = self.open_app('load-failed')
+        self.expect_study_recovery(page, r'could not load.*reload the local preview')
+        self.assertNotIn('Private Study module load failure', page.locator('body').inner_text())
+        page.reload(wait_until='networkidle')
+        page.get_by_role('button', name='Open Study').press('Enter')
+        expect(page.get_by_role('dialog').get_by_role('button', name='Crown junction')).to_be_visible()
+        self.assertEqual(page.evaluate('window.cameraCalls'), 0)
+
+    def test_unsupported_scene_has_keyboard_text_recovery_and_a_gradable_practical(self):
+        page, _ = self.open_app('unsupported-svg')
+        opener = page.get_by_role('button', name='Open Study')
+        opener.press('Enter')
+        dialog = page.get_by_role('dialog')
+        expect(dialog.get_by_text(re.compile('this browser.*render.*text map', re.I))).to_be_visible()
+        expect(dialog.get_by_role('img')).to_have_count(0)
+        dialog.get_by_role('button', name='Go to structure search').press('Enter')
+        expect(dialog.get_by_role('searchbox', name='Search structures')).to_be_focused()
+        dialog.get_by_role('button', name='Indigo block').press('Enter')
+        expect(dialog.get_by_text(re.compile('upper right of the invented workbench'))).to_be_visible()
+        dialog.get_by_role('button', name='Start practical').press('Enter')
+        expect(dialog.locator('form').get_by_text(re.compile('cannot render.*use the text cue', re.I))).to_be_visible()
+        dialog.get_by_role('radio', name='Indigo block').press('Space')
+        dialog.get_by_role('button', name='Submit answer').press('Enter')
+        expect(dialog.get_by_text(re.compile('Correct answer: Indigo block'))).to_be_focused()
+        dialog.get_by_role('button', name='Return to Motion').press('Enter')
+        expect(opener).to_be_focused()
+        expect(page.locator('#start-button')).to_be_enabled()
+        self.assertEqual(page.evaluate('window.cameraCalls'), 0)
+
+    def test_credits_follow_the_visible_item_and_practical_credits_wait_for_submission(self):
+        page, requests = self.open_app('item-credits')
+        page.get_by_role('button', name='Open Study').press('Enter')
+        dialog = page.get_by_role('dialog')
+        expect(dialog.get_by_text('Invented solids atlas · version 1', exact=True)).to_be_visible()
+        terms = 'https://creativecommons.org/licenses/by/4.0/'
+
+        def credit(scope, label, *parts):
+            details = scope.locator('details').filter(has=page.get_by_text(label, exact=True))
+            summary = details.get_by_text(label, exact=True)
+            expect(summary).to_be_visible()
+            summary.press('Enter')
+            for part in (*parts, 'CC-BY-4.0', 'Fixture reuse terms', terms):
+                expect(details.get_by_text(part)).to_be_visible()
+            expect(details.get_by_role('link')).to_have_count(0)
+
+        dialog.get_by_role('button', name='Indigo block').press('Enter')
+        credit(dialog, 'Description sources and license', 'Stop text author', 'Description §2', 'https://example.invalid/indigo/')
+        credit(dialog, 'Geometry sources and license', 'Stop mesh author', 'Mesh revision B')
+        expect(dialog.get_by_text('Connector mesh author')).to_have_count(0)
+        dialog.get_by_role('button', name='Paper marker').press('Enter')
+        credit(dialog, 'Description sources and license', 'Margin text author', 'Description §3')
+        expect(dialog.get_by_text('Geometry sources and license')).to_have_count(0)
+        dialog.get_by_text('Text map and routes', exact=True).press('Enter')
+        route = dialog.get_by_role('listitem').filter(has_text='Invented bench route:')
+        credit(route, 'Route sources and license', 'Route author', 'Route drawing 7')
+
+        dialog.get_by_role('button', name='Start practical').press('Enter')
+        form = dialog.locator('form')
+        for name, author, section, next_label in (
+            ('Indigo block', 'Marked-solid exam author', 'Practical item 14', 'Next question'),
+            ('Copper spindle', 'Connector exam author', 'Practical item 18', 'See results'),
+        ):
+            self.assertNotIn('The answer is', dialog.text_content(), 'no answer-bearing source in the DOM before submission')
+            form.get_by_role('radio', name=name).press('Space')
+            expect(form.get_by_text('Practical item sources and license')).to_have_count(0)
+            form.get_by_role('button', name='Submit answer').press('Enter')
+            expect(form.get_by_text(re.compile(f'Correct answer: {name}'))).to_be_focused()
+            credit(form, 'Practical item sources and license', author, section)
+            if name == 'Indigo block':
+                credit(form, 'Visual cue geometry sources and license', 'Stop mesh author', 'Mesh revision B')
+                expect(form.get_by_text('Connector exam author')).to_have_count(0)
+            else:
+                credit(form, 'Learning note sources and license', 'Connector text author', 'Description §1')
+                expect(form.get_by_text('Marked-solid exam author')).to_have_count(0)
+            form.get_by_role('button', name=next_label).press('Enter')
+        expect(dialog.get_by_text('2 of 2 correct.', exact=True)).to_be_visible()
+        dialog.get_by_role('button', name='Retry same questions').press('Enter')
+        self.assertNotIn('The answer is', dialog.text_content())
+        self.assertFalse(any('example.invalid' in urlsplit(url).netloc or 'creativecommons.org' in url for url in requests))
         self.assertEqual(page.evaluate('window.cameraCalls'), 0)
 
 

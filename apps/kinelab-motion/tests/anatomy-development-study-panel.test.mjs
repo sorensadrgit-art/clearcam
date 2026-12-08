@@ -626,3 +626,29 @@ test('when the SVG surface is unavailable, the atlas and practical still work th
   assert.match(form.textContent, /Correct answer:/i);
   panel.dispose();
 });
+
+test('a browser that allocates SVG but cannot paint facets offers focusable text recovery', async (t) => {
+  const { doc, host } = fixture();
+  const create = doc.createElementNS.bind(doc);
+  doc.createElementNS = (namespace, name) => {
+    if (name === 'polygon') throw new Error('Private painting failure');
+    return create(namespace, name);
+  };
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, releaseInventory: createStudyReleaseInventory(syntheticStudyManifest()) });
+  t.after(() => panel.dispose());
+  assert.equal(await panel.open(), true);
+  assert.equal(visible(host, 'svg').length, 0);
+  assert.doesNotMatch(host.textContent, /Private painting failure/);
+  dispatch(button(host, 'Go to structure search'), 'click');
+  assert.equal(doc.activeElement.type, 'search');
+  dispatch(button(host, 'Copper spindle'), 'click');
+  assert.match(host.textContent, /lower left of the invented workbench/);
+  dispatch(button(host, 'Start practical'), 'click');
+  const [form] = visible(host, 'form');
+  assert.ok(form);
+  assert.equal(visible(form, 'svg').length, 0);
+  const [radio] = visible(form, 'input');
+  radio.checked = true;
+  dispatch(form, 'submit');
+  assert.match(doc.activeElement.textContent, /Correct answer:/);
+});

@@ -97,6 +97,8 @@ export function mountDevelopmentPreview({
   const studyButton = button(region, 'Open Study');
   studyButton.setAttribute('aria-haspopup', 'dialog');
   const studyStatus = status(region, 'Study does not use the camera.');
+  studyStatus.id = 'anatomy-development-study-status';
+  studyButton.setAttribute('aria-describedby', studyStatus.id);
 
   const dialog = add('dialog', region);
   dialog.className = 'anatomy-development__dialog';
@@ -234,7 +236,7 @@ export function mountDevelopmentPreview({
     }
   }
 
-  function restoreMotion(current, restoreFocus = true) {
+  function restoreMotion(current, restoreFocus = true, message = 'Study closed. Start the camera manually to return to live Motion.') {
     if (!current || study !== current) return;
     study = null;
     try {
@@ -245,8 +247,8 @@ export function mountDevelopmentPreview({
       current.lease.release();
       if (dialog.open) dialog.close();
       studyHost.replaceChildren();
+      setText(studyStatus, message);
       if (restoreFocus) studyButton.focus();
-      setText(studyStatus, 'Study closed. Start the camera manually to return to live Motion.');
       void updateLive();
     }
   }
@@ -254,7 +256,7 @@ export function mountDevelopmentPreview({
   async function openStudy() {
     if (disposed || study) return;
     if (typeof dialog.showModal !== 'function') {
-      setText(studyStatus, 'This browser does not support the Study dialog.');
+      setText(studyStatus, 'This browser does not support the Study dialog. Open the local preview in a recent browser.');
       return;
     }
     let current;
@@ -284,12 +286,16 @@ export function mountDevelopmentPreview({
       const ready = await current.view.open();
       if (study !== current) return;
       requireIdle();
-      if (ready === false) throw new Error('Study did not open');
+      if (ready === false) {
+        restoreMotion(current, true, current.view.failureMessage ?? 'Study did not open. Reload the local preview to try again.');
+        return;
+      }
       loading.hidden = true;
     } catch (error) {
       if (current && study !== current) return;
-      restoreMotion(current);
-      setText(studyStatus, 'Study did not open. Close any camera prompt and try again.');
+      if (current) restoreMotion(current, true,
+        'Study did not open. The local Study view could not load. Reload the local preview, then select Open Study to retry.');
+      else setText(studyStatus, 'Study did not open. Motion could not stop safely. Return to Motion and stop it before trying again.');
       diagnose(error);
     }
   }

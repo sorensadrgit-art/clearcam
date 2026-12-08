@@ -65,12 +65,12 @@ test('canonically equivalent queries find the exact authored names and aliases w
     assert.equal(indigo.aliases[0], alias, 'display text stays authored');
   }
   assert.equal(searchStructures(result.content.catalog, 'BALAN\u00c7ON')[0]?.id, 'study-copper');
-  assert.equal(result.content.sources[0].title, 'Invented Cafe\u0301 notes');
+  assert.equal(result.content.structureAttribution('study-indigo').description.sources[0].title, 'Invented Cafe\u0301 notes');
 
   const changed = encoded(text.replace(alias, 'Caf\u00e9 / Cafe\u0301 pivot'));
   assert.equal(changed.byteLength, manifest.entries[0].byteLength);
   manifest.entries[0].bytes = changed;
-  assert.deepEqual(await open(manifest), { kind: 'unavailable' }, 'equivalent text is not the same release bytes');
+  assert.deepEqual(await open(manifest), { kind: 'unavailable', reason: 'integrity' }, 'equivalent text is not the same release bytes');
 });
 
 test('alias search treats visible whitespace consistently without normalizing the authored text or pin', async () => {
@@ -182,7 +182,9 @@ for (const [name, change] of rejects) {
   test(`a correctly pinned pack still rejects ${name}`, async () => {
     const value = pack();
     change(value);
-    assert.deepEqual(await open(pin(encoded(JSON.stringify(value)))), { kind: 'unavailable' });
+    const result = await open(pin(encoded(JSON.stringify(value))));
+    assert.equal(result.kind, 'unavailable');
+    assert.deepEqual(Object.keys(result).sort(), ['kind', 'reason'], 'rejection cannot carry pack data');
   });
 }
 
@@ -191,6 +193,36 @@ test('strict JSON rejects escaped duplicate field names and invalid UTF-8 even w
   const malformed = encoded(STUDY_SAMPLE_TEXT);
   malformed[malformed.indexOf(73)] = 0xff;
   for (const bytes of [encoded(duplicate), malformed]) {
-    assert.deepEqual(await open(pin(bytes)), { kind: 'unavailable' });
+    assert.deepEqual(await open(pin(bytes)), { kind: 'unavailable', reason: 'invalid-content' });
   }
+});
+
+test('Study release failures give bounded reasons rather than rejected text or data', async () => {
+  const cases = [
+    ['invalid-content', (value) => { value.schema = 'invalid-fixture-schema'; }],
+    ['geometry', (value) => { value.structures[1].meshId = 'study-missing-mesh'; }],
+    ['geometry', (value) => { delete value.geometry; }],
+    ['attribution', (value) => { delete value.sources; }],
+    ['attribution', (value) => { value.sources[0].section = ''; }],
+    ['attribution', (value) => { delete value.structures[0].license; }],
+    ['attribution', (value) => { delete value.geometry.meshes[0].sourceRefs; }],
+    ['attribution', (value) => { value.routes[0].sourceRefs = ['study-missing-credit']; }],
+    ['attribution', (value) => { delete value.questions[0].license; }],
+    ['unapproved', (value) => { value.review.educator.status = 'pending'; }],
+  ];
+  for (const [reason, mutate] of cases) {
+    const value = pack();
+    value.title = 'Private rejected title';
+    mutate(value);
+    const result = await open(pin(encoded(JSON.stringify(value))));
+    assert.deepEqual(result, { kind: 'unavailable', reason }, mutate.toString());
+  }
+  const tampered = syntheticStudyManifest();
+  tampered.entries[0].bytes[0] ^= 1;
+  assert.deepEqual(await open(tampered), { kind: 'unavailable', reason: 'integrity' });
+});
+
+test('a local verifier failure returns a safe loading reason, not its exception', async (t) => {
+  t.mock.method(globalThis.crypto.subtle, 'digest', async () => { throw new Error('Private verifier path'); });
+  assert.deepEqual(await open(syntheticStudyManifest()), { kind: 'unavailable', reason: 'load-failed' });
 });

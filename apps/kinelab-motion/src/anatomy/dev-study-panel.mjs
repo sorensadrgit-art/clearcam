@@ -1,9 +1,18 @@
 import { DEVELOPMENT_REFERENCE_NOTICE } from './catalog.mjs';
 import { createDevelopmentPractical } from './quiz-engine.mjs';
 import { loadStudyRelease, LOCAL_STUDY_RELEASE_INVENTORY } from './study-release.mjs';
-import { createStudyExplorer, createStudyScene, paintStudyScene, studyButton, studyElement } from './study-view.mjs';
+import { createStudyExplorer, createStudyScene, paintStudyScene, studyAttribution, studyButton, studyElement } from './study-view.mjs';
 
 let nextPanelId = 0;
+const REFERENCE_RECOVERY = new Map([
+  ['invalid-content', 'The bundled reference is invalid. Ask the release maintainer for a valid, approved bundle.'],
+  ['integrity', 'Study could not verify the bundled reference. Ask the release maintainer for an intact, approved bundle.'],
+  ['geometry', 'Required geometry is missing or unusable. Ask the release maintainer for a complete, approved bundle.'],
+  ['attribution', 'Study could not verify the reference’s attribution. Ask the release maintainer to check the source credits and reuse terms.'],
+  ['unapproved', 'This reference does not have the required educator and rights approval. Ask the release maintainer for an approved bundle.'],
+  ['load-failed', 'The bundled reference could not load. Reload the local preview, then select Open Study to retry.'],
+  ['verification-unsupported', 'This browser cannot check the bundled reference. Open the local preview in a recent browser.'],
+]);
 
 function buildStudio(doc, prefix, release) {
   const content = studyElement(doc, 'div', null, 'dev-study__content');
@@ -16,7 +25,7 @@ function buildStudio(doc, prefix, release) {
   examTitle.id = `${prefix}-practical`;
   exam.setAttribute('aria-labelledby', examTitle.id);
   const area = studyElement(doc, 'div', null, 'dev-study__content');
-  const mode = studyElement(doc, 'label', null, 'dev-study__mode dev-study__responsive-cue');
+  const mode = responsiveCue(studyElement(doc, 'label', null, 'dev-study__mode dev-study__responsive-cue'));
   const textOnly = studyElement(doc, 'input');
   textOnly.type = 'checkbox';
   mode.append(textOnly, studyElement(doc, 'span', 'Text-only cues'));
@@ -48,6 +57,13 @@ function buildStudio(doc, prefix, release) {
   exam.append(examHeader, studyElement(doc, 'p', 'Choose an answer, then submit to see feedback. The questions are about this model only.'), mode, area);
   content.append(atlas, exam);
 
+  function responsiveCue(node) {
+    // The size gate is in the stylesheet. Until it is known to apply, show
+    // the approved text cue rather than an unstyled or potentially tiny mark.
+    if (release) node.setAttribute('style', 'display: none');
+    return node;
+  }
+
   function startAttempt() {
     practical.reset();
     atlas.hidden = true;
@@ -74,18 +90,20 @@ function buildStudio(doc, prefix, release) {
     const cue = studyElement(doc, 'p', `Text cue: ${item.textPrompt}`, 'dev-study__cue');
     cue.id = `${prefix}-cue`;
     const preview = practical.preview(item);
-    const scene = preview?.items && createStudyScene(doc, 'One structure is outlined. Its equivalent description is below.');
+    let scene = preview?.items && createStudyScene(doc, 'One structure is outlined. Its equivalent description is below.');
+    if (scene && !paintStudyScene(scene, preview)) scene = null;
     mode.hidden = !scene;
     if (scene) {
-      paintStudyScene(scene, preview);
-      currentFigure = studyElement(doc, 'figure', null, 'dev-study__figure dev-study__responsive-cue');
+      currentFigure = responsiveCue(studyElement(doc, 'figure', null, 'dev-study__figure dev-study__responsive-cue'));
       currentFigure.hidden = textOnly.checked;
       currentFigure.append(scene, studyElement(doc, 'figcaption', 'The dashed outline marks the target.', 'dev-study__muted'));
       form.append(currentFigure);
       if (release) form.append(studyElement(doc, 'p',
-        'The view is too narrow to show the visual cue. Use the text cue below.', 'dev-study__small-cue dev-study__muted'));
+        'The view is too narrow or the visual layout is unavailable. Use the text cue below.', 'dev-study__small-cue dev-study__muted'));
     } else if (preview) {
-      form.append(studyElement(doc, 'p', 'The visual cue is unavailable. Use the text cue below.', 'dev-study__muted'));
+      form.append(studyElement(doc, 'p', preview.items
+        ? 'This browser cannot render the visual cue. Use the text cue below.'
+        : 'The visual cue is unavailable at this viewing angle. Use the text cue below.', 'dev-study__muted'));
     }
     form.append(cue);
 
@@ -93,7 +111,7 @@ function buildStudio(doc, prefix, release) {
     fieldset.setAttribute('aria-describedby', cue.id);
     const legend = studyElement(doc, 'legend');
     if (scene && release) {
-      const node = studyElement(doc, 'span', textOnly.checked ? textPrompt : item.prompt, 'dev-study__responsive-cue');
+      const node = responsiveCue(studyElement(doc, 'span', textOnly.checked ? textPrompt : item.prompt, 'dev-study__responsive-cue'));
       currentPrompt = { node, authored: item.prompt };
       legend.append(node, studyElement(doc, 'span', textPrompt, 'dev-study__small-cue'));
     } else legend.textContent = release && preview ? textPrompt : item.prompt;
@@ -120,7 +138,9 @@ function buildStudio(doc, prefix, release) {
       if (form.parentNode === area && practical.reveal()) renderNext();
     }, 'dev-study__primary');
     next.hidden = true;
-    form.append(fieldset, validation, submit, feedback, next);
+    const attribution = studyElement(doc, 'div', null, 'dev-study__content');
+    attribution.hidden = true;
+    form.append(fieldset, validation, submit, feedback, attribution, next);
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       if (form.parentNode !== area || practical.reveal()) return;
@@ -135,6 +155,13 @@ function buildStudio(doc, prefix, release) {
       const answer = item.choices.find(({ id }) => id === result.correctChoiceId).text;
       validation.textContent = '';
       feedback.textContent = `${result.correct ? 'Correct!' : 'Not quite.'} Correct answer: ${answer}. ${result.feedback}`;
+      if (result.attribution) {
+        const { item: itemCredit, note: noteCredit, geometry: geometryCredit } = result.attribution;
+        attribution.append(studyAttribution(doc, 'Practical item sources and license', itemCredit));
+        if (noteCredit) attribution.append(studyAttribution(doc, 'Learning note sources and license', noteCredit));
+        if (scene && geometryCredit) attribution.append(studyAttribution(doc, 'Visual cue geometry sources and license', geometryCredit));
+        attribution.hidden = false;
+      }
       fieldset.disabled = true;
       submit.hidden = true;
       feedback.hidden = false;
@@ -219,6 +246,7 @@ export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {},
     if (!release) {
       notice.append(studyElement(doc, 'p', 'Illustrative fictional model. It does not represent human anatomy and is not for clinical use.'),
         studyElement(doc, 'p', DEVELOPMENT_REFERENCE_NOTICE),
+        studyElement(doc, 'p', 'No approved reference assets are bundled. You can still explore the fictional model and its practice questions.'),
         studyElement(doc, 'p', 'Provenance: original KineLab development schematic and examples; no external assets or sources.', 'dev-study__muted'));
     } else {
       const disclaimer = release.classification === 'synthetic-test'
@@ -227,6 +255,12 @@ export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {},
       notice.append(studyElement(doc, 'p', `${release.title} · version ${release.version}`), studyElement(doc, 'p', disclaimer));
     }
     notice.hidden = false;
+  }
+
+  function fail(entry, status, message) {
+    entry.failureMessage = `Study did not open. ${message}`;
+    status.textContent = `Study unavailable: ${message}`;
+    return false;
   }
 
   async function activate(entry) {
@@ -240,21 +274,18 @@ export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {},
     try { stopped = await stop; } catch { stopped = false; }
     if (current !== entry) return false;
     if (stopped === false) {
-      status.textContent = 'Study unavailable: Motion did not stop. Return to Motion before trying again.';
-      return false;
+      return fail(entry, status, 'Motion did not stop. Return to Motion before trying again.');
     }
     status.textContent = 'Checking bundled Study content…';
     const result = await loadStudyRelease(releaseInventory, { signal: entry.abort.signal });
     if (current !== entry) return false;
     if (result.kind === 'unavailable') {
-      status.textContent = 'Study unavailable: the bundled reference was not admitted. Return to Motion before trying again.';
-      return false;
+      return fail(entry, status, REFERENCE_RECOVERY.get(result.reason) ?? 'Reopen Study to try again.');
     }
     const release = result.kind === 'admitted' ? result.content : null;
     let content;
     try { content = buildStudio(doc, prefix, release); } catch {
-      status.textContent = 'Study unavailable: the local Study view could not be prepared. Return to Motion before trying again.';
-      return false;
+      return fail(entry, status, 'The local Study view could not be prepared. Reload the local preview and try again.');
     }
     if (current !== entry) return false;
     describeContent(notice, release);
@@ -273,5 +304,5 @@ export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {},
     return entry.result;
   }
 
-  return Object.freeze({ open, close, dispose });
+  return Object.freeze({ open, close, dispose, get failureMessage() { return current?.failureMessage; } });
 }

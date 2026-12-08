@@ -10,7 +10,8 @@ export const isStudyText = (value, limit = 2000) => typeof value === 'string'
 // searches. This comparison never rewrites authored strings, IDs, or pins.
 export const studyLabelKey = (text) => text.trim().replace(/\s+/gu, ' ').normalize('NFC').toLowerCase().normalize('NFC');
 
-function field(object, key) {
+export function studyDataField(object, key) {
+  if (!object || typeof object !== 'object') return undefined;
   const descriptor = Object.getOwnPropertyDescriptor(object, key);
   return descriptor?.enumerable && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined;
 }
@@ -21,7 +22,7 @@ export function studyFields(value, keys) {
   if ((prototype !== Object.prototype && prototype !== null) || Reflect.ownKeys(value).length !== keys.length) return null;
   const result = {};
   for (const key of keys) {
-    const part = field(value, key);
+    const part = studyDataField(value, key);
     if (part === undefined) return null;
     result[key] = part;
   }
@@ -34,7 +35,7 @@ export function studyList(value, min, max) {
   if (!Number.isSafeInteger(size) || size < min || size > max || Reflect.ownKeys(value).length !== size + 1) return null;
   const parts = [];
   for (let i = 0; i < size; i += 1) {
-    const part = field(value, i);
+    const part = studyDataField(value, i);
     if (part === undefined) return null;
     parts.push(part);
   }
