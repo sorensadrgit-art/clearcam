@@ -73,7 +73,7 @@ export async function ignoreFailure(cleanup) {
   try { await cleanup(); } catch { /* Best-effort, never a Motion error. */ }
 }
 
-async function readBody(body, limit, signal) {
+async function readBody(body, limit, signal, startCancel) {
   const reader = body.getReader();
   let data = new Uint8Array(0);
   let size = 0;
@@ -82,9 +82,8 @@ async function readBody(body, limit, signal) {
   function cancel() {
     if (cancelled) return;
     cancelled = true;
-    // Cancelling a ReadableStream reader settles pending reads even if the
-    // underlying source's cancel promise never settles. Don't await that promise.
-    void ignoreFailure(() => reader.cancel());
+    // End pending reads and unlock independently of the source's cleanup promise.
+    startCancel(() => reader.cancel());
   }
   try {
     signal.addEventListener('abort', cancel, { once: true });
@@ -129,7 +128,7 @@ export function createQualifiedTransport(origin, fetch) {
     if (origin !== target.origin || (!loopback && target.protocol !== 'https:') || (here != null && here !== origin) ||
         typeof digest !== 'function') return null;
 
-    async function read(path, signal, limit = MAX_BYTES) {
+    async function read(path, signal, limit = MAX_BYTES, startCancel = ignoreFailure) {
       if (!isLocalPath(path) || !Number.isSafeInteger(limit) || limit < 1 || limit > MAX_BYTES) {
         throw new Error('Unqualified resource path or size limit');
       }
@@ -138,21 +137,30 @@ export function createQualifiedTransport(origin, fetch) {
       const response = await fetch(url, { method: 'GET', mode: 'same-origin', credentials: 'omit', redirect: 'error',
         referrerPolicy: 'no-referrer', cache: 'no-store', signal });
       if (signal.aborted || response?.ok !== true || response.status !== 200 || response.redirected !== false || response.url !== url) {
-        void ignoreFailure(() => response?.body?.cancel());
+        startCancel(() => response?.body?.cancel());
         throw new Error('Unqualified resource response');
       }
-      return readBody(response.body, limit, signal);
+      return readBody(response.body, limit, signal, startCancel);
     }
 
-    async function readPinned(pin, signal) {
-      const bytes = await read(pin.path, signal, pin.bytes);
-      signal.throwIfAborted();
-      if (bytes.byteLength !== pin.bytes) throw new Error('Qualified byte count mismatch');
-      const hash = await Reflect.apply(digest, subtle, ['SHA-256', bytes]);
-      signal.throwIfAborted();
-      const hex = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
-      if (hex !== pin.sha256) throw new Error('Qualified SHA-256 mismatch');
-      return bytes;
+    function readPinned(pin, signal) {
+      let sourceCancel;
+      const result = verify();
+      // A read can start at most one cancel (response body or acquired reader),
+      // possibly after abort if the response arrives late. Join it after the read settles.
+      const joinCancel = () => sourceCancel;
+      return { result, drained: result.then(joinCancel, joinCancel) };
+
+      async function verify() {
+        const bytes = await read(pin.path, signal, pin.bytes, cleanup => { sourceCancel = ignoreFailure(cleanup); });
+        signal.throwIfAborted();
+        if (bytes.byteLength !== pin.bytes) throw new Error('Qualified byte count mismatch');
+        const hash = await Reflect.apply(digest, subtle, ['SHA-256', bytes]);
+        signal.throwIfAborted();
+        const hex = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+        if (hex !== pin.sha256) throw new Error('Qualified SHA-256 mismatch');
+        return bytes;
+      }
     }
 
     return Object.freeze({ read, readPinned });

@@ -544,6 +544,116 @@ test('invalid runtime bindings release claimed leases while an unlabeled binding
   assert.deepEqual(calls.tasks, []);
 });
 
+for (const mode of ['throwing accessor', 'inherited callable']) {
+  test(`a direct runtime lease with ${mode} then is released without assimilation`, { timeout: 3000 }, async () => {
+    const make = await ownerFactory();
+    let probes = 0;
+    const { config, calls } = harness({
+      onRuntime(build) {
+        const lease = build();
+        if (mode === 'throwing accessor') {
+          Object.defineProperty(lease, 'constructor', { value: Promise }); // Not a native Promise.
+          Object.defineProperty(lease, 'then', { get() { probes++; throw new Error('raw runtime then'); } });
+        } else Object.setPrototypeOf(lease, { then(resolve) {
+          probes++;
+          resolve({ module: lease.module, fileset: lease.fileset, stateless: true });
+        } });
+        return lease;
+      },
+      onRelease() {},
+    });
+    const owner = make(config);
+    const ready = await owner.enable(1);
+    owner.stop();
+    owner.stop();
+    await nextTurn();
+    assert.deepEqual({ ready, probes, releases: calls.releases, tasks: calls.tasks.length },
+      { ready: false, probes: 0, releases: [1], tasks: 0 });
+  });
+}
+
+test('Stop unlocks the Vision reader promptly but the source cancel still owns the lane', { timeout: 3000 }, async () => {
+  const make = await ownerFactory();
+  const began = deferred(), sourceCleanup = deferred();
+  let cancels = 0;
+  const body = new ReadableStream({
+    pull() { began.resolve(); },
+    cancel() { cancels++; return sourceCleanup.promise; },
+  }, { highWaterMark: 0 });
+  const { config, calls } = harness({ onFetch(_path, url, good) {
+    return calls.requests.length === 1 ? response(url, body) : good();
+  } });
+  const owner = make(config);
+  try {
+    const initial = owner.enable(1);
+    await began.promise;
+    assert.equal(body.locked, true);
+    owner.stop();
+    assert.equal(await initial, false);
+    assert.equal(owner.status, 'disabled');
+    const fresh = owner.enable(2);
+    await nextTurn();
+    assert.deepEqual({ locked: body.locked, cancels }, { locked: false, cancels: 1 });
+    assert.deepEqual(calls.requests.map(row => row.path), modelRoutes, 'unlock must not free the Vision slot');
+    assert.equal(await owner.run('face', packet(2)), null);
+    sourceCleanup.resolve();
+    assert.equal(await fresh, true);
+    assert.equal(calls.runtimes.length, 1);
+  } finally {
+    sourceCleanup.resolve();
+    owner.stop();
+  }
+});
+
+for (const failure of ['oversize chunk', 'HTTP 206']) {
+  test(`Vision drains the ${failure} body and a late sibling body before replacement`, { timeout: 3000 }, async () => {
+    const make = await ownerFactory();
+    const badCleanup = deferred(), lateCleanup = deferred(), lateFetch = deferred();
+    const cancels = [];
+    let lateUrl;
+    const bad = new ReadableStream({
+      start(controller) { if (failure === 'oversize chunk') controller.enqueue(Uint8Array.of(1, 2, 3)); },
+      cancel() { cancels.push('bad'); return badCleanup.promise; },
+    }, { highWaterMark: 0 });
+    const late = new ReadableStream({
+      cancel() { cancels.push('late'); return lateCleanup.promise; },
+    }, { highWaterMark: 0 });
+    const { config, calls } = harness({ onFetch(_path, url, good) {
+      if (calls.requests.length === 1) return response(url, bad, { status: failure === 'HTTP 206' ? 206 : 200 });
+      if (calls.requests.length === 2) { lateUrl = url; return lateFetch.promise; }
+      return good();
+    } });
+    const owner = make(config);
+    try {
+      assert.equal(await owner.enable(1), false, 'body failure must veto readiness before source cleanup');
+      assert.equal(owner.status, 'unavailable');
+      assert.equal(bad.locked, false);
+      const fresh = owner.enable(2);
+      await nextTurn();
+      assert.deepEqual(calls.requests.map(row => row.path), modelRoutes, 'a pending response holds the lane');
+      lateFetch.resolve(response(lateUrl, late));
+      await nextTurn();
+      assert.deepEqual(cancels, ['bad', 'late']);
+      assert.equal(late.locked, false);
+
+      // Settle in opposite orders to prove either outstanding cancel holds the lane.
+      if (failure === 'HTTP 206') badCleanup.reject(new Error('source cancel rejected'));
+      else lateCleanup.resolve();
+      await nextTurn();
+      assert.deepEqual(calls.requests.map(row => row.path), modelRoutes, 'the remaining source cancel holds the lane');
+      badCleanup.resolve();
+      lateCleanup.resolve();
+      assert.equal(await fresh, true);
+      assert.equal(calls.runtimes.length, 1);
+    } finally {
+      lateFetch.resolve(null);
+      badCleanup.resolve();
+      lateCleanup.resolve();
+      owner.stop();
+    }
+  });
+}
+
 test('terminal pin failure settles readiness before the remaining optional read drains', { timeout: 3000 }, async () => {
   const make = await ownerFactory();
   const sibling = deferred();

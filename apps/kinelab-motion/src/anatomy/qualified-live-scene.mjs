@@ -1,4 +1,5 @@
 import { createAssetLoader } from './asset-loader.mjs';
+import { bindingCompletion, hasUnsafeThen } from './qualified-binding.mjs';
 import { createAnatomyRenderer } from './renderer.mjs';
 import { createQualifiedTransport, dataList, dataRecord, ignoreFailure, ownData } from './qualified-resources.mjs';
 
@@ -62,6 +63,7 @@ function readPlacements(placements, slots) {
  * bytes and returns an exclusive { root: Object3D, dispose() } directly or in a
  * same-realm native Promise. createThree yields an ordinary stateless binding
  * { three, decodeGlb } or adds an own data method dispose() for local decoder state.
+ * The binding can also arrive in a same-realm native Promise, not a custom thenable.
  * A binding lease is released once after in-flight decodes and pack disposers drain.
  */
 export async function createQualifiedLiveScene(options) {
@@ -147,7 +149,8 @@ export async function createQualifiedLiveScene(options) {
   async function loadThree() {
     if (stopped) return null;
     const cancel = Object.freeze({ get aborted() { return stopped; } });
-    const acquired = await createThree(cancel);
+    let acquired = createThree(cancel);
+    await bindingCompletion(acquired, value => { acquired = value; });
     const release = acquired == null ? undefined : Object.getOwnPropertyDescriptor(acquired, 'dispose');
     if (release) {
       if (!Object.hasOwn(release, 'value') || typeof release.value !== 'function') throw new Error('Invalid qualified Three binding disposer');
@@ -156,10 +159,11 @@ export async function createQualifiedLiveScene(options) {
       releaseBindingIfDrained(); // Also handles acquisition after withdrawal.
     }
     if (stopped) return null;
+    if (hasUnsafeThen(acquired)) throw new Error('Qualified Three binding cannot have an accessor or callable then');
     const { three, decodeGlb } = acquired ?? {};
     if (three?.REVISION !== '160' || THREE_API.some(key => typeof three[key] !== 'function') ||
         typeof decodeGlb !== 'function') throw new Error('Qualified Three decoder unavailable');
-    return { three, decodeGlb };
+    return { three, decodeGlb: (bytes, entry) => Reflect.apply(decodeGlb, acquired, [bytes, entry]) };
   }
 
   async function loadPacks(decoding) {

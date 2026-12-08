@@ -1,5 +1,6 @@
 import { createFaceTracker } from './face-tracker.mjs';
 import { createHandTracker } from './hand-tracker.mjs';
+import { bindingCompletion, hasUnsafeThen } from './qualified-binding.mjs';
 import { admitVisionResources, createQualifiedTransport } from './qualified-resources.mjs';
 
 const NOT_READY = Promise.resolve(false);
@@ -26,6 +27,7 @@ function bindTask(module, key) {
  * consumes the verified bytes without refetching and can read cancellation.aborted.
  * Return { module, fileset, release } as a fresh exclusive lease, or explicitly
  * { module, fileset, stateless: true } when no activation resources are owned.
+ * Return directly or via a same-realm native Promise, not a custom thenable.
  * Unhanded resources are the provider's responsibility. Promises must not settle
  * before their actual use/cleanup ends, including on rejection. Only the scheduler
  * owns frames. The optional readiness promise must not gate Motion.
@@ -42,10 +44,10 @@ export function createOptionalVisionOwner(options) {
   async function readPins(entry, pins) {
     const reads = pins.map(pin => config.transport.readPinned(pin, entry.abort.signal));
     try {
-      return await Promise.all(reads);
+      return await Promise.all(reads.map(({ result }) => result));
     } catch (error) {
-      fail(entry); // Settle readiness now, but do not admit another batch ahead of a live sibling.
-      await Promise.allSettled(reads);
+      fail(entry); // Veto readiness now; only the Vision slot waits for physical retirement.
+      await Promise.all(reads.map(({ drained }) => drained));
       throw error;
     }
   }
@@ -56,7 +58,8 @@ export function createOptionalVisionOwner(options) {
     const [sdk, wasmLoader, wasmBinary] = await readPins(entry, [pins.sdk, pins.wasmLoader, pins.wasmBinary]);
     if (!live(entry)) return null;
     const cancellation = Object.freeze({ get aborted() { return !live(entry); } });
-    const loaded = await createRuntime(Object.freeze({ sdk, wasmLoader, wasmBinary }), cancellation);
+    let loaded = createRuntime(Object.freeze({ sdk, wasmLoader, wasmBinary }), cancellation);
+    await bindingCompletion(loaded, value => { loaded = value; });
 
     // Claim cleanup before checking readiness or binding any SDK accessors, including for a late result.
     if (loaded == null || claimed.has(loaded)) throw new Error('Qualified runtime binding unavailable');
@@ -68,6 +71,7 @@ export function createOptionalVisionOwner(options) {
       throw new Error('Qualified runtime must be stateless or provide an exclusive lease');
     }
     if (!live(entry)) return null;
+    if (hasUnsafeThen(loaded)) throw new Error('Qualified runtime binding cannot have an accessor or callable then');
     const { module, fileset } = loaded;
     if (!fileset || typeof fileset !== 'object' || Array.isArray(fileset)) throw new Error('Qualified fileset unavailable');
     return {

@@ -357,6 +357,52 @@ test('the Three binding must use the renderer’s reviewed revision', async () =
   assert.deepEqual(released, [true], 'even an invalid binding returns its lease exactly once');
 });
 
+for (const mode of ['throwing accessor', 'inherited callable']) {
+  test(`a direct Three lease with ${mode} then is disposed without assimilation`, async () => {
+    const create = await sceneFactory();
+    let probes = 0;
+    const released = [];
+    const { config, calls } = fixture({ onThree(binding) {
+      const substitute = { ...binding };
+      binding.dispose = function () { released.push(this === binding); };
+      if (mode === 'throwing accessor') {
+        Object.defineProperty(binding, 'constructor', { value: Promise }); // Not a native Promise.
+        Object.defineProperty(binding, 'then', { get() { probes++; throw new Error('raw Three then'); } });
+      } else Object.setPrototypeOf(binding, { then(resolve) { probes++; resolve(substitute); } });
+      return binding;
+    } });
+    const scene = await create(config);
+    scene?.dispose();
+    await nextTurn();
+    assert.deepEqual({ accepted: scene !== null, probes, released, decodes: calls.decode.length, contexts: calls.contexts },
+      { accepted: false, probes: 0, released: [true], decodes: 0, contexts: 0 });
+  });
+}
+
+test('a stateful decoder and its disposer receive the same original Three lease', async () => {
+  const create = await sceneFactory();
+  const state = new WeakMap();
+  const released = [];
+  const { config, calls } = fixture({ onThree(binding) {
+    const decode = binding.decodeGlb;
+    state.set(binding, []);
+    binding.decodeGlb = function (bytes, entry) {
+      state.get(this).push(entry.id);
+      return decode.call(this, bytes, entry);
+    };
+    binding.dispose = function () { released.push({ original: this === binding, decoded: state.get(this)?.slice().sort() }); };
+    return binding;
+  } });
+  const scene = await create(config);
+  assert.ok(scene, 'the stateful decoder can build a scene');
+  scene.dispose();
+  scene.dispose();
+  await nextTurn();
+  assert.equal(scene.status, 'disposed');
+  assert.deepEqual([...calls.closed].sort(), ids);
+  assert.deepEqual(released, [{ original: true, decoded: ids }]);
+});
+
 test('withdrawal during fetch settles without waiting or reaching Three', { timeout: 3000 }, async () => {
   const create = await sceneFactory();
   const request = deferred();
