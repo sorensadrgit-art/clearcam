@@ -1,0 +1,213 @@
+// Ordered schematic route validation retained from L02-atlas/input/neuro-schematic.mjs.
+import { DEVELOPMENT_CATALOG, DEVELOPMENT_PROVENANCE_ID, searchStructures } from './catalog.mjs';
+
+const ROUTE_KEYS = ['id', 'kind', 'pathIds', 'sourceRef'];
+const MAX_ROUTES = 16;
+const MAX_PATH_IDS = 8;
+const MAX_ROUTE_ID_LENGTH = 64;
+const ROUTE_ID = /^fixture-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+function enumerableData(obj, key) {
+  const desc = Object.getOwnPropertyDescriptor(obj, key);
+  return desc?.enumerable && Object.hasOwn(desc, 'value') ? desc : null;
+}
+
+function snapshotArray(value, min, max) {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) return null;
+  // Read the own length descriptor before enumerating any keys.
+  const length = Object.getOwnPropertyDescriptor(value, 'length')?.value;
+  if (!Number.isInteger(length) || length < min || length > max) return null;
+  if (Reflect.ownKeys(value).length !== length + 1) return null;
+  const out = [];
+  for (let i = 0; i < length; i += 1) {
+    const desc = enumerableData(value, i);
+    if (desc === null) return null;
+    out.push(desc.value);
+  }
+  return out;
+}
+
+function snapshotRoute(value) {
+  if (value === null || typeof value !== 'object') return null;
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return null;
+  if (Reflect.ownKeys(value).length !== ROUTE_KEYS.length) return null;
+  const out = {};
+  for (const key of ROUTE_KEYS) {
+    const desc = enumerableData(value, key);
+    if (desc === null) return null;
+    out[key] = desc.value;
+  }
+  return out;
+}
+
+export function validateNeuroSchematic(routes, catalog) {
+  try {
+    const entries = snapshotArray(routes, 1, MAX_ROUTES);
+    if (entries === null) return null;
+    // R3's public reader checks its private brand; an unbranded array yields no records.
+    const records = searchStructures(catalog, '');
+    if (records.length < 2) return null;
+    const sourcesById = new Map(records.map(({ id, sourceRefs }) => [id, sourceRefs]));
+    const routeIds = new Set();
+    const out = [];
+
+    for (const entry of entries) {
+      const route = snapshotRoute(entry);
+      if (route === null) return null;
+      const { id, kind, sourceRef } = route;
+      if (kind !== 'schematic' || typeof id !== 'string' || id.length > MAX_ROUTE_ID_LENGTH ||
+          !ROUTE_ID.test(id) || routeIds.has(id) || typeof sourceRef !== 'string') return null;
+
+      const pathIds = snapshotArray(route.pathIds, 2, MAX_PATH_IDS);
+      if (pathIds === null || new Set(pathIds).size !== pathIds.length ||
+          pathIds.some((nodeId) => !sourcesById.get(nodeId)?.includes(sourceRef))) return null;
+
+      routeIds.add(id);
+      out.push(Object.freeze({
+        id, kind, pathIds: Object.freeze(pathIds), sourceRef,
+        interpretation: 'Illustrative reference only'
+      }));
+    }
+    return Object.freeze(out);
+  } catch {
+    // Reflection on malformed inputs (such as a revoked proxy) can throw.
+    return null;
+  }
+}
+
+const route = (side) => ({
+  id: `fixture-${side}-route`, kind: 'schematic', sourceRef: DEVELOPMENT_PROVENANCE_ID,
+  pathIds: ['crown-junction', 'axial-relay', 'lower-hub', `${side}-gate`, `${side}-terminal`]
+    .map((name) => `fixture-${name}`),
+});
+
+export const DEVELOPMENT_ROUTES = validateNeuroSchematic([route('west'), route('east')], DEVELOPMENT_CATALOG);
+if (DEVELOPMENT_ROUTES === null) throw new Error('The original Study fixture failed route validation.');
+
+export const SCHEMATIC_SIZE = Object.freeze({ width: 560, height: 420 });
+export const DEFAULT_STUDY_ORBIT = Object.freeze({ yaw: -18, pitch: 12, zoom: 1 });
+
+// Original 3D primitives in arbitrary schematic coordinates. The stations,
+// relative distances and paths do not model real anatomy or physiology.
+function prism(sides, turn = Math.PI / 2) {
+  const ring = Array.from({ length: sides }, (_, i) => {
+    const angle = turn + i * Math.PI * 2 / sides;
+    return [Math.cos(angle), Math.sin(angle)];
+  });
+  const indexes = ring.map((_, i) => i);
+  return {
+    vertices: [-1, 1].flatMap((z) => ring.map(([x, y]) => [x, y, z])),
+    faces: [
+      [...indexes].reverse(), indexes.map((i) => i + sides),
+      ...indexes.map((i) => {
+        const next = (i + 1) % sides;
+        return [i, next, next + sides, i + sides];
+      }),
+    ],
+  };
+}
+
+const diamond = {
+  vertices: [[0, 1, 0], [0, -1, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1]],
+  faces: [[0, 3, 2], [0, 4, 3], [0, 5, 4], [0, 2, 5], [1, 2, 3], [1, 3, 4], [1, 4, 5], [1, 5, 2]],
+};
+const relay = prism(6);
+const hub = prism(4, Math.PI / 4);
+const gate = prism(3);
+const palette = {
+  core: [104, 216, 202],
+  gate: [249, 176, 102],
+  terminal: [183, 170, 250],
+};
+const station = (center, radii, mesh, color) => ({
+  center, color, faces: mesh.faces,
+  vertices: mesh.vertices.map((vertex) => vertex.map((coord, axis) => center[axis] + coord * radii[axis])),
+});
+const stations = new Map([
+  ['fixture-crown-junction', station([0, 2.28, .32], [.49, .54, .43], diamond, palette.core)],
+  ['fixture-axial-relay', station([0, .84, -.42], [.44, .45, .28], relay, palette.core)],
+  ['fixture-lower-hub', station([0, -.62, .57], [.68, .56, .43], hub, palette.core)],
+  ['fixture-west-gate', station([-1.38, -.9, .97], [.49, .48, .29], gate, palette.gate)],
+  ['fixture-east-gate', station([1.38, -.82, -.88], [.49, .48, .29], gate, palette.gate)],
+  ['fixture-west-terminal', station([-2.21, -1.84, .61], [.34, .4, .47], diamond, palette.terminal)],
+  ['fixture-east-terminal', station([2.21, -1.84, -.44], [.34, .4, .47], diamond, palette.terminal)],
+]);
+if (stations.size !== DEVELOPMENT_CATALOG.length || DEVELOPMENT_CATALOG.some(({ id }) => !stations.has(id))) {
+  throw new Error('Each fictional catalog record needs exactly one original schematic station.');
+}
+
+const links = [...new Map(DEVELOPMENT_ROUTES.flatMap(({ pathIds }) => pathIds.slice(1).map((end, i) => {
+  const start = pathIds[i];
+  return [`${start}:${end}`, [start, end]];
+}))).values()];
+
+const radians = Math.PI / 180;
+const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+const finiteOr = (n, fallback) => Number.isFinite(n) ? n : fallback;
+
+function makeProjection(yaw, pitch, zoom) {
+  const cy = Math.cos(yaw * radians);
+  const sy = Math.sin(yaw * radians);
+  const cp = Math.cos(pitch * radians);
+  const sp = Math.sin(pitch * radians);
+  return ([x, y, z]) => {
+    const rx = x * cy + z * sy;
+    const rz = z * cy - x * sy;
+    const ry = y * cp - rz * sp;
+    const depth = y * sp + rz * cp;
+    const scale = 62 * zoom * 11 / (11 - depth);
+    return [SCHEMATIC_SIZE.width / 2 + rx * scale, SCHEMATIC_SIZE.height / 2 - ry * scale, depth];
+  };
+}
+
+// Perspective projection flips the y axis; a clockwise screen face faces the viewer.
+function signedArea(points) {
+  return points.reduce((area, [x, y], i) => {
+    const [nextX, nextY] = points[(i + 1) % points.length];
+    return area + x * nextY - y * nextX;
+  }, 0);
+}
+
+function visibleFaces(projected, faces, color) {
+  return faces.flatMap((face) => {
+    const vertices = face.map((i) => projected[i]);
+    const points = vertices.map(([x, y]) => [x, y]);
+    if (signedArea(points) >= -.0001) return [];
+    const depth = vertices.reduce((sum, vertex) => sum + vertex[2], 0) / vertices.length;
+    // Intentional facet differentiation plus a small camera-space depth cue.
+    const shade = .66 + (face[0] % 3) * .089 + (depth + 3) * .025;
+    return [{ points, depth, fill: `rgb(${color.map((channel) => Math.round(channel * shade)).join(' ')})` }];
+  }).sort((a, b) => a.depth - b.depth);
+}
+
+/** Projects the local schematic to a renderer-independent display list; no media or runtime assets. */
+export function projectDevelopmentSchematic({
+  yaw = DEFAULT_STUDY_ORBIT.yaw, pitch = DEFAULT_STUDY_ORBIT.pitch, zoom = DEFAULT_STUDY_ORBIT.zoom,
+  visibleIds = null, highlightedId = null, opacity = 1, dimUnmarked = false,
+} = {}) {
+  const project = makeProjection(finiteOr(yaw, 0) % 360, clamp(finiteOr(pitch, 0), -80, 80), clamp(finiteOr(zoom, 1), .5, 3));
+  const alpha = clamp(finiteOr(opacity, 1), 0, 1);
+  const shown = (id) => visibleIds === null || visibleIds.has(id);
+  const items = [];
+  for (const [a, b] of links) {
+    if (!shown(a) || !shown(b)) continue;
+    const start = project(stations.get(a).center);
+    const end = project(stations.get(b).center);
+    items.push({ kind: 'link', points: [start.slice(0, 2), end.slice(0, 2)],
+      depth: (start[2] + end[2]) / 2, opacity: alpha * (dimUnmarked ? .58 : 1) });
+  }
+  for (const [id, shape] of stations) {
+    if (!shown(id)) continue;
+    const [x, y, depth] = project(shape.center);
+    const projected = shape.vertices.map(project);
+    const marked = id === highlightedId;
+    items.push({
+      kind: 'mesh', id, depth, center: [x, y], marked,
+      radius: Math.max(...projected.map(([vx, vy]) => Math.hypot(vx - x, vy - y))) + 8,
+      opacity: alpha * (dimUnmarked && !marked ? .48 : 1),
+      faces: visibleFaces(projected, shape.faces, shape.color),
+    });
+  }
+  return { ...SCHEMATIC_SIZE, items: items.sort((a, b) => a.depth - b.depth) };
+}
