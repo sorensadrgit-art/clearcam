@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { searchStructures } from '../src/anatomy/catalog.mjs';
 import { createStudyReleaseInventory, loadStudyRelease, LOCAL_STUDY_RELEASE_INVENTORY } from '../src/anatomy/study-release.mjs';
-import { STUDY_SAMPLE_TEXT, syntheticStudyManifest } from './fixtures/study-release-fixture.mjs';
+import { challengeStudyText, STUDY_SAMPLE_TEXT, syntheticStudyManifest } from './fixtures/study-release-fixture.mjs';
 
 const open = (manifest) => loadStudyRelease(createStudyReleaseInventory(manifest));
 const pin = (bytes) => {
@@ -73,6 +73,38 @@ test('canonically equivalent queries find the exact authored names and aliases w
   assert.deepEqual(await open(manifest), { kind: 'unavailable' }, 'equivalent text is not the same release bytes');
 });
 
+test('alias search treats visible whitespace consistently without normalizing the authored text or pin', async () => {
+  const value = pack();
+  const alias = 'sky  pivot point';
+  value.structures[1].aliases = [alias];
+  const text = JSON.stringify(value);
+  const manifest = pin(encoded(text));
+  const { kind, content } = await open(manifest);
+  assert.equal(kind, 'admitted');
+  for (const query of ['SKY PIVOT POINT', 'sky    pivot point', ' sky\tpivot  point ']) {
+    const [match] = searchStructures(content.catalog, query);
+    assert.equal(match?.id, 'study-indigo', JSON.stringify(query));
+    assert.deepEqual(match.aliases, [alias]);
+  }
+  manifest.entries[0].bytes = encoded(text.replace(alias, 'sky pivot  point'));
+  assert.equal((await open(manifest)).kind, 'unavailable');
+});
+
+test('a tall asymmetric practical target retains admission and has a ring-safe visual cue', async () => {
+  const { kind, content } = await open(pin(encoded(challengeStudyText('tall'))));
+  assert.equal(kind, 'admitted', 'a valid linked, attributed target must not fail the entire pack at the atlas lens');
+  const practical = content.createPractical();
+  const item = practical.next();
+  const { items, width, height } = practical.preview(item);
+  const [target] = items.filter(({ marked }) => marked);
+  assert.ok(target?.faces.length);
+  const [x, y] = target.center;
+  assert.ok(x - target.radius > 0 && x + target.radius < width && y - target.radius > 0 && y + target.radius < height);
+  assert.equal(practical.reveal(), null);
+  assert.equal(practical.answer(item, '2'), true);
+  assert.deepEqual(practical.score(), { correct: 1, answered: 1, total: 1 });
+});
+
 test('unbranded inventory, invalid selection, review mismatch and oversized entries never give content', async () => {
   assert.equal((await loadStudyRelease(syntheticStudyManifest())).kind, 'unavailable');
   const edit = (change) => { const value = syntheticStudyManifest(); change(value); return value; };
@@ -108,6 +140,7 @@ const rejects = [
   ['duplicate structure', (value) => { value.structures.push(value.structures[0]); }],
   ['duplicate alias', (value) => { value.structures[0].aliases.push('WARM CONNECTOR'); }],
   ['canonically duplicate alias', (value) => { value.structures[0].aliases.push('Caf\u00e9', 'CAFE\u0301'); }],
+  ['display-whitespace duplicate alias', (value) => { value.structures[0].aliases.push('warm   connector'); }],
   ['uncited structure', (value) => { value.structures[0].sourceRefs = []; }],
   ['wrong source ID', (value) => { value.structures[0].sourceRefs = ['study-missing']; }],
   ['wrong structure license', (value) => { value.structures[0].license = 'unapproved'; }],
@@ -131,6 +164,9 @@ const rejects = [
   ['canonically identical display choices with different answer IDs', (value) => {
     value.structures[0].name = 'Caf\u00e9';
     value.structures[1].name = 'Cafe\u0301';
+  }],
+  ['display-whitespace duplicate choices with different answer IDs', (value) => {
+    value.structures[1].name = 'Copper  spindle';
   }],
   ['missing choice structure', (value) => { value.questions[0].choices[0] = 'study-missing'; }],
   ['wrong key for visual target', (value) => { value.questions[0].correctChoiceId = 'study-copper'; }],

@@ -6,9 +6,9 @@ export const isStudyText = (value, limit = 2000) => typeof value === 'string'
   && value.length <= limit && value.trim() === value && value.length > 0
   && !value.includes('://') && !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(value);
 
-// Compare user-visible labels without changing authored display strings, IDs,
-// citations, or the exact bytes used to admit a release.
-export const studyLabelKey = (text) => text.normalize('NFC').toLowerCase().normalize('NFC');
+// Fold whitespace for labels displayed on a single logical line and for
+// searches. This comparison never rewrites authored strings, IDs, or pins.
+export const studyLabelKey = (text) => text.trim().replace(/\s+/gu, ' ').normalize('NFC').toLowerCase().normalize('NFC');
 
 function field(object, key) {
   const descriptor = Object.getOwnPropertyDescriptor(object, key);

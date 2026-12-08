@@ -101,3 +101,30 @@ export function overlappingStudyManifest() {
   });
   return manifest;
 }
+
+// Generated solids that stress the final cue rather than the source topology.
+export function challengeStudyText(variant) {
+  if (variant === 'asymmetric-atlas') {
+    const pack = JSON.parse(edgeStudyText());
+    pack.geometry.meshes.pop();
+    pack.structures[1].meshId = null;
+    pack.geometry.meshes[0].vertices = [[-.04, .55, .3], [.04, .55, .3], [0, .59, .3], [0, -.55, -.6]]
+      .map((point) => point.map((n, axis) => n + [2.4, 1.6, 2.2][axis]));
+    return JSON.stringify(pack);
+  }
+  const pack = JSON.parse(overlappingStudyText());
+  const [copper, indigo] = pack.geometry.meshes;
+  if (variant === 'tall') {
+    pack.geometry.meshes.splice(2);
+    pack.structures.splice(3);
+    copper.vertices = [[-.39, -.10, .08], [-.17, -.10, .08], [-.28, .10, .08], [-.28, 0, -.09]];
+    indigo.vertices = [[-.13, -.95, .08], [.13, -.95, .08], [0, .95, .08], [0, -.9, -.10]];
+  } else if (variant === 'tiny' || variant === 'sliver') {
+    copper.vertices = copper.vertices.map(([x, y, z]) => [x + 1.4, y, z]);
+    indigo.vertices = indigo.vertices.map(([x, y, z]) => variant === 'tiny'
+      ? [x * .024, y * .024, z * .024] : [x * .00003, y, z]);
+  } else {
+    throw new Error('Unknown Study test fixture');
+  }
+  return JSON.stringify(pack);
+}

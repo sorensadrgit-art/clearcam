@@ -196,7 +196,7 @@ export function searchStructures(catalog, query, filters = {}) {
   if (typeof query !== 'string' || query.length > MAX_QUERY) return [];
   const f = snapshotFilters(filters);
   if (f === null) return [];
-  const q = studyLabelKey(query.trim());
+  const q = studyLabelKey(query);
   const out = [];
   for (const rec of catalog) {
     if (f.system !== undefined && rec.system !== f.system) continue;

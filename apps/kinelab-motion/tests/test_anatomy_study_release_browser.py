@@ -52,11 +52,20 @@ class StudyReleaseBrowser(unittest.TestCase):
                 if url.path == PANEL and not url.query and variant != 'bundled':
                     # Substitute only the inventory input, not the panel, renderer, or grading code.
                     tamper = 'manifest.entries[0].bytes[0] ^= 1;' if variant == 'corrupted' else ''
+                    manifest_factory = 'overlappingStudyManifest()' if variant == 'overlap' else 'syntheticStudyManifest()'
+                    if variant in ('tiny', 'tall', 'sliver'):
+                        manifest_factory = f'syntheticStudyManifest(challengeStudyText({variant!r}))'
+                        tamper = '''
+                            const [pin] = manifest.entries;
+                            pin.byteLength = pin.bytes.byteLength;
+                            const digest = await crypto.subtle.digest('SHA-256', pin.bytes);
+                            pin.sha256 = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
+                        '''
                     return route.fulfill(content_type='text/javascript', body=f'''
                         import {{ mountDevelopmentStudy as mount }} from '{PANEL}?actual';
                         import {{ createStudyReleaseInventory }} from './study-release.mjs';
-                        import {{ syntheticStudyManifest, overlappingStudyManifest }} from '{FIXTURE}';
-                        const manifest = {('overlappingStudyManifest' if variant == 'overlap' else 'syntheticStudyManifest')}();
+                        import {{ syntheticStudyManifest, overlappingStudyManifest, challengeStudyText }} from '{FIXTURE}';
+                        const manifest = {manifest_factory};
                         {tamper}
                         const releaseInventory = createStudyReleaseInventory(manifest);
                         export const mountDevelopmentStudy = (params) => mount({{...params, releaseInventory}});
@@ -225,6 +234,112 @@ class StudyReleaseBrowser(unittest.TestCase):
         expect(dialog.get_by_role('button', name='Crown junction')).to_be_visible()
         expect(dialog.get_by_role('button', name='Indigo block')).to_have_count(0)
         self.assertFalse(any(url.endswith(FIXTURE) for url in requests))
+        self.assertEqual(page.evaluate('window.cameraCalls'), 0)
+
+    def start_identification(self, variant):
+        page, _ = self.open_app(variant)
+        page.get_by_role('button', name='Open Study').press('Enter')
+        dialog = page.get_by_role('dialog', name='Camera-free Anatomy Study')
+        expect(dialog.get_by_text('Invented solids atlas · version 1', exact=True)).to_be_visible()
+        dialog.get_by_role('button', name='Start practical').press('Enter')
+        expect(dialog.get_by_role('heading', name='Question 1 of 1')).to_be_focused()
+        return page, dialog, dialog.locator('form')
+
+    def grade_identification(self, dialog, form):
+        expect(form.get_by_text(re.compile('Correct answer:'))).to_have_count(0)
+        form.get_by_role('radio', name='Indigo block').press('Space')
+        form.get_by_role('button', name='Submit answer').press('Enter')
+        expect(form.get_by_text(re.compile('Correct answer: Indigo block'))).to_be_focused()
+        form.get_by_role('button', name='See results').press('Enter')
+        expect(dialog.get_by_text('1 of 1 correct.', exact=True)).to_be_visible()
+
+    def witness_fitted_cue(self, variant):
+        page, dialog, form = self.start_identification(variant)
+        scene = form.get_by_role('img')
+        expect(scene).to_be_visible()
+        png = b64encode(scene.screenshot(scale='css', animations='disabled')).decode('ascii')
+        pixels = scene.evaluate('''async (svg, png) => {
+            const mark = svg.querySelector('circle');
+            const transform = mark.getScreenCTM();
+            const rect = svg.getBoundingClientRect();
+            const center = new DOMPoint(mark.cx.baseVal.value, mark.cy.baseVal.value).matrixTransform(transform);
+            const radius = mark.r.baseVal.value * Math.hypot(transform.a, transform.b);
+            const image = new Image();
+            image.src = 'data:image/png;base64,' + png;
+            await image.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = image.width;
+            canvas.height = image.height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(image, 0, 0);
+            const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            const ring = [0, 0, 0, 0];
+            let red = 0, minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
+            for (let y = 0; y < canvas.height; y++) {
+                for (let x = 0; x < canvas.width; x++) {
+                    const dx = x + rect.left - center.x;
+                    const dy = y + rect.top - center.y;
+                    const distance = Math.hypot(dx, dy);
+                    const i = (y * canvas.width + x) * 4;
+                    const [r, g, b] = [data[i], data[i+1], data[i+2]];
+                    if (distance < radius - 3 && r >= 125 && r - g > 90 && b < 100) {
+                        red++;
+                        minX = Math.min(x, minX); maxX = Math.max(x, maxX);
+                        minY = Math.min(y, minY); maxY = Math.max(y, maxY);
+                    }
+                    if (Math.abs(distance - radius) <= 3 && Math.min(r, g, b) >= 220) {
+                        ring[Number(dx < 0) + 2 * Number(dy < 0)]++;
+                    }
+                }
+            }
+            return { red, redWidth: red ? maxX - minX + 1 : 0, redHeight: red ? maxY - minY + 1 : 0, ring,
+                contained: Math.min(center.x - rect.left, rect.right - center.x,
+                    center.y - rect.top, rect.bottom - center.y) > radius + 2 };
+        }''', png)
+        print(f'{variant} compositor pixels: {pixels}', flush=True)
+        self.assertGreater(pixels['red'], 40, 'the marked solid needs painted fill, not just a stroke')
+        self.assertGreater(pixels['redWidth'], 6, 'the silhouette must be discernible across both axes')
+        self.assertGreater(pixels['redHeight'], 6)
+        self.assertTrue(pixels['contained'], 'the entire stroked mark must be inside the viewport')
+        self.assertTrue(all(count > 8 for count in pixels['ring']), 'paint all quadrants of the mark')
+        self.grade_identification(dialog, form)
+        dialog.get_by_role('button', name='Retry same questions').press('Enter')
+        dialog.get_by_role('checkbox', name='Text-only cues').check()
+        expect(scene).to_have_count(0)
+        expect(form.get_by_role('group', name=re.compile('text cue', re.I))).to_be_visible()
+        self.grade_identification(dialog, form)
+        self.assertEqual(page.evaluate('window.cameraCalls'), 0)
+
+    def test_tiny_target_gets_a_visibly_fitted_cue(self):
+        self.witness_fitted_cue('tiny')
+
+    def test_tall_target_keeps_a_visibly_fitted_cue(self):
+        self.witness_fitted_cue('tall')
+
+    def test_serialized_sliver_uses_approved_text_cue_without_an_empty_ring(self):
+        page, dialog, form = self.start_identification('sliver')
+        expect(form.get_by_role('img')).to_have_count(0)
+        expect(form.get_by_role('group', name=re.compile('text cue', re.I))).to_be_visible()
+        expect(form.get_by_text(re.compile('visual cue.*use the text cue', re.I))).to_be_visible()
+        self.grade_identification(dialog, form)
+        self.assertEqual(page.evaluate('window.cameraCalls'), 0)
+
+    def test_cue_hides_in_a_too_narrow_surface_without_losing_the_answer(self):
+        page, dialog, form = self.start_identification('overlap')
+        scene = form.get_by_role('img')
+        expect(scene).to_be_visible()
+        choice = form.get_by_role('radio', name='Indigo block')
+        choice.press('Space')
+        page.set_viewport_size({'width': 245, 'height': 900})
+        expect(scene).to_have_count(0)
+        expect(form.get_by_text(re.compile('too narrow', re.I))).to_be_visible()
+        expect(form.get_by_role('group', name=re.compile('text cue', re.I))).to_be_visible()
+        expect(choice).to_be_checked()
+        page.set_viewport_size({'width': self.width, 'height': 900})
+        expect(scene).to_be_visible()
+        expect(choice).to_be_checked()
+        form.get_by_role('button', name='Submit answer').press('Enter')
+        expect(form.get_by_text(re.compile('Correct answer: Indigo block'))).to_be_focused()
         self.assertEqual(page.evaluate('window.cameraCalls'), 0)
 
     def test_corrupted_pin_does_not_render_or_keep_the_camera_lease(self):

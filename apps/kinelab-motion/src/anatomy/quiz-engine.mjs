@@ -2,6 +2,7 @@
 import { DEVELOPMENT_CATALOG } from './catalog.mjs';
 import { projectDevelopmentSchematic } from './neuro-schematic.mjs';
 import { isStudyId, isStudyText, studyFields, studyLabelKey, studyList, studyRefs } from './study-content-fields.mjs';
+import { fitStudyCue } from './study-cue.mjs';
 
 const hasText = (value) => typeof value === 'string' && value.trim() !== '';
 const isId = (value) => hasText(value) && value.trim() === value;
@@ -143,10 +144,6 @@ export function createDevelopmentPractical() {
 export function prepareStudyPractical(input, catalog, project, isAttributed) {
   const rows = studyList(input, 1, 32);
   if (!rows) return null;
-  const front = project({ yaw: 0, pitch: 0 });
-  const cueMeshes = new Set(front.items.filter(({ kind, center, radius, faces }) => kind === 'mesh'
-    && faces.length > 0 && center[0] - radius > 0 && center[0] + radius < front.width
-    && center[1] - radius > 0 && center[1] + radius < front.height).map(({ id }) => id));
   const records = new Map(catalog.map((row) => [row.id, row]));
   const ids = new Set();
   const questions = [];
@@ -155,7 +152,9 @@ export function prepareStudyPractical(input, catalog, project, isAttributed) {
       'feedback', 'sourceRefs', 'license']);
     if (!row || !isStudyId(row.id) || ids.has(row.id) || !isStudyText(row.prompt, 512)
       || !isStudyText(row.textPrompt, 512) || !isStudyText(row.feedback) || !isAttributed(row)) return null;
-    if (row.kind === 'identification' ? row.focusId !== row.correctChoiceId || !cueMeshes.has(row.focusId)
+    // A visual item still requires an actual, validated linked mesh and its
+    // approved text cue. A difficult projection isn't invalid source geometry.
+    if (row.kind === 'identification' ? row.focusId !== row.correctChoiceId || !records.get(row.focusId)?.meshId
       : row.kind !== 'function' || row.focusId !== null) return null;
     const choices = studyRefs(row.choices, records, 2, 6);
     if (!choices?.includes(row.correctChoiceId)) return null;
@@ -175,6 +174,8 @@ export function prepareStudyPractical(input, catalog, project, isAttributed) {
   return () => createPractical(questions, structureIds, project, true);
 }
 
+const TEXT_ONLY_CUE = Object.freeze({ kind: 'text-only' });
+
 function createPractical(questions, structureIds, project, focusOverlay = false) {
   const quiz = createQuiz({ questions, seed: 0x4b4c, structureIds });
   const targetByQuestion = new Map(questions.map(({ id, focusId }) => [id, focusId]));
@@ -189,11 +190,13 @@ function createPractical(questions, structureIds, project, focusOverlay = false)
       if (!view || view !== active) return null;
       const target = targetByQuestion.get(view.id);
       if (target === null) return null;
-      const scene = project({
+      const front = project({
         yaw: 0, pitch: 0,
         highlightedId: target,
         dimUnmarked: !focusOverlay,
       });
+      const scene = focusOverlay ? fitStudyCue(front) : front;
+      if (!scene) return TEXT_ONLY_CUE;
       // The mark is a visual cue, not catalog metadata or a grading key.
       return { ...scene, focusOverlay, items: scene.items.map(({ id, ...shape }) => shape) };
     },

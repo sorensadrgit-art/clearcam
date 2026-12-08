@@ -9,20 +9,23 @@ function buildStudio(doc, prefix, release) {
   const content = studyElement(doc, 'div', null, 'dev-study__content');
   const atlas = studyElement(doc, 'div', null, 'dev-study__content');
   const practical = release ? release.createPractical() : createDevelopmentPractical();
-  const exam = studyElement(doc, 'section', null, 'dev-study__practical');
+  const exam = studyElement(doc, 'section', null, `dev-study__practical${release ? ' dev-study__release-practical' : ''}`);
   exam.hidden = true;
 
   const examTitle = studyElement(doc, 'h3', 'Practical exam');
   examTitle.id = `${prefix}-practical`;
   exam.setAttribute('aria-labelledby', examTitle.id);
   const area = studyElement(doc, 'div', null, 'dev-study__content');
-  const mode = studyElement(doc, 'label', null, 'dev-study__mode');
+  const mode = studyElement(doc, 'label', null, 'dev-study__mode dev-study__responsive-cue');
   const textOnly = studyElement(doc, 'input');
   textOnly.type = 'checkbox';
   mode.append(textOnly, studyElement(doc, 'span', 'Text-only cues'));
   let currentFigure = null;
+  let currentPrompt = null;
+  const textPrompt = 'Choose the structure described by the text cue.';
   textOnly.addEventListener('change', () => {
     if (currentFigure) currentFigure.hidden = textOnly.checked;
+    if (currentPrompt) currentPrompt.node.textContent = textOnly.checked ? textPrompt : currentPrompt.authored;
   });
 
   const start = studyButton(doc, 'Start practical', startAttempt, 'dev-study__primary');
@@ -34,6 +37,7 @@ function buildStudio(doc, prefix, release) {
   const back = studyButton(doc, 'Back to atlas', () => {
     practical.reset();
     currentFigure = null;
+    currentPrompt = null;
     area.replaceChildren();
     exam.hidden = true;
     atlas.hidden = false;
@@ -55,6 +59,7 @@ function buildStudio(doc, prefix, release) {
     const item = practical.next();
     const score = practical.score();
     currentFigure = null;
+    currentPrompt = null;
     const progress = studyElement(doc, 'h4', item ? `Question ${score.answered + 1} of ${score.total}` : 'Results');
     progress.tabIndex = -1;
     if (!item) {
@@ -69,14 +74,16 @@ function buildStudio(doc, prefix, release) {
     const cue = studyElement(doc, 'p', `Text cue: ${item.textPrompt}`, 'dev-study__cue');
     cue.id = `${prefix}-cue`;
     const preview = practical.preview(item);
-    const scene = preview && createStudyScene(doc, 'One structure is outlined. Its equivalent description is below.');
+    const scene = preview?.items && createStudyScene(doc, 'One structure is outlined. Its equivalent description is below.');
     mode.hidden = !scene;
     if (scene) {
       paintStudyScene(scene, preview);
-      currentFigure = studyElement(doc, 'figure', null, 'dev-study__figure');
+      currentFigure = studyElement(doc, 'figure', null, 'dev-study__figure dev-study__responsive-cue');
       currentFigure.hidden = textOnly.checked;
       currentFigure.append(scene, studyElement(doc, 'figcaption', 'The dashed outline marks the target.', 'dev-study__muted'));
       form.append(currentFigure);
+      if (release) form.append(studyElement(doc, 'p',
+        'The view is too narrow to show the visual cue. Use the text cue below.', 'dev-study__small-cue dev-study__muted'));
     } else if (preview) {
       form.append(studyElement(doc, 'p', 'The visual cue is unavailable. Use the text cue below.', 'dev-study__muted'));
     }
@@ -84,7 +91,13 @@ function buildStudio(doc, prefix, release) {
 
     const fieldset = studyElement(doc, 'fieldset', null, 'dev-study__answers');
     fieldset.setAttribute('aria-describedby', cue.id);
-    fieldset.append(studyElement(doc, 'legend', item.prompt));
+    const legend = studyElement(doc, 'legend');
+    if (scene && release) {
+      const node = studyElement(doc, 'span', textOnly.checked ? textPrompt : item.prompt, 'dev-study__responsive-cue');
+      currentPrompt = { node, authored: item.prompt };
+      legend.append(node, studyElement(doc, 'span', textPrompt, 'dev-study__small-cue'));
+    } else legend.textContent = release && preview ? textPrompt : item.prompt;
+    fieldset.append(legend);
     const validation = studyElement(doc, 'p', null, 'dev-study__validation');
     validation.setAttribute('role', 'status');
     const radioButtons = item.choices.map(({ id, text }) => {

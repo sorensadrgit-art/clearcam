@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { mountDevelopmentStudy } from '../src/anatomy/dev-study-panel.mjs';
 import { createStudyReleaseInventory } from '../src/anatomy/study-release.mjs';
-import { edgeStudyText, syntheticStudyManifest } from './fixtures/study-release-fixture.mjs';
+import { challengeStudyText, edgeStudyText, syntheticStudyManifest } from './fixtures/study-release-fixture.mjs';
 
 // Narrow DOM fixture: no native focus traversal, layout, media, rendering, or AT claims.
 class Element extends EventTarget {
@@ -290,27 +290,67 @@ test('off-origin admitted geometry fits on open and reset without overriding orb
   assert.ok(isolated.every((face) => home.includes(face)), 'layer isolation preserves the atlas frame');
 });
 
+test('Home keeps the off-center asymmetric selected marker in bounds without moving the atlas facets', async (t) => {
+  const { host } = fixture();
+  const manifest = syntheticStudyManifest(challengeStudyText('asymmetric-atlas'));
+  const [pin] = manifest.entries;
+  pin.byteLength = pin.bytes.byteLength;
+  pin.sha256 = createHash('sha256').update(pin.bytes).digest('hex');
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, releaseInventory: createStudyReleaseInventory(manifest) });
+  t.after(() => panel.dispose());
+  assert.equal(await panel.open(), true);
+  const [scene] = visible(host, 'svg');
+  const facets = () => visible(scene, 'polygon').map((node) => node.getAttribute('points'));
+  const home = facets();
+  assert.ok(home.length);
+  const selection = button(host, 'Copper spindle');
+  dispatch(selection, 'click');
+  dispatch(scene, 'keydown', { key: 'ArrowRight' });
+  assert.notDeepEqual(facets(), home);
+  dispatch(scene, 'keydown', { key: 'Home' });
+  assert.deepEqual(facets(), home);
+  assert.equal(selection.getAttribute('aria-pressed'), 'true');
+  assert.equal(visible(host, 'select')[0].value, 'all');
+  const mark = all(scene).find((node) => node.getAttribute('class') === 'dev-study__mark');
+  assert.ok(mark, 'the selection is still marked');
+  const num = (key) => Number(mark.getAttribute(key));
+  const [left, top, right, bottom] = mark.localName === 'circle'
+    ? [num('cx') - num('r'), num('cy') - num('r'), num('cx') + num('r'), num('cy') + num('r')]
+    : [num('x'), num('y'), num('x') + num('width'), num('y') + num('height')];
+  assert.ok(left > 2 && top > 2 && right < 558 && bottom < 418,
+    `selection outline clips at home: ${[left, top, right, bottom]}`);
+  for (const points of home) {
+    assert.ok(points.split(' ').every((pair) => {
+      const [x, y] = pair.split(',').map(Number);
+      return x > left && x < right && y > top && y < bottom;
+    }), 'the marker encloses the unchanged facets');
+  }
+});
+
 test('the admitted practical scores visual and text-only cues without leaking feedback or double counting', async (t) => {
   const { doc, host } = fixture();
   const panel = mountDevelopmentStudy({ host, stopLive() {}, releaseInventory: createStudyReleaseInventory(syntheticStudyManifest()) });
   t.after(() => panel.dispose());
   assert.equal(await panel.open(), true);
   dispatch(button(host, 'Start practical'), 'click');
-  const prompts = [];
+  const cues = [];
   for (let n = 0; n < 2; n += 1) {
     const [form] = visible(host, 'form');
     const [fieldset] = visible(form, 'fieldset');
     const [legend] = visible(form, 'legend');
-    const guess = {
-      'Which solid is marked?': { label: 'Indigo block', answer: 'Indigo block', visual: true },
-      'What links the invented bench?': { label: 'Paper marker', answer: 'Copper spindle', visual: false },
-    }[legend.textContent];
-    assert.ok(guess, `wrong practical loaded: ${legend.textContent}`);
-    prompts.push(legend.textContent);
     assert.equal(button(host, 'Indigo block'), undefined, 'named atlas is hidden while answering');
     const describedBy = fieldset.getAttribute('aria-describedby');
     const cue = visible(form, 'p').find((node) => node.id === describedBy);
-    assert.match(cue.textContent, guess.visual ? /upper right/ : /connects two points/);
+    const guess = {
+      'Text cue: Which solid sits at the upper right of the invented bench?':
+        { prompt: 'Which solid is marked?', label: 'Indigo block', answer: 'Indigo block', visual: true },
+      'Text cue: Which station connects two points in the invented model?':
+        { prompt: 'What links the invented bench?', label: 'Paper marker', answer: 'Copper spindle', visual: false },
+    }[cue?.textContent];
+    assert.ok(guess, `wrong practical cue: ${cue?.textContent}`);
+    // This shim does not implement the container query that swaps prompts.
+    assert.ok(legend.textContent.includes(guess.prompt));
+    cues.push(cue.textContent);
     if (guess.visual) {
       const [scene] = visible(form, 'svg');
       assert.equal(scene.getAttribute('role'), 'img');
@@ -339,8 +379,9 @@ test('the admitted practical scores visual and text-only cues without leaking fe
   }
   assert.match(host.textContent, /1 of 2 correct\./);
   dispatch(button(host, 'Retry same questions'), 'click');
-  assert.equal(visible(host, 'legend')[0].textContent, prompts[0]);
-  assert.doesNotMatch(visible(host, 'form')[0].textContent, /Correct answer:/);
+  const [retry] = visible(host, 'form');
+  assert.ok(visible(retry, 'p').some((node) => node.textContent === cues[0]));
+  assert.doesNotMatch(retry.textContent, /Correct answer:/);
 });
 
 test('closing during digest prevents a stale admitted release from painting a later entry', async (t) => {

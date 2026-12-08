@@ -2,6 +2,7 @@ import { DEVELOPMENT_CATALOG, reconcileSelectedId, searchStructures } from './ca
 import {
   DEFAULT_STUDY_ORBIT, DEVELOPMENT_ROUTES, SCHEMATIC_SIZE, projectDevelopmentSchematic,
 } from './neuro-schematic.mjs';
+import { studyFaceBounds, studyRingFits, studySvgNumber as svgNumber } from './study-cue.mjs';
 
 // Navigation, bounded controls and one command path for buttons/keys follow
 // L06-study/input/study-view.mjs. Entry/stop fencing lives in dev-study-panel.mjs.
@@ -18,7 +19,7 @@ export function createDevelopmentStudyView() {
   return createStudyView(DEVELOPMENT_CATALOG, projectDevelopmentSchematic);
 }
 
-function createStudyView(catalog, project, layerModes = layersFor(catalog)) {
+function createStudyView(catalog, project, layerModes = layersFor(catalog), released = false) {
   const records = new Map(catalog.map((record) => [record.id, record]));
   let state = DEFAULT_VIEW;
 
@@ -47,7 +48,18 @@ function createStudyView(catalog, project, layerModes = layersFor(catalog)) {
   function frame() {
     const schematic = project({ ...state, highlightedId: state.selectedId,
       visibleIds: new Set(visibleStructures().map(({ id }) => id)) });
-    if (state.isolation !== 'selection') return schematic;
+    if (state.isolation !== 'selection') {
+      const home = released && ['yaw', 'pitch', 'zoom'].every((key) => state[key] === DEFAULT_STUDY_ORBIT[key]);
+      if (home) {
+        const mark = schematic.items.find(({ marked }) => marked);
+        if (mark?.faces.length && !studyRingFits(mark, schematic)) {
+          // The home fit reserves padding around the actual faces, not around
+          // a circle centered on the vertex mean of an asymmetric solid.
+          mark.outline = studyFaceBounds(mark.faces).map((edge, i) => edge + (i < 2 ? -8 : 8));
+        }
+      }
+      return schematic;
+    }
 
     // Move the isolated mesh and outline together after projection. This keeps
     // the orbit and zoom settings and only scales down if the mesh would clip.
@@ -129,7 +141,6 @@ export function createStudyScene(doc, label) {
   }
 }
 
-const svgNumber = (n) => n.toFixed(2);
 export function paintStudyScene(scene, { items, focusOverlay = false }) {
   const doc = scene.ownerDocument;
   const draw = (shape) => {
@@ -144,7 +155,11 @@ export function paintStudyScene(scene, { items, focusOverlay = false }) {
       group.append(svgElement(doc, 'polygon', { class: 'dev-study__facet', fill,
         points: points.map((xy) => xy.map(svgNumber).join(',')).join(' ') }));
     }
-    if (shape.marked) {
+    if (shape.outline) {
+      const [left, top, right, bottom] = shape.outline;
+      group.append(svgElement(doc, 'rect', { class: 'dev-study__mark', fill: 'none', rx: 3,
+        x: svgNumber(left), y: svgNumber(top), width: svgNumber(right - left), height: svgNumber(bottom - top) }));
+    } else if (shape.marked) {
       group.append(svgElement(doc, 'circle', { class: 'dev-study__mark', fill: 'none',
         cx: svgNumber(shape.center[0]), cy: svgNumber(shape.center[1]), r: svgNumber(shape.radius) }));
     }
@@ -202,7 +217,7 @@ export function createStudyExplorer(doc, prefix, content = null) {
   const records = new Map(catalog.map((record) => [record.id, record]));
   const sources = new Map(content?.sources.map((source) => [source.id, source]));
   const layerModes = layersFor(catalog);
-  const view = createStudyView(catalog, content?.project ?? projectDevelopmentSchematic, layerModes);
+  const view = createStudyView(catalog, content?.project ?? projectDevelopmentSchematic, layerModes, Boolean(content));
   const root = studyElement(doc, 'div', null, 'dev-study__atlas');
   const layout = studyElement(doc, 'div', null, 'dev-study__layout');
   const viewport = studyElement(doc, 'div', null, 'dev-study__viewport');
