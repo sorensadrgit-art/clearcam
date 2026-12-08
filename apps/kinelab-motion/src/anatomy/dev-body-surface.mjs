@@ -15,8 +15,6 @@ const positive = value => Number.isFinite(value) && value > 0;
 const round = (n, scale) => Math.round(n * scale) / scale || 0;
 
 function readView(canvas, video) {
-  const { videoWidth: sourceWidth, videoHeight: sourceHeight } = video;
-  if (!positive(sourceWidth) || !positive(sourceHeight)) return null;
   let { clientWidth: width, clientHeight: height } = video;
   if ((!positive(width) || !positive(height)) && video.parentElement) {
     ({ clientWidth: width, clientHeight: height } = video.parentElement);
@@ -29,7 +27,7 @@ function readView(canvas, video) {
   if (!hasLayout) ({ width, height } = canvas);
   if (!positive(width) || !positive(height)) return null;
   const requested = hasLayout ? canvas.ownerDocument?.defaultView?.devicePixelRatio : 1;
-  return { width, height, sourceWidth, sourceHeight, dpr: positive(requested) ? requested : 1 };
+  return { width, height, dpr: positive(requested) ? requested : 1 };
 }
 
 function newestBody(observations, sessionToken, nowMs) {
@@ -183,6 +181,8 @@ export function createDevelopmentBodySurface({
   let viewKey = null;
   let lastAttemptMs = -Infinity;
   let lastSeenId = -1, lastSeenTime = -1, lastPublishedId = -1;
+  let sourceWidth = 0, sourceHeight = 0;
+  let retiredFrameId = -1, resizedAtMs = -Infinity;
   // Retain only presentation metadata, never image/world data or visual events.
   let painted = null;
 
@@ -200,11 +200,48 @@ export function createDevelopmentBodySurface({
     return false;
   }
 
+  function retireFormat() {
+    retiredFrameId = lastSeenId;
+    viewKey = null;
+    return clear();
+  }
+
+  function readIntrinsicSize() {
+    const { videoWidth, videoHeight } = video;
+    const valid = Number.isSafeInteger(videoWidth) && videoWidth > 0 &&
+      Number.isSafeInteger(videoHeight) && videoHeight > 0;
+    const width = valid ? videoWidth : 0, height = valid ? videoHeight : 0;
+    if (width !== sourceWidth || height !== sourceHeight) {
+      sourceWidth = width;
+      sourceHeight = height;
+      retireFormat();
+    }
+  }
+
+  function onIntrinsicResize(event) {
+    if (disposed) return;
+    // The video's resize event is for its natural dimensions, not CSS. A
+    // queued event can arrive after the old size has already returned. Its
+    // document clock also fences observations admitted but not yet drawn.
+    const timeStamp = event?.timeStamp;
+    resizedAtMs = Math.max(resizedAtMs, Number.isFinite(timeStamp) && timeStamp >= 0 ? timeStamp : Infinity);
+    retireFormat();
+  }
+
+  // Callbacks during a draw can invalidate its source before the next event/tick.
+  function sourceStillMatches(observation) {
+    if (observation.width !== video.videoWidth || observation.height !== video.videoHeight) return retireFormat();
+    return observation.frameId > retiredFrameId;
+  }
+
   function dispose() {
     if (disposed) return;
     disposed = true;
     budget.stop(sessionToken);
-    try { unregister?.(); } finally { clear(); }
+    try {
+      video.removeEventListener?.('resize', onIntrinsicResize);
+      unregister?.();
+    } finally { clear(); }
   }
 
   function ready() {
@@ -234,6 +271,7 @@ export function createDevelopmentBodySurface({
     drawing = true;
     try {
       const { observations, nowMs, config } = packet ?? {};
+      readIntrinsicSize();
       if (config?.enabled !== true || config.mode !== 'anatomy') {
         viewKey = null;
         return clear();
@@ -243,10 +281,11 @@ export function createDevelopmentBodySurface({
           (observation.frameId === lastSeenId) !== (observation.timeMs === lastSeenTime)) return clear();
       lastSeenId = observation.frameId;
       lastSeenTime = observation.timeMs;
-      if (observation.quality === 'lost') return clear();
+      if (observation.width !== sourceWidth || observation.height !== sourceHeight) return retireFormat();
+      if (observation.frameId <= retiredFrameId || observation.timeMs <= resizedAtMs || observation.quality === 'lost') return clear();
 
       const raw = readOptions?.();
-      if (!ready()) return clear();
+      if (!ready() || !sourceStillMatches(observation)) return clear();
       const requested = raw?.quality === 'low' || raw?.quality === 'standard' ? raw.quality : 'auto';
       if (requested !== preference) {
         // An explicit preference change is a new optional activation, not a camera reset.
@@ -266,7 +305,7 @@ export function createDevelopmentBodySurface({
         return clear();
       }
       const mirrored = typeof raw?.mirrored === 'boolean' ? raw.mirrored : video.style?.transform === 'scaleX(-1)';
-      const { width, height, sourceWidth, sourceHeight, dpr } = view;
+      const { width, height, dpr } = view;
       const key = [width, height, sourceWidth, sourceHeight, dpr, mirrored, body, muscles, showTorso, opacity, solid, preference].join('|');
       const layoutChanged = key !== viewKey || Boolean(painted &&
         (canvas.width !== painted.bufferWidth || canvas.height !== painted.bufferHeight));
@@ -287,7 +326,7 @@ export function createDevelopmentBodySurface({
       const start = costNow();
       if (!ready()) return clear();
       const emit = body && canEmit();
-      if (!ready()) return clear();
+      if (!ready() || !sourceStillMatches(observation)) return clear();
       const options = { body, muscles, emit, opacity, solid };
       const items = bodyScene(observation, nowMs, sessionToken, projection, policy, options);
       // Bounded additional teaching marks: at most three in Standard, one in Low.
@@ -318,7 +357,7 @@ export function createDevelopmentBodySurface({
       const after = budget.observe(sessionToken, observation.frameId, costNow() - start);
       if (!ready() || painted !== picture || !after.maxSceneItems) return clear();
 
-      if (emit && observation.frameId > lastPublishedId && canEmit() && painted === picture) {
+      if (emit && observation.frameId > lastPublishedId && canEmit() && painted === picture && sourceStillMatches(observation)) {
         const event = visualFrame(observation, items);
         if (event) {
           lastPublishedId = observation.frameId;
@@ -328,7 +367,7 @@ export function createDevelopmentBodySurface({
           } catch { /* Keep the draw independent of observers. */ }
         }
       }
-      return ready() && painted === picture;
+      return ready() && painted === picture && sourceStillMatches(observation);
     } catch (error) {
       clear();
       throw error;
@@ -343,5 +382,6 @@ export function createDevelopmentBodySurface({
     else dispose();
     return null;
   }
+  video.addEventListener?.('resize', onIntrinsicResize);
   return Object.freeze({ draw, clear, dispose });
 }

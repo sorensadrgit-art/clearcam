@@ -42,6 +42,23 @@ export function createDevelopmentStudyView() {
     return searchStructures(DEVELOPMENT_CATALOG, '', { system: layerModes.get(state.isolation) });
   }
 
+  function frame() {
+    const schematic = projectDevelopmentSchematic({ ...state, highlightedId: state.selectedId,
+      visibleIds: new Set(visibleStructures().map(({ id }) => id)) });
+    if (state.isolation !== 'selection') return schematic;
+
+    // Move the isolated mesh and outline together after projection. This keeps
+    // the chosen orbit and zoom, and leaves all/layer framing untouched.
+    const [mesh] = schematic.items;
+    const center = [schematic.width / 2, schematic.height / 2];
+    const dx = center[0] - mesh.center[0];
+    const dy = center[1] - mesh.center[1];
+    const faces = mesh.faces.map((face) => ({
+      ...face, points: face.points.map(([x, y]) => [x + dx, y + dy]),
+    }));
+    return { ...schematic, items: [{ ...mesh, center, faces }] };
+  }
+
   function orbit(yawDelta, pitchDelta) {
     return Number.isFinite(yawDelta) && Number.isFinite(pitchDelta) && update({
       yaw: ((state.yaw + yawDelta % 360 + 540) % 360) - 180,
@@ -72,8 +89,7 @@ export function createDevelopmentStudyView() {
     select, isolate, orbit, zoom, navigate, visibleStructures,
     handleKey: (key) => navigate(KEY_ACTIONS.get(key)),
     setOpacity: (value) => Number.isFinite(value) && update({ opacity: clamp(value, 0, 1) }),
-    frame: () => projectDevelopmentSchematic({ ...state, highlightedId: state.selectedId,
-      visibleIds: new Set(visibleStructures().map(({ id }) => id)) }),
+    frame,
   });
 }
 

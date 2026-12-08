@@ -5,6 +5,9 @@ const VISION_FILES = Object.freeze({ sdk: '.mjs', wasmLoader: '.js', wasmBinary:
   faceModel: '.task', handModel: '.task' });
 const PIN_FIELDS = ['path', 'bytes', 'sha256'];
 const MANIFEST_FIELDS = ['version', 'sdkVersion', 'resources'];
+const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
+const byteViewKind = Object.getOwnPropertyDescriptor(typedArrayPrototype, Symbol.toStringTag).get;
+const byteViewSize = Object.getOwnPropertyDescriptor(typedArrayPrototype, 'byteLength').get;
 
 export function ownData(value, key) {
   const field = Object.getOwnPropertyDescriptor(value, key);
@@ -19,8 +22,10 @@ export function dataRecord(value, keys) {
   return entries.some(([, data]) => data === undefined) ? null : Object.fromEntries(entries);
 }
 
-export function dataList(value, max) {
-  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) return null;
+export function dataList(value, max, allowNullPrototype = false) {
+  if (!Array.isArray(value)) return null;
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Array.prototype && !(allowNullPrototype && prototype === null)) return null;
   const length = Object.getOwnPropertyDescriptor(value, 'length')?.value;
   if (!Number.isSafeInteger(length) || length < 0 || length > max || Reflect.ownKeys(value).length !== length + 1) return null;
   const entries = Array.from({ length }, (_, index) => ownData(value, index));
@@ -73,14 +78,25 @@ async function readBody(body, limit, signal) {
   let data = new Uint8Array(0);
   let size = 0;
   let ended = false;
+  let cancelled = false;
+  function cancel() {
+    if (cancelled) return;
+    cancelled = true;
+    // Cancelling a ReadableStream reader settles pending reads even if the
+    // underlying source's cancel promise never settles. Don't await that promise.
+    void ignoreFailure(() => reader.cancel());
+  }
   try {
+    signal.addEventListener('abort', cancel, { once: true });
     for (;;) {
       signal.throwIfAborted();
       const { done, value } = await reader.read();
       signal.throwIfAborted();
       if (done) { ended = true; break; }
-      if (!(value instanceof Uint8Array) || value.byteLength > limit - size) throw new Error('Invalid qualified response size');
-      const next = size + value.byteLength;
+      if (byteViewKind.call(value) !== 'Uint8Array') throw new Error('Invalid qualified response chunk');
+      const length = byteViewSize.call(value);
+      if (length > limit - size) throw new Error('Invalid qualified response size');
+      const next = size + length;
       if (next > data.byteLength) {
         const larger = new Uint8Array(Math.min(limit, Math.max(next, 4096, data.byteLength * 2)));
         larger.set(data);
@@ -91,12 +107,17 @@ async function readBody(body, limit, signal) {
     }
     return data.byteLength === size ? data : data.slice(0, size);
   } finally {
-    if (!ended) void ignoreFailure(() => reader.cancel());
+    signal.removeEventListener('abort', cancel);
+    if (!ended) cancel();
     reader.releaseLock();
   }
 }
 
-/** Only hop to the app's static asset directory. No ambient fetch or import fallback. */
+/**
+ * Only hop to the app's static asset directory. The injected Fetch-compatible
+ * provider must honor the request signal and supply a ReadableStream of bytes.
+ * No ambient fetch or import fallback.
+ */
 export function createQualifiedTransport(origin, fetch) {
   try {
     if (typeof origin !== 'string' || typeof fetch !== 'function' || typeof AbortController !== 'function') return null;

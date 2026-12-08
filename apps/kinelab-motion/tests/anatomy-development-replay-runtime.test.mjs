@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDevelopmentReplay } from '../src/anatomy/dev-replay-runtime.mjs';
+import { createDevRecordingAuthority } from '../src/anatomy/dev-recording-authority.mjs';
 import { SessionRecorder } from '../src/sessions/session-recorder.mjs';
 import { SessionStorage } from '../src/sessions/session-storage.mjs';
 import { TimelinePlayer } from '../src/sessions/timeline-player.mjs';
@@ -110,6 +111,8 @@ function indexedDbBoundary() {
                       }
                     }
                     rows.set(id, input);
+                    await wait('before-write-success', mode);
+                    if (phase === 'aborted') return;
                   }
                   request.onsuccess?.();
                 }
@@ -118,8 +121,9 @@ function indexedDbBoundary() {
                 if (mode === 'readwrite' && failWrites > 0) { failWrites--; tx.abort(); return; }
                 if (mode === 'readwrite') db.rows = draft;
                 phase = 'committed';
-                await wait('after-commit', mode);
-                tx.oncomplete?.();
+                // Model storage visibility and notification delivery separately. A fresh
+                // connection can see a committed row while its writer still waits for oncomplete.
+                void wait('after-commit', mode).then(() => tx.oncomplete?.());
               } catch {
                 if (phase === 'running') tx.abort();
               }
@@ -176,6 +180,7 @@ function begin(replay, capture) {
 }
 const open = (replay, baseRecord) => replay.open({ ...grant, baseRecord });
 const remove = (replay, baseRecord) => replay.delete({ ...grant, baseRecord, confirmed: true });
+const approved = Object.freeze({ ...grant, confirmed: true });
 
 async function save(replay, capture, baseRecord, samples = [good(100)]) {
   const lease = begin(replay, capture);
@@ -326,19 +331,19 @@ test('loss of recorder authority or reentrant revocation drops the offered frame
   assert.deepEqual(db.opens, []);
 });
 
-test('two connections atomically reject a shared base ID and revoke the prior sidecar at its next seek', async () => {
+test('a competing claim of a staged base ID denies both contenders and burns both of its axes', async () => {
   const { replay, f, db } = setup();
   const rival = setup(f, db).replay;
   const a = f.issue();
   const b = f.issue(baseId, 'capture-b', 'base-version-b');
   const aBase = a.commit();
   const bBase = b.commit();
-  const blocked = db.hold('before-commit', 'readwrite');
+  const blocked = db.hold('after-commit', 'readwrite');
   const first = save(replay, a, aBase);
   await blocked.entered;
-  const second = save(rival, b, bBase);
+  const second = await save(rival, b, bBase);
   blocked.release();
-  assert.deepEqual(await Promise.all([first, second]), ['saved', 'collision']);
+  assert.deepEqual([await first, second], ['collision', 'collision']);
   assert.equal((await open(replay, aBase)).status, 'collision');
   assert.notEqual((await open(rival, bBase)).status, 'loaded');
   // Even a broken external authority must not recycle the unused half of a rejected claim.
@@ -407,7 +412,7 @@ test('explicit deletion that reaches the empty slot first fences a pending cross
   assert.equal((await open(other, base)).status, 'missing');
 });
 
-test('a save reports only on transaction completion, aborts on revoke, and compensates a late commit', async () => {
+test('revoke before approval aborts uncommitted staging and discards only a stage that already committed', async () => {
   for (const phase of ['before-commit', 'after-commit']) {
     const { replay, f, db } = setup();
     const c = f.issue(), base = c.commit();
@@ -439,7 +444,7 @@ test('authority loss while storage opens prevents a sidecar after the base is re
   assert.equal((await open(replay, base)).status, 'unbound');
 });
 
-test('late rollback failure is surfaced; a retired base cannot reopen residual bytes', async () => {
+test('late staging cleanup failure is surfaced without making a retired base authoritative', async () => {
   const { replay, f, db } = setup();
   const c = f.issue(), base = c.commit();
   const blocked = db.hold('after-commit', 'readwrite');
@@ -450,7 +455,7 @@ test('late rollback failure is surfaced; a retired base cannot reopen residual b
   blocked.release();
   assert.equal(await pending, 'cleanup-unavailable');
   assert.equal(db.copies().some(row => Object.hasOwn(row, 'framesJson')), true);
-  assert.equal((await open(replay, base)).status, 'unavailable');
+  assert.equal((await open(replay, base)).status, 'unbound');
   const fresh = setup(f, db).replay;
   assert.equal((await open(fresh, base)).status, 'unbound');
 });
@@ -525,4 +530,266 @@ test('read revalidates the persisted schema and never replays an old base versio
   assert.equal((await open(replay, base)).status, 'invalid');
   db.corrupt(row => { row.framesJson = ' '.repeat(4100); });
   assert.equal((await open(replay, base)).status, 'invalid');
+});
+
+// Real reviewed base authority, with only its platform ports replaced. The only
+// inputs to this proof are synthetic recorder-clock times and literal transforms.
+function previewFixture(db) {
+  let raw = null;
+  let tail = Promise.resolve();
+  const storage = {
+    getItem(key) {
+      assert.equal(key, 'kinelab_motion_dev_recordings_v1');
+      return raw;
+    },
+    setItem(key, value) {
+      assert.equal(key, 'kinelab_motion_dev_recordings_v1');
+      raw = value;
+    },
+  };
+  const lockManager = {
+    request(name, { mode }, run) {
+      assert.equal(name, 'kinelab-motion-dev-recordings-v1');
+      assert.equal(mode, 'exclusive');
+      const pending = tail.then(() => run({ name, mode }));
+      tail = pending.catch(() => {});
+      return pending;
+    },
+  };
+  return () => createDevRecordingAuthority({ localPreview: true, storage, lockManager, indexedDB: db.indexedDB,
+    crypto: { randomUUID: () => '00000000-0000-4000-8000-000000000001' } });
+}
+
+const telemetry = timestampMs => ({ timestampMs, angles: { leftKnee: 85.5 } });
+
+function stockFixture(times) {
+  const recorder = new SessionRecorder({ MediaRecorderClass: null });
+  recorder.start({ exerciseId: 'free' });
+  for (const time of times) recorder.recordFrame(telemetry(recorder.startTimeMs + time));
+  const bytes = new Map();
+  const storage = new SessionStorage({ storage: { getItem: key => bytes.get(key) ?? null,
+    setItem: (key, value) => bytes.set(key, value) } });
+  const stock = recorder.stop();
+  return { stock, storage, bytes };
+}
+
+const exportBytes = base => [exportToJSON(base), exportToCSV(base)];
+
+test('fresh exact readers cannot play a committed stage during delayed acknowledgment or after failed pre-approval cleanup', async t => {
+  t.mock.method(Date, 'now', () => 1893456000123);
+  const db = indexedDbBoundary();
+  const make = previewFixture(db);
+  const writer = make();
+  const started = await writer.reserve({ ...grant, visualReplay: true });
+  assert.equal(started.visualStatus, 'ready');
+  assert.equal(writer.recordFrame(started.receipt, telemetry(started.startTimeMs + 100)), 'accepted');
+  assert.equal(writer.offerVisual(started.receipt, 100, () => good(100)), 'accepted');
+  assert.deepEqual(db.opens, []);
+
+  const held = db.hold('after-commit', 'readwrite');
+  const finishing = writer.finalize(started.receipt);
+  await held.entered;
+  const observing = make();
+  const duringBase = observing.read(baseId).baseRecord;
+  const duringBinding = observing.matchBase(duringBase);
+  const during = await open(observing.replay, duringBase);
+  const canceled = writer.cancel(started.receipt);
+  db.failNextWrite(); // Exact staging cleanup cannot acknowledge removal.
+  held.release();
+  const finished = await finishing;
+  const fresh = make();
+  const afterBase = fresh.read(baseId).baseRecord;
+  const after = await open(fresh.replay, afterBase);
+
+  assert.ok(duringBinding, 'the base itself must be current during the race');
+  assert.equal(writer.matchBase(duringBase), null, 'a brand is instance-local');
+  assert.deepEqual(fresh.matchBase(afterBase), duringBinding, 'cancellation leaves the exact committed base in scope');
+  assert.equal(canceled, 'canceled');
+  assert.equal(finished.status, 'saved');
+  assert.equal(finished.visualStatus, 'cleanup-unavailable');
+  assert.deepEqual(writer.matchBase(finished.baseRecord), duringBinding);
+  assert.deepEqual([during.status, after.status], ['unconfirmed', 'unconfirmed']);
+  assert.equal('lease' in during || 'lease' in after, false);
+  assert.equal(db.copies().some(row => Object.hasOwn(row, 'framesJson')), true, 'denial does not depend on successful erasure');
+
+  // Failed exact deletion leaves the base available for another confirmed attempt.
+  const { stock, storage, bytes } = stockFixture([100]);
+  assert.equal(storage.saveSession({ ...stock, recordedAt: afterBase.recordedAt }), true);
+  const stockBefore = [...bytes];
+  assert.deepEqual(exportBytes(afterBase), exportBytes(storage.getSession(baseId)));
+  db.failNextWrite();
+  assert.equal(await fresh.delete({ ...approved, baseRecord: afterBase }), 'cleanup-unavailable');
+  assert.equal(fresh.read(baseId).status, 'loaded');
+  assert.equal(await fresh.delete({ ...approved, baseRecord: afterBase }), 'removed');
+  assert.equal(fresh.read(baseId).status, 'missing');
+  assert.equal(db.copies().some(row => Object.hasOwn(row, 'framesJson')), false);
+  assert.deepEqual([...bytes], stockBefore);
+});
+
+test('last confirmation request rechecks exact capture and committed base version, even without a revoke signal', async () => {
+  for (const change of ['capture', 'base-version']) {
+    const { replay, f, db } = setup();
+    const c = f.issue(), base = c.commit();
+    const staged = db.hold('after-commit', 'readwrite');
+    const finishing = save(replay, c, base);
+    await staged.entered;
+    const writing = db.hold('before-write-success', 'readwrite');
+    staged.release();
+    assert.equal(await Promise.race([writing.entered.then(() => true), finishing.then(() => false)]), true,
+      'a committed stage must still reach a separate confirmation write');
+    if (change === 'capture') c.revokeCapture();
+    else f.issue(baseId, 'capture-a', 'base-version-b').commit(base);
+    writing.release();
+
+    assert.equal(await finishing, 'stale', change);
+    assert.equal(db.copies().some(row => Object.hasOwn(row, 'framesJson')), false, change);
+    assert.notEqual((await open(setup(f, db).replay, base)).status, 'loaded', change);
+  }
+});
+
+test('precommit revoke still aborts an approved but abortable confirmation', async () => {
+  const { replay, f, db } = setup();
+  const c = f.issue(), base = c.commit();
+  const lease = begin(replay, c);
+  assert.equal(replay.offer(lease, 100, () => good(100)), 'accepted');
+  const staged = db.hold('after-commit', 'readwrite');
+  const finishing = replay.finish(lease, base);
+  await staged.entered;
+  const committing = db.hold('before-commit', 'readwrite');
+  staged.release();
+  assert.equal(await Promise.race([committing.entered.then(() => true), finishing.then(() => false)]), true,
+    'readiness must be a separate constrained commit');
+  const visibleStates = db.copies().map(row => row.state);
+  const revoked = replay.revoke(lease);
+  committing.release();
+
+  assert.deepEqual(visibleStates, ['staged']);
+  assert.equal(revoked, 'revoked');
+  assert.equal(await finishing, 'stale');
+  assert.equal((await open(setup(f, db).replay, base)).status, 'missing');
+  assert.equal(db.copies().some(row => Object.hasOwn(row, 'framesJson')), false);
+});
+
+test('a committed confirmation can be read before its saved notification and is not undone by local revoke', async () => {
+  const { replay, f, db } = setup();
+  const c = f.issue(), base = c.commit();
+  const lease = begin(replay, c);
+  assert.equal(replay.offer(lease, 100, () => good(100)), 'accepted');
+  const staged = db.hold('after-commit', 'readwrite');
+  let settled = false;
+  const finishing = replay.finish(lease, base).then(status => { settled = true; return status; });
+  await staged.entered;
+  const notifying = db.hold('after-commit', 'readwrite');
+  staged.release();
+  assert.equal(await Promise.race([notifying.entered.then(() => true), finishing.then(() => false)]), true,
+    'confirmation must commit separately from staging');
+  const revoked = replay.revoke(lease);
+  c.revokeCapture();
+  const reader = setup(f, db).replay;
+  const view = await open(reader, base);
+  const acknowledgedBeforeNotification = settled;
+  notifying.release();
+
+  assert.equal(acknowledgedBeforeNotification, false);
+  assert.equal(revoked, 'revoked');
+  assert.equal(view.status, 'loaded');
+  assert.equal(await finishing, 'saved');
+  assert.equal((await reader.seek(view.lease, 100)).timeMs, 100);
+});
+
+test('failed confirmation commit keeps the stage unreadable even when cleanup then fails', async () => {
+  const { replay, f, db } = setup();
+  const c = f.issue(), base = c.commit();
+  const staged = db.hold('after-commit', 'readwrite');
+  const finishing = save(replay, c, base);
+  await staged.entered;
+  db.failNextWrite(); // Confirm, after its last request succeeded.
+  db.failNextWrite(); // Quarantine remains if its cleanup also failed.
+  staged.release();
+
+  assert.equal(await finishing, 'cleanup-unavailable');
+  assert.equal((await open(setup(f, db).replay, base)).status, 'unconfirmed');
+  assert.equal(db.copies().some(row => Object.hasOwn(row, 'framesJson')), true);
+});
+
+test('a staged claim cannot override a competing confirmed exact delete or resurrect its tombstone', async () => {
+  const { replay, f, db } = setup();
+  const c = f.issue(), base = c.commit();
+  const staged = db.hold('after-commit', 'readwrite');
+  const finishing = save(replay, c, base);
+  await staged.entered;
+  const reader = setup(f, db).replay;
+  const deletion = await remove(reader, base);
+  staged.release();
+
+  assert.equal(deletion, 'removed');
+  assert.equal(await finishing, 'removed');
+  assert.equal(await save(replay, c, base), 'removed');
+  assert.equal((await open(reader, base)).status, 'missing');
+  assert.equal(db.copies().some(row => Object.hasOwn(row, 'framesJson')), false);
+});
+
+test('unconfirmed legacy ready rows grant no playback but still require an exact confirmed delete', async () => {
+  const { replay, f, db } = setup();
+  const c = f.issue(), base = c.commit();
+  assert.equal(await save(replay, c, base), 'saved');
+  db.corrupt(row => { row.state = 'ready'; }); // Exact old on-disk v1 envelope, no approval witness.
+  const reader = setup(f, db).replay;
+  const view = await open(reader, base);
+  assert.equal(view.status, 'unconfirmed');
+  assert.equal('lease' in view, false);
+  assert.equal(await remove(reader, f.issue(baseId, 'capture-a', 'base-version-b').commit()), 'mismatch');
+  assert.equal(await remove(reader, { ...base }), 'unbound');
+  assert.equal(await remove(reader, base), 'removed');
+  assert.equal((await open(reader, base)).status, 'missing');
+});
+
+test('confirmed synthetic clip joins only exact timeline samples, honors explicit hide markers and leaves stock bytes alone', async t => {
+  t.mock.method(Date, 'now', () => 1893456000123);
+  const db = indexedDbBoundary();
+  const make = previewFixture(db), writer = make();
+  const started = await writer.reserve({ ...grant, visualReplay: true });
+  assert.equal(started.visualStatus, 'ready');
+  const times = [100, 199, 200, 250, 300, 400, 650, 651];
+  const { stock, storage, bytes } = stockFixture(times);
+  for (const time of times) assert.equal(writer.recordFrame(started.receipt, telemetry(started.startTimeMs + time)), 'accepted');
+  for (const sample of [good(100), lost(200), { ...good(300), quality: 'partial' }, good(400)]) {
+    assert.equal(writer.offerVisual(started.receipt, sample.timeMs, () => sample), 'accepted');
+  }
+  const saved = await writer.finalize(started.receipt);
+  assert.equal(saved.status, 'saved');
+  assert.equal(saved.visualStatus, 'saved');
+  assert.equal(storage.saveSession({ ...stock, recordedAt: saved.baseRecord.recordedAt }), true);
+  const stockBytes = [...bytes];
+  const stockBase = storage.getSession(baseId);
+  const exports = exportBytes(stockBase);
+  const reader = make();
+  assert.equal((await open(reader.replay, stockBase)).status, 'unbound');
+  assert.equal((await open(reader.replay, saved.baseRecord)).status, 'unbound');
+  const base = reader.read(baseId).baseRecord;
+  assert.deepEqual(exportBytes(base), exports);
+  const view = await open(reader.replay, base);
+  assert.equal(view.status, 'loaded');
+
+  const timeline = new TimelinePlayer();
+  timeline.loadSession(base);
+  const expected = [100, 100, null, null, null, 400, 400, null];
+  for (const [i, time] of times.entries()) {
+    timeline.seek(i);
+    assert.equal(timeline.getCurrentFrame().timeMs, time);
+    if (time === 199) timeline.playbackTimeMs = 200; // The marker is next, not the selected base sample.
+    assert.equal((await reader.replay.seek(view.lease, timeline.getCurrentFrame().timeMs))?.timeMs ?? null, expected[i]);
+  }
+  timeline.seek(0);
+  assert.equal((await reader.replay.seek(view.lease, timeline.getCurrentFrame().timeMs)).timeMs, 100);
+  const [row] = db.copies();
+  const samples = JSON.parse(row.framesJson);
+  assert.deepEqual(samples.map(frame => frame.quality), ['good', 'lost', 'partial', 'good']);
+  assert.deepEqual(samples[1].rigTransforms, []);
+  assert.ok(Buffer.byteLength(row.framesJson, 'utf8') < 4096);
+  assert.doesNotMatch(row.framesJson, /landmarks|video|leftKnee|exerciseId/);
+  assert.equal(await reader.delete({ ...approved, baseRecord: base }), 'removed');
+  assert.equal(await reader.replay.seek(view.lease, 100), null);
+  assert.deepEqual([...bytes], stockBytes);
+  assert.deepEqual(exportBytes(storage.getSession(baseId)), exports);
 });

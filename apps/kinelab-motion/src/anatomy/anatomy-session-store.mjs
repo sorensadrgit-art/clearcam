@@ -96,7 +96,5 @@ export function createAnatomySessionStore({ db }) {
     save,
     load,
     remove: (binding, access) => db.remove(binding, access),
-    // Compensation is compare-and-remove only: never tombstone an absent row.
-    discard: (binding, access) => db.remove(binding, access, { onlyExisting: true }),
   });
 }

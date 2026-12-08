@@ -1,3 +1,6 @@
+/* Paint the translucent reference above coincident Motion marks in this preview. */
+.stage #anatomy-canvas:not([hidden]) { z-index: 3; }
+
 .anatomy-development {
   padding: 14px 16px;
   border-top: 1px solid #263043;

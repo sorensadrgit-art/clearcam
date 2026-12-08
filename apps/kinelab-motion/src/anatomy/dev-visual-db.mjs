@@ -8,11 +8,13 @@ const DB_VERSION = 1;
 const STORE = 'sidecars';
 const BASE_INDEX = 'by_base_id';
 const CONTESTED = 'contested_keys';
+const cleanupAccess = Object.freeze({ consent: true, manualRecording: true, allow: () => true });
+const hasPayload = state => state === 'staged' || state === 'confirmed' || state === 'ready';
 
 function record(binding, state, framesJson) {
   const row = { namespace: VISUAL_REPLAY_NAMESPACE, baseId: binding.baseId,
     captureId: binding.captureId, baseVersion: binding.baseVersion, state };
-  if (state === 'ready') row.framesJson = framesJson;
+  if (hasPayload(state)) row.framesJson = framesJson;
   return row;
 }
 
@@ -24,7 +26,7 @@ function readRow(row) {
   const framesJson = ownValue(row, 'framesJson');
   if (!binding) return null;
   const size = Reflect.ownKeys(row).length;
-  if (state === 'ready' && size === 6 && typeof framesJson === 'string') return { ...binding, state, framesJson };
+  if (hasPayload(state) && size === 6 && typeof framesJson === 'string') return { ...binding, state, framesJson };
   if ((state === 'deleted' || state === 'collision') && size === 5) return { ...binding, state };
   return null;
 }
@@ -102,8 +104,7 @@ function runTransaction(db, binding, mode, access, execute) {
         finish(result); return;
       }
       tx = db.transaction([STORE, CONTESTED], mode);
-      // Only completion can report a write as committed. A late committed claim is
-      // reported as such even after cancellation, so the controller can compensate.
+      // Only completion acknowledges committed staging, confirmation or deletion.
       tx.oncomplete = () => finish(result);
       tx.onabort = () => finish({ status: accessAllowed(access) ? failure : 'stale' });
       signal?.addEventListener('abort', onAbort, { once: true });
@@ -135,9 +136,15 @@ function runTransaction(db, binding, mode, access, execute) {
         const exact = sameReplayBinding(binding, atCapture) && sameReplayBinding(binding, atBase) &&
           atCapture.state === atBase.state && atCapture.framesJson === atBase.framesJson;
         const vacant = !atCapture && !atBase;
-        // Only add absent entries. put is reserved for a known row's tombstone.
+        // Only add absent entries. Replace known rows for confirmation or tombstoning.
         result = execute({ atCapture, atBase, exact, vacant, blocked: captureBlock || baseBlock,
           add: row => watch(store.add(row)), replace: row => watch(store.put(row)),
+          approve: row => watch(store.put(row), () => {
+            // This is the final request, after watch rechecked capture, base version
+            // and lease. Revoke can still abort until commit wins. No readiness
+            // or 'saved' acknowledgment comes from this request alone.
+            result = { status: 'saved' };
+          }),
           contest() {
             if (captureBlock !== true) watch(contested.add(true, captureKey));
             if (baseBlock !== true) watch(contested.add(true, baseKey));
@@ -170,13 +177,14 @@ export function createDevVisualDb({ indexedDB } = {}) {
 
   return Object.freeze({
     available,
-    async claim(binding, framesJson, access) {
+    async claim(input, framesJson, access) {
       if (!accessAllowed(access)) return 'stale';
-      if (!decodeVisualPayload(framesJson)) return 'invalid';
+      const binding = readReplayBinding(input);
+      if (!binding || !decodeVisualPayload(framesJson)) return 'invalid';
       const { status } = await transact(binding, 'readwrite', access, (identity, rows) => {
         if (rows.vacant && !rows.blocked) {
-          rows.add(record(identity, 'ready', framesJson));
-          return { status: 'saved' };
+          rows.add(record(identity, 'staged', framesJson));
+          return { status: 'staged' };
         }
         if (rows.exact && rows.atCapture.state === 'deleted' && !rows.blocked) return { status: 'removed' };
         // Burn every occupied side of a collision, in this same transaction;
@@ -189,7 +197,30 @@ export function createDevVisualDb({ indexedDB } = {}) {
         }
         return { status: 'collision' };
       });
-      return status;
+      if (status !== 'staged') return accessAllowed(access) ? status : 'stale';
+
+      // Only this invocation observed its successful stage. Its exact, non-reusable
+      // binding and bytes stay private; there is no resume, adoption or promotion on read.
+      const ourStage = rows => rows.exact && rows.atCapture.state === 'staged' && rows.atCapture.framesJson === framesJson;
+      const confirmed = await transact(binding, 'readwrite', access, (identity, rows) => {
+        if (rows.blocked || (rows.exact && rows.atCapture.state === 'collision')) return { status: 'collision' };
+        if (rows.exact && rows.atCapture.state === 'deleted') return { status: 'removed' };
+        if (!ourStage(rows)) return { status: rows.vacant ? 'missing' : 'mismatch' };
+        rows.approve(record(identity, 'confirmed', framesJson));
+        return { status: 'unavailable' }; // The guarded final request sets the outcome.
+      });
+      if (confirmed.status === 'saved') return 'saved';
+
+      // This internal capability only removes this still-staged payload. It cannot
+      // authorize viewing, touch an approved row, or tombstone a slot that's absent.
+      const cleanup = await transact(binding, 'readwrite', cleanupAccess, (identity, rows) => {
+        if (rows.vacant) return { status: 'removed' };
+        if (!ourStage(rows)) return { status: 'mismatch' };
+        rows.replace(record(identity, 'deleted'));
+        return { status: 'removed' };
+      });
+      if (cleanup.status !== 'removed' && cleanup.status !== 'mismatch') return 'cleanup-unavailable';
+      return accessAllowed(access) ? confirmed.status : 'stale';
     },
     read: (binding, access) => transact(binding, 'readonly', access, (_identity, rows) => {
       if (rows.blocked) return { status: 'collision' };
@@ -197,16 +228,18 @@ export function createDevVisualDb({ indexedDB } = {}) {
       if (!rows.exact) return { status: 'mismatch' };
       if (rows.atCapture.state === 'collision') return { status: 'collision' };
       if (rows.atCapture.state === 'deleted') return { status: 'missing' };
+      // 'ready' is the old single-phase state: deletable, but not evidence of approval.
+      if (rows.atCapture.state !== 'confirmed') return { status: 'unconfirmed' };
       return { status: 'loaded', framesJson: rows.atCapture.framesJson };
     }),
-    async remove(binding, access, { onlyExisting = false } = {}) {
+    async remove(binding, access) {
       const { status } = await transact(binding, 'readwrite', access, (identity, rows) => {
         if (rows.vacant) {
           if (rows.blocked) return { status: 'collision' };
           // For an explicit removal, fence a late writer even before it claims an address.
-          if (!onlyExisting) rows.add(record(identity, 'deleted'));
+          rows.add(record(identity, 'deleted'));
         } else if (!rows.exact) return { status: 'mismatch' };
-        else if (rows.atCapture.state === 'ready') rows.replace(record(identity, 'deleted'));
+        else if (hasPayload(rows.atCapture.state)) rows.replace(record(identity, 'deleted'));
         return { status: 'removed' };
       });
       return status;

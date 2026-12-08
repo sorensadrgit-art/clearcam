@@ -239,6 +239,105 @@ test('real control handlers filter, select and repaint the scene, with shortcuts
   panel.dispose();
 });
 
+for (const input of ['keyboard', 'pointer']) {
+  test(`${input}: isolating the offscreen East terminal at 300% fits its outline and facets`, async (t) => {
+    const { host } = fixture();
+    const panel = mountDevelopmentStudy({ host, stopLive() {} });
+    t.after(() => panel.dispose());
+    assert.equal(await panel.open(), true);
+    const [scene] = visible(host, 'svg');
+    const [isolation] = visible(host, 'select');
+    const readout = () => visible(host, 'p').find((node) => node.className?.includes('dev-study__viewpoint')).textContent;
+    if (input === 'keyboard') {
+      scene.focus();
+    } else {
+      const initial = readout();
+      dispatch(scene, 'pointerdown', { pointerId: 1, button: 0, clientX: 10, clientY: 10 });
+      dispatch(scene, 'pointermove', { pointerId: 1, clientX: 34, clientY: 30 });
+      dispatch(scene, 'pointerup', { pointerId: 1 });
+      assert.notEqual(readout(), initial, 'pointer orbit changes the starting viewpoint');
+    }
+    for (let n = 0; n < 9; n += 1) {
+      if (input === 'keyboard') assert.ok(dispatch(scene, 'keydown', { key: '+' }).defaultPrevented);
+      else dispatch(button(host, 'Zoom in'), 'click');
+    }
+    const maxZoomReadout = readout();
+    assert.match(maxZoomReadout, /Zoom 300%$/);
+    const terminal = button(host, 'East terminal');
+    dispatch(terminal, 'click');
+
+    const [left, top, width, height] = scene.getAttribute('viewBox').split(' ').map(Number);
+    const right = left + width;
+    const bottom = top + height;
+    const readMark = () => {
+      const marks = visible(scene, 'circle');
+      assert.equal(marks.length, 1);
+      return ['cx', 'cy', 'r'].map((name) => Number(marks[0].getAttribute(name)));
+    };
+    const before = readMark();
+    assert.ok(before[1] - before[2] > bottom, `reproduction: entire outline must start below ${bottom}`);
+
+    isolation.value = 'selection';
+    dispatch(isolation, 'change');
+    const [x, y, r] = readMark();
+    assert.ok(x - r > left && x + r < right && y - r > top && y + r < bottom,
+      `isolated outline at (${x}, ${y}), radius ${r}, must fit inside ${width} × ${height}`);
+    const facets = visible(scene, 'polygon');
+    assert.ok(facets.length > 0);
+    for (const facet of facets) {
+      for (const point of facet.getAttribute('points').split(' ')) {
+        const [px, py] = point.split(',').map(Number);
+        assert.ok(px > left && px < right && py > top && py < bottom, `clipped facet at ${point}`);
+      }
+    }
+    assert.equal(r, before[2], 'recenter without reducing a zoom that fits');
+    assert.equal(readout(), maxZoomReadout, 'isolation preserves turn, tilt and zoom');
+    assert.equal(terminal.getAttribute('aria-pressed'), 'true');
+    assert.equal(visible(scene, 'g').length, 1);
+    assert.equal(visible(scene, 'line').length, 0);
+    assert.match(status(host), /Selected: East terminal\. Isolated: East terminal\./);
+
+    isolation.value = 'all';
+    dispatch(isolation, 'change');
+    assert.deepEqual(readMark(), before, 'leaving isolation restores the original framing');
+    assert.equal(terminal.getAttribute('aria-pressed'), 'true');
+    assert.ok(visible(scene, 'line').length > 0);
+  });
+}
+
+test('selection isolation remains available after recovering from an empty structure search', async (t) => {
+  const { host } = fixture();
+  const panel = mountDevelopmentStudy({ host, stopLive() {} });
+  t.after(() => panel.dispose());
+  assert.equal(await panel.open(), true);
+  const [scene] = visible(host, 'svg');
+  const [search] = visible(host, 'input').filter(({ type }) => type === 'search');
+  const [isolation] = visible(host, 'select');
+  const selectedOption = isolation.children.find(({ value }) => value === 'selection');
+  const [textMap] = visible(host, 'details');
+  textMap.setAttribute('open', '');
+
+  search.value = 'no matching structure';
+  dispatch(search, 'input');
+  assert.match(status(host), /No matching structures\. No structure selected\./);
+  assert.equal(selectedOption.disabled, true);
+  assert.equal(isolation.value, 'all');
+  assert.equal(visible(scene, 'circle').length, 0);
+
+  search.value = 'East terminal';
+  dispatch(search, 'input');
+  const terminal = button(host, 'East terminal');
+  dispatch(terminal, 'click');
+  assert.equal(selectedOption.disabled, false);
+  isolation.value = 'selection';
+  dispatch(isolation, 'change');
+  assert.equal(visible(scene, 'circle').length, 1);
+  assert.equal(terminal.getAttribute('aria-pressed'), 'true');
+  assert.equal(visible(host, 'details')[0], textMap);
+  assert.equal(textMap.getAttribute('open'), '');
+  assert.match(host.textContent, /Illustrative fictional model.*not for clinical use/);
+});
+
 test('a practical can be completed with text; draft choices reveal nothing, submit shows feedback, retry conceals it', async () => {
   const { doc, host } = fixture();
   const panel = mountDevelopmentStudy({ host, stopLive() {}, onReturn() {} });

@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import { createObservation } from '../src/anatomy/observation.mjs';
+import { AnatomyController } from '../src/anatomy/controller.mjs';
+import { createScheduler } from '../src/anatomy/inference-scheduler.mjs';
+import { createObservation, isCurrentObservation } from '../src/anatomy/observation.mjs';
 
 async function ownerFactory() {
   const { createOptionalVisionOwner } = await import('../src/anatomy/optional-vision-owner.mjs');
@@ -53,8 +55,8 @@ const packet = (sessionToken, frameId = 1, timeMs = 100) => ({
     landmarks: { image: points(33), world: null } }),
 });
 
-function harness({ onFetch, onRuntime, onConstruct, results = {}, failClose } = {}) {
-  const calls = { requests: [], runtimes: [], tasks: [], detects: [], closes: [], events: [] };
+function harness({ onFetch, onRuntime, onConstruct, results = {}, failClose, onRelease } = {}) {
+  const calls = { requests: [], runtimes: [], tasks: [], detects: [], closes: [], releases: [], events: [] };
   const fileset = Object.freeze({ label: 'qualified fake fileset' });
   const task = (source, delegate) => ({
     detectForVideo(frame, ms) {
@@ -87,10 +89,17 @@ function harness({ onFetch, onRuntime, onConstruct, results = {}, failClose } = 
       return onFetch ? onFetch(path, url, getResponse) : getResponse();
     },
     createRuntime(pinned, cancellation) {
-      calls.runtimes.push({ pinned, cancellation });
-      const makeRuntime = () => ({
-        module: { FaceLandmarker: make('face'), HandLandmarker: make('hand') }, fileset,
-      });
+      const attempt = calls.runtimes.push({ pinned, cancellation });
+      const makeRuntime = () => {
+        const module = { FaceLandmarker: make('face'), HandLandmarker: make('hand') };
+        if (!onRelease) return { module, fileset, stateless: true };
+        const lease = { module, fileset, release() {
+          assert.equal(this, lease);
+          calls.releases.push(attempt);
+          return onRelease(attempt);
+        } };
+        return lease;
+      };
       return onRuntime ? onRuntime(makeRuntime) : makeRuntime();
     },
   };
@@ -263,19 +272,29 @@ test('withdraw during model reads or runtime creation settles now and stops subs
   }
 });
 
-test('withdraw after the shared fileset fences late GPU success and CPU fallback without retiring the replacement', { timeout: 3000 }, async () => {
+test('late GPU tasks drain, including async close, before replacement starts', { timeout: 3000 }, async () => {
   const make = await ownerFactory();
   const oldFace = deferred();
   const oldHand = deferred();
   const bothEntered = deferred();
+  const closeEntered = deferred();
+  const finishClose = deferred();
   let lateFace;
   let waiting = true;
-  const { config, calls } = harness({ onConstruct(source, delegate, makeTask) {
-    if (!waiting || delegate !== 'GPU') return makeTask();
-    if (source === 'face') { lateFace = makeTask; return oldFace.promise; }
-    bothEntered.resolve();
-    return oldHand.promise;
-  } });
+  const { config, calls } = harness({
+    onConstruct(source, delegate, makeTask) {
+      if (!waiting || delegate !== 'GPU') return makeTask();
+      if (source === 'face') { lateFace = makeTask; return oldFace.promise; }
+      bothEntered.resolve();
+      return oldHand.promise;
+    },
+    failClose() {
+      if (calls.runtimes.length !== 1) return;
+      closeEntered.resolve();
+      return finishClose.promise;
+    },
+    onRelease() {},
+  });
   const owner = make(config);
   const old = owner.enable(1);
   await bothEntered.promise;
@@ -284,33 +303,49 @@ test('withdraw after the shared fileset fences late GPU success and CPU fallback
   owner.stop();
   assert.equal(await old, false);
   waiting = false;
-  assert.equal(await owner.enable(2), true);
+  const fresh = owner.enable(2);
+  await nextTurn();
+  assert.equal(calls.requests.length, 5, 'a parked request must not read pins during the old constructors');
   oldFace.resolve(lateFace());
+  await closeEntered.promise;
   oldHand.reject(new Error('late GPU failure'));
   await nextTurn();
+  assert.deepEqual(attempts(calls), [['face', 'GPU'], ['hand', 'GPU']]);
+  assert.deepEqual(calls.closes, [['face', 'GPU']]);
+  assert.deepEqual(calls.releases, [], 'the task still borrows its runtime during close');
+  finishClose.resolve();
+  assert.equal(await fresh, true);
   assert.deepEqual(attempts(calls), [['face', 'GPU'], ['hand', 'GPU'], ['face', 'GPU'], ['hand', 'GPU']]);
   assert.deepEqual(calls.closes, [['face', 'GPU']]);
+  assert.deepEqual(calls.releases, [1]);
   assert.equal(calls.runtimes.length, 2);
   assert.equal((await owner.run('face', packet(2))).source, 'face');
   owner.disable();
+  await nextTurn();
   assert.deepEqual(calls.closes, [['face', 'GPU'], ['face', 'GPU'], ['hand', 'GPU']]);
+  assert.deepEqual(calls.releases, [1, 2]);
 });
 
 test('one terminal constructor failure withdraws the still-pending sibling', { timeout: 3000 }, async () => {
   const make = await ownerFactory();
   const pending = deferred();
   let lateHand;
-  const { config, calls } = harness({ onConstruct(source, _delegate, makeTask) {
-    if (source === 'face') throw new Error('both face delegates failed');
-    lateHand = makeTask;
-    return pending.promise;
-  } });
+  const { config, calls } = harness({
+    onConstruct(source, _delegate, makeTask) {
+      if (source === 'face') throw new Error('both face delegates failed');
+      lateHand = makeTask;
+      return pending.promise;
+    },
+    onRelease() {},
+  });
   const owner = make(config);
   assert.equal(await owner.enable(5), false);
   assert.equal(owner.status, 'unavailable');
+  assert.deepEqual(calls.releases, []);
   pending.resolve(lateHand());
   await nextTurn();
   assert.deepEqual(calls.closes, [['hand', 'GPU']]);
+  assert.deepEqual(calls.releases, [1]);
 });
 
 test('a replacement session retires an already-started CPU fallback if it finishes late', { timeout: 3000 }, async () => {
@@ -332,9 +367,11 @@ test('a replacement session retires an already-started CPU fallback if it finish
   first = false;
   const fresh = owner.enable(2);
   assert.equal(await old, false);
-  assert.equal(await fresh, true);
-  waiting.resolve(complete());
   await nextTurn();
+  assert.equal(calls.requests.length, 5, 'the cancelled CPU fallback still occupies the slot');
+  assert.deepEqual(attempts(calls).filter(([source]) => source === 'face'), [['face', 'GPU'], ['face', 'CPU']]);
+  waiting.resolve(complete());
+  assert.equal(await fresh, true);
   assert.deepEqual(calls.closes, [['hand', 'GPU'], ['face', 'CPU']]);
   assert.equal((await owner.run('hand', packet(2))).source, 'hand');
   owner.stop();
@@ -353,4 +390,234 @@ test('in-flight detection retains its borrow until the adapter settles, but cann
   pending.resolve(faceResult());
   assert.equal(await offer, null);
   assert.deepEqual(calls.closes, [['hand', 'GPU'], ['face', 'GPU']]);
+});
+
+test('fresh accepted no-face clears the previous face in scheduler/controller before it ages out', { timeout: 3000 }, async () => {
+  const make = await ownerFactory();
+  let nowMs = 100;
+  let result = faceResult();
+  const { config, calls } = harness({ results: { face: () => result } });
+  const owner = make(config);
+  const drawn = [];
+  const published = [];
+  const released = [];
+  const ctrl = new AnatomyController({ clock: () => nowMs, createRenderer: () => ({
+    draw({ observations }) { drawn.push(observations.map(o => `${o.source}:${o.frameId}`)); },
+    clear() { assert.fail('body remains visible'); }, dispose() {},
+  }) });
+  ctrl.setConfig({ enabled: true, mode: 'anatomy' });
+  assert.equal(await ctrl.attach({ video: {}, canvas: {}, sessionToken: 1 }), true);
+  assert.equal(await owner.enable(1), true);
+  const scheduler = createScheduler({ clock: () => nowMs, run: owner.run,
+    disposeFrame(frame) { frame.close(); },
+    onObservation(o) { published.push(o); ctrl.offerFrame(o); },
+  });
+  scheduler.reset(1);
+  scheduler.tick({ face: true });
+  const frames = [];
+  for (const [frameId, timeMs] of [[1, 100], [2, 220]]) {
+    nowMs = timeMs;
+    if (frameId === 2) result = { faceLandmarks: [] };
+    const { body } = packet(1, frameId, timeMs);
+    const frame = { close() { released.push(frame); } };
+    frames.push(frame);
+    ctrl.offerFrame(body);
+    assert.equal(scheduler.offer({ body, frame }), true);
+    scheduler.tick({ face: true });
+    await nextTurn();
+    ctrl.render(nowMs);
+  }
+  assert.deepEqual(calls.detects.map(row => row.frame), frames);
+  assert.deepEqual(released, frames, 'scheduler alone closes each frame exactly once');
+  assert.deepEqual(drawn, [['body:1', 'face:1'], ['body:2']], 'frame 1 is only 120 ms old when face disappears');
+  assert.equal(published.length, 2);
+  const [, loss] = published;
+  assert.ok(isCurrentObservation(loss, { sessionToken: 1, nowMs }));
+  assert.deepEqual(loss, { source: 'face', sessionToken: 1, frameId: 2, timeMs: 220, width: 640, height: 480,
+    quality: 'lost', landmarks: { image: [], world: null } });
+  assert.equal(owner.poseFor(loss), null);
+
+  const late = deferred();
+  result = late.promise;
+  nowMs = 340;
+  const delayed = { ...packet(1, 3, nowMs), frame: { close() { released.push(delayed.frame); } } };
+  assert.equal(scheduler.offer(delayed), true);
+  scheduler.tick({ face: true });
+  await nextTurn();
+  assert.equal(calls.detects.at(-1).frame, delayed.frame);
+  assert.deepEqual(released, frames);
+  nowMs = 591; // Detection started on time but its result has aged out (251 ms).
+  late.resolve({ faceLandmarks: [] });
+  await nextTurn();
+  const stale = { ...packet(1, 4, 341), frame: { close() { released.push(stale.frame); } } };
+  nowMs = 592;
+  assert.equal(scheduler.offer(stale), false);
+  assert.equal(calls.detects.length, 3);
+  assert.equal(published.length, 2, 'neither an expired result nor a refused input publishes a loss');
+  assert.deepEqual(released, [...frames, delayed.frame, stale.frame]);
+  scheduler.dispose();
+  ctrl.dispose();
+  owner.stop();
+});
+
+test('a stuck provider and its late lease allow only the latest waiting generation to start', { timeout: 3000 }, async () => {
+  const make = await ownerFactory();
+  const entered = deferred(), provider = deferred(), releasing = deferred(), done = deferred();
+  let first = true;
+  const { config, calls } = harness({
+    onRuntime(build) {
+      if (!first) return build();
+      first = false;
+      entered.resolve(build);
+      return provider.promise;
+    },
+    onRelease(attempt) {
+      if (attempt !== 1) return;
+      releasing.resolve();
+      return done.promise;
+    },
+  });
+  const owner = make(config);
+  const initial = owner.enable(1);
+  const late = await entered.promise;
+  owner.stop();
+  assert.equal(await initial, false);
+  assert.equal(calls.runtimes[0].cancellation.aborted, true);
+  const superseded = owner.enable(2);
+  const withdrawn = owner.enable(3);
+  assert.equal(await superseded, false);
+  owner.disable();
+  assert.equal(await withdrawn, false);
+  await nextTurn();
+  assert.equal(owner.status, 'disabled');
+  assert.equal(calls.requests.length, 5);
+  const latest = owner.enable(4);
+  assert.equal(owner.enable(4), latest);
+  await nextTurn();
+  assert.equal(calls.runtimes.length, 1);
+  assert.equal(calls.requests.length, 5, 'a pending provider does not start work for the waiting generation');
+  assert.equal(await owner.run('face', packet(4)), null);
+  provider.resolve(late());
+  await releasing.promise;
+  await nextTurn();
+  assert.equal(calls.requests.length, 5, 'a pending runtime release still holds the slot');
+  assert.deepEqual(calls.releases, [1]);
+  assert.deepEqual(calls.tasks, [], 'the late provider lease was never used');
+  done.resolve();
+  assert.equal(await latest, true);
+  assert.equal(calls.runtimes.length, 2);
+  assert.equal(calls.tasks.length, 2);
+  assert.equal(calls.requests.length, 10);
+  owner.stop();
+  owner.disable();
+  await nextTurn();
+  assert.deepEqual(calls.releases, [1, 2]);
+});
+
+test('invalid runtime bindings release claimed leases while an unlabeled binding or reused lease stays unavailable', { timeout: 3000 }, async () => {
+  const make = await ownerFactory();
+  let late;
+  const { config, calls } = harness({
+    onRuntime(build) {
+      if (calls.runtimes.length === 1) {
+        const { module, fileset } = build();
+        return { module, fileset }; // Neither an exclusive lease nor explicitly stateless.
+      }
+      if (calls.runtimes.length === 2) {
+        late = build();
+        late.fileset = null;
+      }
+      return late;
+    },
+    onRelease() { return Promise.reject(new Error('settled runtime release diagnostic')); },
+  });
+  const owner = make(config);
+  assert.equal(await owner.enable(1), false);
+  assert.equal(await owner.enable(2), false);
+  await nextTurn();
+  assert.deepEqual(calls.releases, [2], 'an invalid leased binding is released');
+  late.fileset = {}; // Even structurally repaired, it is a spent lease.
+  assert.equal(await owner.enable(3), false);
+  owner.stop();
+  await nextTurn();
+  assert.deepEqual(calls.releases, [2], 'the spent lease is not released twice');
+  assert.deepEqual(calls.tasks, []);
+});
+
+test('terminal pin failure settles readiness before the remaining optional read drains', { timeout: 3000 }, async () => {
+  const make = await ownerFactory();
+  const sibling = deferred();
+  let lateResponse;
+  const { config, calls } = harness({ onFetch(path, url, good) {
+    if (calls.requests.length === 1) return response(url, Uint8Array.of(0, 0));
+    if (calls.requests.length === 2 && path === modelRoutes[1]) {
+      lateResponse = good;
+      return sibling.promise;
+    }
+    return good();
+  } });
+  const owner = make(config);
+  assert.equal(await owner.enable(1), false);
+  assert.equal(owner.status, 'unavailable');
+  const fresh = owner.enable(2);
+  await nextTurn();
+  assert.deepEqual(calls.requests.map(row => row.path), modelRoutes);
+  sibling.resolve(lateResponse());
+  assert.equal(await fresh, true);
+  assert.equal(calls.runtimes.length, 1);
+  owner.stop();
+});
+
+test('after Stop the scheduler returns its borrow before async task close and runtime release finish', { timeout: 3000 }, async () => {
+  const make = await ownerFactory();
+  for (const source of ['face', 'hand']) {
+    const entered = deferred(), detecting = deferred(), closing = deferred(), closeDone = deferred(), releaseDone = deferred();
+    const released = [], published = [];
+    const { config, calls } = harness({
+      results: { [source]: () => { entered.resolve(); return detecting.promise; } },
+      failClose(kind) {
+        if (kind !== source || calls.runtimes.length !== 1) return;
+        closing.resolve();
+        return closeDone.promise;
+      },
+      onRelease(attempt) { if (attempt === 1) return releaseDone.promise; },
+    });
+    const owner = make(config);
+    assert.equal(await owner.enable(1), true);
+    const scheduler = createScheduler({ clock: () => 100, run: owner.run,
+      disposeFrame(frame) { frame.close(); }, onObservation(o) { published.push(o); },
+    });
+    scheduler.reset(1);
+    scheduler.tick({ [source]: true });
+    const frame = { close() { released.push(frame); } };
+    const input = { ...packet(1), frame };
+    assert.equal(scheduler.offer(input), true);
+    scheduler.tick({ [source]: true });
+    await entered.promise;
+    owner.stop();
+    const fresh = owner.enable(2);
+    await nextTurn();
+    assert.deepEqual(released, [], 'an unsettled detector owns its borrow');
+    assert.deepEqual(calls.closes.map(([kind]) => kind), [source === 'face' ? 'hand' : 'face']);
+    assert.deepEqual(calls.releases, []);
+    assert.equal(calls.requests.length, 5);
+    detecting.resolve({}); // Accepted but unusable; after Stop this must not publish, even as loss.
+    await closing.promise;
+    await nextTurn();
+    assert.deepEqual(released, [input.frame], 'the frame is returned exactly once before task close settles');
+    assert.deepEqual(published, []);
+    assert.deepEqual(calls.releases, []);
+    closeDone.resolve();
+    await nextTurn();
+    assert.deepEqual(calls.releases, [1]);
+    assert.equal(calls.requests.length, 5);
+    releaseDone.resolve();
+    assert.equal(await fresh, true);
+    scheduler.dispose();
+    owner.stop();
+    await nextTurn();
+    assert.deepEqual(released, [input.frame]);
+    assert.deepEqual(calls.releases, [1, 2]);
+    assert.deepEqual(calls.closes.map(([kind]) => kind), [source === 'face' ? 'hand' : 'face', source, 'face', 'hand']);
+  }
 });

@@ -14,17 +14,6 @@ function configuration(options) {
   } catch { return null; }
 }
 
-// PR0's SDK/fileset cache is outside Motion's publish tree. The live equivalent
-// shares a promise per activation, not task ownership. Reset does not revoke a
-// fileset an in-flight SDK call still borrows.
-function sharedRuntime(load) {
-  let cached = null;
-  return {
-    load: () => cached ??= Promise.resolve().then(load),
-    reset() { cached = null; },
-  };
-}
-
 function bindTask(module, key) {
   const task = module?.[key];
   const create = task?.createFromOptions;
@@ -34,31 +23,52 @@ function bindTask(module, key) {
 
 /**
  * No work before enable(sessionToken). The independently reviewed provider
- * consumes the verified SDK/WASM bytes, never refetches their URLs, and returns
- * { module, fileset }; it owns any provider-specific bootstrap cleanup and can
- * read (but not subscribe to) cancellation.aborted. Frames come only from
- * the caller's scheduler, borrowed through the existing adapters.
+ * consumes the verified bytes without refetching and can read cancellation.aborted.
+ * Return { module, fileset, release } as a fresh exclusive lease, or explicitly
+ * { module, fileset, stateless: true } when no activation resources are owned.
+ * Unhanded resources are the provider's responsibility. Promises must not settle
+ * before their actual use/cleanup ends, including on rejection. Only the scheduler
+ * owns frames. The optional readiness promise must not gate Motion.
  */
 export function createOptionalVisionOwner(options) {
   const config = configuration(options);
+  const claimed = new WeakSet();
   let current = null;
+  let busy = false; // One generation from its first optional read through final release.
   let latestSession = -1;
   let status = config ? 'disabled' : 'unavailable';
   const live = entry => current === entry && entry.live;
 
+  async function readPins(entry, pins) {
+    const reads = pins.map(pin => config.transport.readPinned(pin, entry.abort.signal));
+    try {
+      return await Promise.all(reads);
+    } catch (error) {
+      fail(entry); // Settle readiness now, but do not admit another batch ahead of a live sibling.
+      await Promise.allSettled(reads);
+      throw error;
+    }
+  }
+
   async function loadRuntime(entry) {
     if (!live(entry)) return null;
-    const { pins, transport, createRuntime } = config;
-    const signal = entry.abort.signal;
-    const [sdk, wasmLoader, wasmBinary] = await Promise.all([
-      transport.readPinned(pins.sdk, signal), transport.readPinned(pins.wasmLoader, signal),
-      transport.readPinned(pins.wasmBinary, signal),
-    ]);
+    const { pins, createRuntime } = config;
+    const [sdk, wasmLoader, wasmBinary] = await readPins(entry, [pins.sdk, pins.wasmLoader, pins.wasmBinary]);
     if (!live(entry)) return null;
     const cancellation = Object.freeze({ get aborted() { return !live(entry); } });
     const loaded = await createRuntime(Object.freeze({ sdk, wasmLoader, wasmBinary }), cancellation);
+
+    // Claim cleanup before checking readiness or binding any SDK accessors, including for a late result.
+    if (loaded == null || claimed.has(loaded)) throw new Error('Qualified runtime binding unavailable');
+    const release = loaded.release;
+    if (typeof release === 'function') {
+      claimed.add(loaded);
+      entry.releaseRuntime = () => Reflect.apply(release, loaded, []);
+    } else if (release !== undefined || Object.getOwnPropertyDescriptor(loaded, 'stateless')?.value !== true) {
+      throw new Error('Qualified runtime must be stateless or provide an exclusive lease');
+    }
     if (!live(entry)) return null;
-    const { module, fileset } = loaded ?? {};
+    const { module, fileset } = loaded;
     if (!fileset || typeof fileset !== 'object' || Array.isArray(fileset)) throw new Error('Qualified fileset unavailable');
     return {
       module: { FaceLandmarker: bindTask(module, 'FaceLandmarker'), HandLandmarker: bindTask(module, 'HandLandmarker') },
@@ -69,13 +79,12 @@ export function createOptionalVisionOwner(options) {
   async function initialize(entry) {
     if (!live(entry)) return;
     try {
-      const { pins, transport, preferredDelegate } = config;
-      const { signal } = entry.abort;
-      const [faceModel, handModel] = await Promise.all([
-        transport.readPinned(pins.faceModel, signal), transport.readPinned(pins.handModel, signal),
-      ]);
+      const { pins, preferredDelegate } = config;
+      const [faceModel, handModel] = await readPins(entry, [pins.faceModel, pins.handModel]);
       if (!live(entry)) return;
-      const runtime = entry.runtime = sharedRuntime(() => loadRuntime(entry));
+      // Both tracker drains include this shared load, which may outlive public init().
+      let loading;
+      const runtime = { load: () => loading ??= Promise.resolve().then(() => loadRuntime(entry)) };
       const face = entry.face = createFaceTracker(runtime, { modelAssetBuffer: faceModel, preferredDelegate });
       const hand = entry.hand = createHandTracker(runtime, { modelAssetBuffer: handModel, preferredDelegate });
       const init = async tracker => {
@@ -88,17 +97,33 @@ export function createOptionalVisionOwner(options) {
     } catch { fail(entry); }
   }
 
+  async function own(entry) {
+    await initialize(entry);
+    await entry.retired;
+    await Promise.all([entry.face?.close(), entry.hand?.close()]);
+    entry.face = entry.hand = null;
+    const release = entry.releaseRuntime;
+    entry.releaseRuntime = null;
+    try { await release?.(); } catch { /* Settled release errors do not reach Motion. */ }
+    busy = false;
+    pump();
+  }
+
+  function pump() {
+    const entry = current;
+    if (busy || !entry?.live) return;
+    busy = true;
+    queueMicrotask(() => { void own(entry); });
+  }
+
   function retire(entry) {
     if (!entry?.live) return;
     entry.live = false;
     entry.settle(false);
-    const { face, hand, runtime } = entry;
-    entry.face = entry.hand = entry.runtime = null;
-    // Close owners before cache reset. The adapters fence late constructions,
-    // suppress stale CPU fallback, and release already borrowed frames themselves.
-    face?.close();
-    hand?.close();
-    runtime?.reset();
+    entry.finishRetirement();
+    // Fence the tasks now; own() retains the generation until both physical drains finish.
+    entry.face?.close();
+    entry.hand?.close();
     entry.abort.abort();
   }
 
@@ -112,14 +137,16 @@ export function createOptionalVisionOwner(options) {
     if (!config || !Number.isSafeInteger(sessionToken) || sessionToken < 0 || sessionToken < latestSession) return NOT_READY;
     if (current?.token === sessionToken) return current.promise;
     const previous = current;
-    let settle;
+    let settle, finishRetirement;
     const promise = new Promise(resolve => { settle = resolve; });
-    const entry = { token: sessionToken, live: true, promise, settle, abort: new AbortController(), face: null, hand: null, runtime: null };
+    const retired = new Promise(resolve => { finishRetirement = resolve; });
+    const entry = { token: sessionToken, live: true, promise, settle, retired, finishRetirement,
+      abort: new AbortController(), face: null, hand: null, releaseRuntime: null };
     current = entry;
     latestSession = sessionToken;
     status = 'loading';
     retire(previous);
-    queueMicrotask(() => { void initialize(entry); });
+    pump(); // While busy, only the latest enabled intent is kept; OFF removes it.
     return promise;
   }
 
@@ -146,7 +173,8 @@ export function createOptionalVisionOwner(options) {
   return Object.freeze({
     get status() { return status; },
     enable, disable, stop: disable, run,
-    poseFor: observation => current?.face?.poseFor(observation) ?? null,
-    handsFor: observation => current?.hand?.handsFor(observation) ?? null,
+    // Raw candidates, not identification or placement for the body supplying the stamp.
+    poseFor: observation => status === 'ready' ? current.face.poseFor(observation) : null,
+    handsFor: observation => status === 'ready' ? current.hand.handsFor(observation) : null,
   });
 }

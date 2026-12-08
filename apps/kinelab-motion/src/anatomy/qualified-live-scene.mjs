@@ -3,19 +3,40 @@ import { createAnatomyRenderer } from './renderer.mjs';
 import { createQualifiedTransport, dataList, dataRecord, ignoreFailure, ownData } from './qualified-resources.mjs';
 
 const MAX_SLOTS = 64;
+const MAX_CATALOG_ENTRIES = 256; // The asset loader's v1 inventory bound.
+const MAX_SCENE_BYTES = 64 * 1024 * 1024;
+const PACK_CONCURRENCY = 2;
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const THREE_API = ['WebGLRenderer', 'Scene', 'Group', 'OrthographicCamera', 'Object3D'];
+const PACK_FIELDS = ['id', 'path', 'sha256', 'bytes', 'metersPerUnit', 'side', 'parent', 'lod', 'source', 'license'];
 
-// The existing loader admits the entire manifest but only exposes loadPack.
-// Hold transport until every requested ID has reached its admitted dispatch;
-// hold Three until all those GLBs pass the loader's integrity/format checks.
-function gate(expected) {
-  let settle;
-  const open = new Promise(resolve => { settle = resolve; });
-  return {
-    arrive() { if (--expected === 0) settle(true); return open; },
-    close() { settle(false); },
-  };
+function planPacks(manifest, reviewedAssets, assetIds) {
+  const catalog = dataRecord(manifest, ['version', 'assets']);
+  if (catalog?.version !== 1 || catalog.assets === reviewedAssets) return null;
+
+  // The loader accepts fetchAsset(path), not an entry. Give it the same row
+  // snapshots we use for length limits. Preserve shared row/source/license
+  // identities so the loader still rejects a catalog that vouches for itself.
+  const rows = new WeakMap();
+  const snapshot = inventory => dataList(inventory, MAX_CATALOG_ENTRIES, true)?.map(row => {
+    if (row === null || typeof row !== 'object') return null;
+    if (!rows.has(row)) rows.set(row, dataRecord(row, PACK_FIELDS));
+    return rows.get(row);
+  });
+  const assets = snapshot(catalog.assets);
+  const review = snapshot(reviewedAssets);
+  if (!assets || !review || assets.includes(null) || review.includes(null)) return null;
+
+  const byId = new Map(assets.map(entry => [entry.id, entry]));
+  const limits = new Map();
+  let total = 0;
+  for (const id of assetIds) {
+    const entry = byId.get(id);
+    if (!entry || !Number.isSafeInteger(entry.bytes) || entry.bytes < 1 || entry.bytes > MAX_SCENE_BYTES - total) return null;
+    total += entry.bytes;
+    limits.set(entry.path, entry.bytes);
+  }
+  return { manifest: { version: 1, assets }, reviewedAssets: review, limits };
 }
 
 function readPlacements(placements, slots) {
@@ -38,13 +59,16 @@ function readPlacements(placements, slots) {
  * and authored row-major placements in the rig's centered lease coordinates.
  * No inference-to-mesh mapping, video/DOM ownership, or decoder URL is inferred.
  * The authorized Three r160 binding decodes only the verified self-contained GLB
- * bytes and returns an exclusive { root: Object3D, dispose() } for each pack.
+ * bytes and returns an exclusive { root: Object3D, dispose() } directly or in a
+ * same-realm native Promise. createThree yields an ordinary stateless binding
+ * { three, decodeGlb } or adds an own data method dispose() for local decoder state.
+ * A binding lease is released once after in-flight decodes and pack disposers drain.
  */
 export async function createQualifiedLiveScene(options) {
-  let manifest, reviewedAssets, assetIds, createThree, canvas, cancellation, transport;
+  let assetIds, createThree, canvas, cancellation, transport, plan;
   try {
     if (!options || ownData(options, 'enabled') !== true) return null;
-    ({ manifest, reviewedAssets, assetIds, createThree, canvas, cancellation } = options);
+    ({ assetIds, createThree, canvas, cancellation } = options);
     assetIds = dataList(assetIds, MAX_SLOTS);
     if (!assetIds?.length || new Set(assetIds).size !== assetIds.length ||
         assetIds.some(id => typeof id !== 'string' || id.trim() !== id || !ID.test(id)) ||
@@ -53,15 +77,22 @@ export async function createQualifiedLiveScene(options) {
         (cancellation != null && (cancellation.aborted !== false || typeof cancellation.onAbort !== 'function'))) return null;
     transport = createQualifiedTransport(options.origin, options.fetch);
     if (!transport) return null;
+    plan = planPacks(options.manifest, options.reviewedAssets, assetIds);
+    if (!plan) return null;
   } catch { return null; }
 
   const abort = new AbortController();
   const { signal } = abort;
-  const admission = gate(assetIds.length);
-  const verification = gate(assetIds.length);
+  let withdraw;
+  const withdrawn = new Promise(resolve => { withdraw = resolve; });
+  const verified = new Map();
   const units = new Map();
+  const assets = new Map();
   const slots = new Map();
-  let loader, renderer, detachAbort, binding;
+  let loader, renderer, detachAbort, binding, disposeBinding;
+  let activeDecodes = 0;
+  let closingPacks = 0;
+  let packsRetired = false;
   let stopped = false;
   let leased = false;
   let handedOff = false;
@@ -74,15 +105,41 @@ export async function createQualifiedLiveScene(options) {
     if (typeof detach === 'function') void ignoreFailure(detach);
   }
 
+  function releaseBindingIfDrained() {
+    if (!packsRetired || activeDecodes || closingPacks) return;
+    const release = disposeBinding;
+    disposeBinding = binding = null;
+    // Let the renderer finish its synchronous retirement stack first.
+    if (release) queueMicrotask(() => { void ignoreFailure(release); });
+  }
+
+  async function closePack(asset) {
+    closingPacks++;
+    await ignoreFailure(() => asset?.dispose?.());
+    closingPacks--;
+    releaseBindingIfDrained();
+  }
+
+  function retirePacks() {
+    if (packsRetired) return;
+    packsRetired = true;
+    // Retire published packs now. Don't settle in-flight loader promises early:
+    // their actual settlement tells us when late assets have been claimed.
+    if (activeDecodes) for (const id of assets.keys()) loader.release(id);
+    else loader?.dispose();
+    assets.clear();
+    releaseBindingIfDrained();
+  }
+
   function dispose() {
     if (stopped) return;
     stopped = true;
-    admission.close();
-    verification.close();
     unregister();
     abort.abort();
+    withdraw(null);
+    verified.clear();
     renderer?.dispose();
-    if (!leased) loader?.dispose();
+    if (!leased) retirePacks();
     // If already leased, the renderer retires the loader after any in-progress draw.
     slots.clear();
   }
@@ -90,45 +147,84 @@ export async function createQualifiedLiveScene(options) {
   async function loadThree() {
     if (stopped) return null;
     const cancel = Object.freeze({ get aborted() { return stopped; } });
-    const { three, decodeGlb } = await createThree(cancel) ?? {};
+    const acquired = await createThree(cancel);
+    const release = acquired == null ? undefined : Object.getOwnPropertyDescriptor(acquired, 'dispose');
+    if (release) {
+      if (!Object.hasOwn(release, 'value') || typeof release.value !== 'function') throw new Error('Invalid qualified Three binding disposer');
+      const { value } = release;
+      disposeBinding = () => Reflect.apply(value, acquired, []);
+      releaseBindingIfDrained(); // Also handles acquisition after withdrawal.
+    }
     if (stopped) return null;
+    const { three, decodeGlb } = acquired ?? {};
     if (three?.REVISION !== '160' || THREE_API.some(key => typeof three[key] !== 'function') ||
         typeof decodeGlb !== 'function') throw new Error('Qualified Three decoder unavailable');
     return { three, decodeGlb };
+  }
+
+  async function loadPacks(decoding) {
+    let next = 0;
+    async function work() {
+      while (!stopped && next < assetIds.length) {
+        const id = assetIds[next++];
+        if (decoding) activeDecodes++;
+        try {
+          const asset = await loader.loadPack(id);
+          if (asset === null) { dispose(); return; }
+          if (decoding) {
+            if (stopped) loader.release(id);
+            else assets.set(id, asset);
+          }
+        } finally {
+          if (decoding && --activeDecodes === 0 && packsRetired) {
+            loader.dispose();
+            releaseBindingIfDrained();
+          }
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(PACK_CONCURRENCY, assetIds.length) }, work));
+    return !stopped;
   }
 
   try {
     if (cancellation) detachAbort = cancellation.onAbort(dispose);
     if (stopped || cancellation?.aborted) return null;
     loader = createAssetLoader({
-      manifest, reviewedAssets,
-      async fetchAsset(path) {
-        if (!await admission.arrive() || stopped) return null;
-        return transport.read(path, signal);
+      manifest: plan.manifest, reviewedAssets: plan.reviewedAssets,
+      fetchAsset(path) {
+        if (stopped) return null;
+        if (!binding) return transport.read(path, signal, plan.limits.get(path));
+        const bytes = verified.get(path);
+        verified.delete(path);
+        return bytes;
       },
-      async decode(bytes, entry) {
+      decode(bytes, entry) {
+        if (stopped) return null;
+        if (binding) return binding.decodeGlb(bytes, entry); // Raw result: only the loader may inspect it.
         const unit = Math.fround(entry.metersPerUnit);
         if (!Number.isFinite(unit) || unit <= 0) throw new Error('Unrepresentable reviewed asset units');
         units.set(entry.id, entry.metersPerUnit);
-        if (!await verification.arrive() || stopped) return null;
-        const qualified = await (binding ??= Promise.resolve().then(loadThree));
-        if (stopped) return null;
-        return qualified.decodeGlb(bytes, entry);
+        verified.set(entry.path, bytes);
+        return Object.create(null); // A verification marker, not a decoded resource.
       },
-      dispose: asset => asset?.dispose?.(),
+      dispose: closePack,
     });
-    if (stopped) return null;
-    const assets = await Promise.all(assetIds.map(id => loader.loadPack(id).then(asset => {
-      if (asset === null) dispose();
-      return asset;
-    })));
-    if (stopped) return null;
-    const { three } = await binding;
-    if (stopped) return null;
+    // The requested IDs all exist in the snapshot. The loader admits that
+    // catalog atomically, so even the first fetch implies all IDs were admitted.
+    if (!await Promise.race([loadPacks(false), withdrawn]) || stopped) return null;
+    for (const id of assetIds) loader.release(id);
+    const qualified = await Promise.race([loadThree(), withdrawn]);
+    if (!qualified || stopped) return null;
+    binding = qualified;
+    // Replay only the owned, verified buffers through the same loader. This
+    // keeps its exact decoder/ownership contract without a second fetch.
+    if (!await Promise.race([loadPacks(true), withdrawn]) || stopped) return null;
+    const { three } = qualified;
     const root = new three.Group();
-    for (const [index, id] of assetIds.entries()) {
+    for (const id of assetIds) {
       if (stopped) return null;
-      const asset = assets[index];
+      const asset = assets.get(id);
       const mesh = asset.root;
       if (!(mesh instanceof three.Object3D) || mesh.parent !== null || typeof asset.dispose !== 'function') return null;
       const slot = new three.Group();
@@ -147,7 +243,7 @@ export async function createQualifiedLiveScene(options) {
     renderer = acquired;
     // Only the loader owns decoded packs. The renderer owns its release, not
     // the individual meshes/materials, so even reentrant disposal is safe.
-    if (!renderer?.setScene({ root, ownedResources: [{ dispose: () => loader.dispose() }] })) return null;
+    if (!renderer?.setScene({ root, ownedResources: [{ dispose: retirePacks }] })) return null;
     leased = true;
     unregister();
     if (stopped || cancellation?.aborted) return null;

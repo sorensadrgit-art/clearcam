@@ -23,7 +23,9 @@ const bindingKey = ({ baseId, captureId, baseVersion }) => `${baseId}/${captureI
  * open({consent,manualRecording,baseRecord}) -> Promise<{status, lease?}>.
  * seek(lease, timelineSampleTimeMs) -> Promise<VisualFrame|null>; only latest seek is current.
  * delete({consent,manualRecording,confirmed,baseRecord}) -> Promise<status>; no base deletion.
- * revoke(lease?) -> status; drops current work/view, does not erase prior committed clips.
+ * revoke(lease?) -> status; cancels pending work and drops the view. An approved
+ * confirmation can still abort; if its commit wins, 'saved' is reported at completion.
+ * Revoke does not erase committed clips. Use a separate, exact delete for erasure.
  * For read/delete, manualRecording attests the original capture, not a live recorder.
  * Caller owns UI render generations, the opt-in, base uniqueness, and base save/read/delete.
  */
@@ -32,7 +34,6 @@ export function createDevelopmentReplay({ indexedDB, authority } = {}) {
   const store = createAnatomySessionStore({ db });
   const deleting = new Set();
   let active = null;
-  let rollbackFailed = false;
 
   function cancel(state) {
     state?.cancel.abort();
@@ -76,7 +77,7 @@ export function createDevelopmentReplay({ indexedDB, authority } = {}) {
   }
 
   function current(state) {
-    return active === state && !rollbackFailed && !state.cancel.signal.aborted &&
+    return active === state && !state.cancel.signal.aborted &&
       (!state.snapshot || !deleting.has(bindingKey(state.snapshot.binding)));
   }
 
@@ -92,7 +93,7 @@ export function createDevelopmentReplay({ indexedDB, authority } = {}) {
 
   function available() {
     try {
-      return !rollbackFailed && db.available() && typeof authority?.getCapture === 'function' &&
+      return db.available() && typeof authority?.getCapture === 'function' &&
         typeof authority?.matchBase === 'function';
     } catch { return false; }
   }
@@ -162,19 +163,7 @@ export function createDevelopmentReplay({ indexedDB, authority } = {}) {
     if (!canRecord(state)) return end('stale');
     if (state.frames.at(-1).timeMs > snapshot.durationMs) return end('invalid');
     const allow = () => canRecord(state) && exactSnapshot(baseRecord, snapshot) && current(state);
-    const status = await store.save(snapshot.binding, state.frames, access(state.cancel.signal, allow));
-    if (allow()) return end(status);
-    if (status === 'saved') {
-      // Native commit can win against abort before the completion event is delivered.
-      // Roll back only this exact newly admitted binding, never another owner's row.
-      const cleanup = await store.discard(snapshot.binding, access(undefined, () => true));
-      if (cleanup !== 'removed' && cleanup !== 'mismatch') {
-        rollbackFailed = true;
-        if (active) retire(active);
-        return 'cleanup-unavailable';
-      }
-    }
-    return end('stale');
+    return end(await store.save(snapshot.binding, state.frames, access(state.cancel.signal, allow)));
   }
 
   async function open(options) {

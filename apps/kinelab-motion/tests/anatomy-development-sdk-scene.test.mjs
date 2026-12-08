@@ -47,8 +47,8 @@ function glb(json = { asset: { version: '2.0' }, scenes: [{ nodes: [] }], scene:
 
 const namedGlb = name => glb({ asset: { version: '2.0' }, scenes: [{ nodes: [], name }], scene: 0 });
 
-function rows(data) {
-  return ids.map((id, i) => ({
+function rows(data, packIds) {
+  return packIds.map((id, i) => ({
     id, path: `assets/anatomy/fixture/${id}.glb`, bytes: data[i].length,
     sha256: createHash('sha256').update(data[i]).digest('hex'), metersPerUnit: i ? 0.001 : 1,
     side: i ? 'left' : 'midline', parent: null, lod: 0,
@@ -57,7 +57,7 @@ function rows(data) {
   }));
 }
 
-function fixture({ data = [namedGlb('cranium'), namedGlb('digit')], onFetch, onDecode, onRender,
+function fixture({ data = [namedGlb('cranium'), namedGlb('digit')], packIds = ids, onFetch, onDecode, onRender,
   onThree, revision = '160' } = {}) {
   const calls = { fetch: [], three: 0, decode: [], contexts: 0, draws: [], clears: 0, closed: [], events: [] };
   const ctx = { isContextLost: () => false, getContextAttributes: () => ({ alpha: true }) };
@@ -97,9 +97,9 @@ function fixture({ data = [namedGlb('cranium'), namedGlb('digit')], onFetch, onD
     dispose() { calls.events.push('renderer:dispose'); }
   }
   const three = { REVISION: revision, Object3D, Scene: Object3D, Group: Object3D, OrthographicCamera: Camera, WebGLRenderer: Renderer };
-  const manifest = { version: 1, assets: rows(data) };
+  const manifest = { version: 1, assets: rows(data, packIds) };
   const config = {
-    enabled: true, canvas, assetIds: [...ids], origin, manifest, reviewedAssets: rows(data),
+    enabled: true, canvas, assetIds: [...packIds], origin, manifest, reviewedAssets: rows(data, packIds),
     fetch(url, init) {
       const index = manifest.assets.findIndex(entry => `${origin}/${entry.path}` === url);
       calls.fetch.push({ url, init });
@@ -114,7 +114,7 @@ function fixture({ data = [namedGlb('cranium'), namedGlb('digit')], onFetch, onD
     createThree(cancel) {
       calls.three++;
       const qualified = { three, decodeGlb(bytes, entry) {
-        assert.deepEqual(bytes, data[ids.indexOf(entry.id)]);
+        assert.deepEqual(bytes, data[packIds.indexOf(entry.id)]);
         calls.decode.push(entry.id);
         const asset = () => {
           const root = Object.assign(new Object3D(), { fixtureId: entry.id });
@@ -131,22 +131,43 @@ function fixture({ data = [namedGlb('cranium'), namedGlb('digit')], onFetch, onD
   return { config, calls, listeners };
 }
 
+function streamResponse(good, body, init) {
+  const response = new Response(body, init);
+  Object.defineProperty(response, 'url', { value: good().url });
+  return response;
+}
+
 test('disabled, empty PR0, missing, or unreviewed packs never fetch or start Three', async () => {
   const create = await sceneFactory();
   const { config, calls } = fixture();
   const empty = JSON.parse(await readFile(new URL('../../../tools/kinelab-anatomy-pr0/assets/anatomy/manifest.json', import.meta.url), 'utf8'));
   const vetoed = structuredClone(config.reviewedAssets);
   vetoed[1].license.changes = 'Different reviewed source-to-output mapping';
+  const sharedRow = [config.manifest.assets[0], config.reviewedAssets[1]];
+  const sharedSource = [{ ...config.reviewedAssets[0], source: config.manifest.assets[0].source }, config.reviewedAssets[1]];
   const retires = cancellation();
   retires.abort();
   for (const options of [undefined, { get fetch() { assert.fail('Read an inactive dependency'); } },
     { ...config, enabled: false }, { ...config, manifest: empty }, { ...config, reviewedAssets: [] },
-    { ...config, assetIds: [ids[0], 'absent-fixture'] }, { ...config, assetIds: [ids[0], ids[0]] },
+    { ...config, assetIds: [...ids, 'absent-fixture'] }, { ...config, assetIds: [ids[0], ids[0]] },
     { ...config, reviewedAssets: vetoed }, { ...config, reviewedAssets: config.manifest.assets },
+    { ...config, reviewedAssets: sharedRow }, { ...config, reviewedAssets: sharedSource },
     { ...config, cancellation: retires.token }, { ...config, createThree: './untrusted-three.mjs' }]) {
     assert.equal(await create(options), null);
   }
   assert.equal(calls.fetch.length + calls.three + calls.decode.length + calls.contexts, 0);
+});
+
+test('malformed reviewed units are rejected without coercing catalog objects', async () => {
+  const create = await sceneFactory();
+  const { config, calls } = fixture();
+  let coercions = 0;
+  const invalid = () => ({ valueOf() { coercions++; return 1; } });
+  config.manifest.assets[0].metersPerUnit = invalid();
+  config.reviewedAssets[0].metersPerUnit = invalid();
+  assert.equal(await create(config), null);
+  assert.equal(coercions, 0);
+  assert.equal(calls.fetch.length, 0);
 });
 
 test('composes only explicit licensed IDs with reviewed units in the actual transparent renderer', async () => {
@@ -201,12 +222,139 @@ test('a digest mismatch or external GLB dependency blocks the entire decoder/ren
   }
 });
 
+test('the admitted length stops an overlong stream at the first excess chunk, regardless of Content-Length', async () => {
+  const create = await sceneFactory();
+  const data = [namedGlb('cranium'), namedGlb('digit')];
+  const chunks = [data[0], Uint8Array.of(1), new Uint8Array(4096)];
+  let pulls = 0, cancels = 0;
+  const body = new ReadableStream({
+    pull(controller) {
+      const chunk = chunks[pulls++];
+      if (chunk) controller.enqueue(chunk);
+      else controller.close();
+    },
+    cancel() { cancels++; },
+  }, { highWaterMark: 0 });
+  const { config, calls } = fixture({ data, onFetch(index, good) {
+    if (index !== 0) return good();
+    // Catalogs may be changed by the original caller after admission.
+    config.manifest.assets[0].bytes = config.reviewedAssets[0].bytes = 8192;
+    return streamResponse(good, body, { headers: { 'Content-Length': String(data[0].length) } });
+  } });
+  assert.equal(await create(config), null);
+  assert.deepEqual({ pulls, cancels, locked: body.locked }, { pulls: 2, cancels: 1, locked: false });
+  assert.equal(calls.three + calls.decode.length + calls.contexts, 0);
+});
+
+test('a shadowed chunk byteLength cannot hide bytes from the stream limit', async () => {
+  const create = await sceneFactory();
+  const data = [namedGlb('cranium'), namedGlb('digit')];
+  const chunk = new Uint8Array(data[0].length - 1);
+  Object.defineProperty(chunk, 'byteLength', { value: 1 });
+  let pulls = 0, cancels = 0;
+  const body = new ReadableStream({
+    pull(controller) { if (++pulls <= 3) controller.enqueue(chunk); else controller.close(); },
+    cancel() { cancels++; },
+  }, { highWaterMark: 0 });
+  const { config } = fixture({ data, onFetch: (index, good) => index === 0 ? streamResponse(good, body) : good() });
+  assert.equal(await create(config), null);
+  assert.deepEqual({ pulls, cancels, locked: body.locked }, { pulls: 2, cancels: 1, locked: false });
+});
+
+test('reviewed pins over the scene byte budget are refused before any transport work', async () => {
+  const create = await sceneFactory();
+  const packIds = ['first', 'second', 'third'];
+  const { config, calls } = fixture({ packIds, data: packIds.map(namedGlb) });
+  // No large buffers: exercise the sum of independently reviewed lengths, not actual allocation.
+  for (const row of [...config.manifest.assets, ...config.reviewedAssets]) row.bytes = 32 * 1024 * 1024;
+  assert.equal(await create(config), null);
+  assert.equal(calls.fetch.length, 0);
+  assert.equal(calls.three + calls.decode.length + calls.contexts, 0);
+});
+
+test('fetch and decode have bounded concurrency without starting Three before the final bytes verify', { timeout: 3000 }, async () => {
+  const create = await sceneFactory();
+  const packIds = ['first', 'second', 'third', 'fourth', 'fifth'];
+  const firstFetches = deferred(), fetchGate = deferred();
+  const finalFetch = deferred(), finalGate = deferred();
+  const firstDecodes = deferred(), decodeGate = deferred();
+  const { config, calls } = fixture({ packIds, data: packIds.map(namedGlb),
+    onFetch(index, good) {
+      if (calls.fetch.length === 2) firstFetches.resolve();
+      if (index === packIds.length - 1) { finalFetch.resolve(); return finalGate.promise.then(good); }
+      return fetchGate.promise.then(good);
+    },
+    onDecode(_entry, asset) {
+      if (calls.decode.length === 2) firstDecodes.resolve();
+      return decodeGate.promise.then(asset);
+    },
+  });
+  const pending = create(config);
+  await firstFetches.promise;
+  await nextTurn();
+  const queuedFetches = calls.fetch.length;
+  fetchGate.resolve();
+  await finalFetch.promise;
+  await nextTurn();
+  const prematureWork = calls.three + calls.decode.length + calls.contexts;
+  finalGate.resolve();
+  await firstDecodes.promise;
+  await nextTurn();
+  const queuedDecodes = calls.decode.length;
+  decodeGate.resolve();
+  const scene = await pending;
+  assert.ok(scene);
+  scene.dispose();
+  assert.deepEqual({ queuedFetches, queuedDecodes, prematureWork }, { queuedFetches: 2, queuedDecodes: 2, prematureWork: 0 });
+  assert.equal(calls.fetch.length, packIds.length, 'a verified snapshot is not fetched twice');
+  assert.deepEqual([...calls.closed].sort(), [...packIds].sort());
+});
+
+for (const mode of ['accessor', 'inherited callable']) {
+  test(`a decoder's ${mode} then is not invoked and the original asset is released`, async () => {
+    const create = await sceneFactory();
+    let probes = 0;
+    const released = [];
+    const { config, calls } = fixture({ onDecode(_entry, asset) {
+      const invalid = asset();
+      invalid.dispose = function () { released.push(this === invalid ? 'original' : 'wrong receiver'); };
+      const substitute = resolve => { probes++; resolve(asset()); };
+      if (mode === 'accessor') Object.defineProperty(invalid, 'then', { get() { probes++; return substitute; } });
+      else Object.setPrototypeOf(invalid, { then: substitute });
+      return invalid;
+    } });
+    const scene = await create({ ...config, assetIds: [ids[0]] });
+    scene?.dispose();
+    assert.deepEqual({ accepted: scene !== null, probes, released, contexts: calls.contexts },
+      { accepted: false, probes: 0, released: ['original'], contexts: 0 });
+  });
+}
+
+test('the loader accepts a native decoder promise without consulting its public then', async () => {
+  const create = await sceneFactory();
+  let probes = 0;
+  const { config, calls } = fixture({ onDecode(_entry, asset) {
+    const pending = Promise.resolve(asset());
+    Object.defineProperty(pending, 'then', { get() { probes++; throw new Error('must not read public then'); } });
+    return pending;
+  } });
+  const scene = await create({ ...config, assetIds: [ids[0]] });
+  scene?.dispose();
+  assert.deepEqual({ accepted: scene !== null, probes, closed: calls.closed }, { accepted: true, probes: 0, closed: [ids[0]] });
+});
+
 test('the Three binding must use the renderer’s reviewed revision', async () => {
   const create = await sceneFactory();
-  const { config, calls } = fixture({ revision: '161' });
+  const released = [];
+  const { config, calls } = fixture({ revision: '161', onThree(binding) {
+    binding.dispose = function () { released.push(this === binding); };
+    return binding;
+  } });
   assert.equal(await create(config), null);
+  await nextTurn();
   assert.equal(calls.three, 1);
   assert.equal(calls.decode.length + calls.contexts, 0);
+  assert.deepEqual(released, [true], 'even an invalid binding returns its lease exactly once');
 });
 
 test('withdrawal during fetch settles without waiting or reaching Three', { timeout: 3000 }, async () => {
@@ -225,6 +373,28 @@ test('withdrawal during fetch settles without waiting or reaching Three', { time
   assert.ok(calls.fetch.every(({ init }) => init.signal.aborted));
   request.resolve(finish());
   await nextTurn();
+  assert.equal(calls.three + calls.decode.length + calls.contexts, 0);
+});
+
+test('withdrawal cancels and unlocks an independent stalled reader without awaiting source cleanup', { timeout: 3000 }, async () => {
+  const create = await sceneFactory();
+  const began = deferred(), sourceCleanup = deferred();
+  const retires = cancellation();
+  let cancels = 0;
+  const body = new ReadableStream({
+    pull() { began.resolve(); },
+    cancel() { cancels++; return sourceCleanup.promise; },
+  }, { highWaterMark: 0 });
+  const { config, calls } = fixture({ onFetch: (index, good) => index === 0 ? streamResponse(good, body) : good() });
+  const pending = create({ ...config, cancellation: retires.token });
+  await began.promise;
+  assert.equal(body.locked, true);
+  retires.abort();
+  assert.equal(await pending, null);
+  await nextTurn();
+  const afterWithdrawal = { cancels, locked: body.locked };
+  sourceCleanup.resolve();
+  assert.deepEqual(afterWithdrawal, { cancels: 1, locked: false });
   assert.equal(calls.three + calls.decode.length + calls.contexts, 0);
 });
 
@@ -253,6 +423,7 @@ test('withdrawing while the Three binding is pending prevents any later decode',
   const began = deferred();
   const retires = cancellation();
   const { config, calls } = fixture({ onThree(three, stop) {
+    three.dispose = function () { calls.events.push(this === three ? 'binding:dispose' : 'wrong receiver'); };
     began.resolve({ three, stop });
     return binding.promise;
   } });
@@ -266,6 +437,44 @@ test('withdrawing while the Three binding is pending prevents any later decode',
   binding.resolve(three);
   await nextTurn();
   assert.equal(calls.decode.length + calls.contexts, 0);
+  assert.deepEqual(calls.events, ['binding:dispose']);
+});
+
+test('binding retirement waits for pending decodes and their late asynchronous disposers', { timeout: 3000 }, async () => {
+  const create = await sceneFactory();
+  const first = deferred(), began = deferred(), lateDecode = deferred(), closing = deferred();
+  const retires = cancellation();
+  const { config, calls } = fixture({
+    onThree(binding) {
+      binding.dispose = () => calls.events.push('binding:dispose');
+      return binding;
+    },
+    onDecode(entry, asset) {
+      if (entry.id === ids[0]) { first.resolve(); return asset(); }
+      const late = asset();
+      const close = late.dispose;
+      late.dispose = function () { close.call(this); return closing.promise; };
+      began.resolve(late);
+      return lateDecode.promise;
+    },
+  });
+  const pending = create({ ...config, cancellation: retires.token });
+  const [late] = await Promise.all([began.promise, first.promise]);
+  await nextTurn();
+  retires.abort();
+  assert.equal(await pending, null);
+  await nextTurn();
+  assert.ok(!calls.events.includes('binding:dispose'), 'decoder still borrows the binding');
+  assert.ok(calls.closed.includes(ids[0]), 'a stalled decoder does not hold previously acquired packs');
+  lateDecode.resolve(late);
+  await nextTurn();
+  assert.deepEqual([...calls.closed].sort(), ids);
+  assert.ok(!calls.events.includes('binding:dispose'), 'the late pack disposer has not yet finished');
+  closing.resolve();
+  await nextTurn();
+  assert.equal(calls.events.at(-1), 'binding:dispose');
+  assert.equal(calls.events.filter(event => event === 'binding:dispose').length, 1);
+  assert.equal(calls.contexts, 0);
 });
 
 test('an invalid resize clears the old viewport and prevents drawing against it', async () => {
@@ -286,13 +495,22 @@ test('an invalid resize clears the old viewport and prevents drawing against it'
 test('disposing inside draw waits for the renderer lease before freeing decoded assets', async () => {
   const create = await sceneFactory();
   let scene;
-  const { config, calls } = fixture({ onRender() {
-    scene.dispose();
-    assert.deepEqual(calls.closed, [], 'the renderer still borrows these assets');
-  } });
+  const { config, calls } = fixture({
+    onThree(binding) {
+      binding.dispose = () => calls.events.push('binding:dispose');
+      return binding;
+    },
+    onRender() {
+      scene.dispose();
+      assert.deepEqual(calls.closed, [], 'the renderer still borrows these assets');
+      assert.ok(!calls.events.includes('binding:dispose'));
+    },
+  });
   scene = await create(config);
   assert.equal(scene.resize(viewport), true);
   assert.equal(scene.draw([head]), false);
   assert.equal(scene.status, 'disposed');
-  assert.deepEqual(calls.events, ['submit:start', 'submit:end', `dispose ${ids[0]}`, `dispose ${ids[1]}`, 'renderer:dispose']);
+  scene.dispose();
+  await nextTurn();
+  assert.deepEqual(calls.events, ['submit:start', 'submit:end', `dispose ${ids[0]}`, `dispose ${ids[1]}`, 'renderer:dispose', 'binding:dispose']);
 });
