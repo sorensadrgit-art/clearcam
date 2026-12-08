@@ -30,7 +30,7 @@ export const FilesetResolver = { forVisionTasks: async () => ({}) };
 export const PoseLandmarker = { createFromOptions: async () => ({
   detectForVideo() {
     window.fixture.detections++;
-    return { landmarks: [window.fixture.points] };
+    return { landmarks: window.fixture.poseLost ? [] : [window.fixture.points] };
   },
   close() {},
 }) };
@@ -269,10 +269,83 @@ localStorage.setItem('kinelab_session_data_' + saved.id, JSON.stringify(saved));
         page.locator('#stop-button').click()
         self.assertEqual(page.evaluate('fixture.streams[1].readyState'), 'ended')
 
+    def test_explicit_development_timing_measures_actual_motion_taps_only(self):
+        page = self.open_app()
+        begin = page.get_by_role('button', name='Start timing sample')
+        result = page.get_by_label('Local timing sample')
+        expect(begin).to_be_disabled()
+        self.start_live(page)
+        expect(begin).to_be_enabled()
+        expect(result).to_be_hidden()
+
+        def take_sample():
+            begin.click()
+            finish = page.get_by_role('button', name='Finish timing sample')
+            expect(finish).to_be_enabled()
+            after = page.evaluate('fixture.detections + 7')
+            page.wait_for_function('count => fixture.detections >= count', arg=after)
+            finish.click()
+            expect(result).to_be_visible()
+            return json.loads(result.input_value())
+
+        off = take_sample()
+        self.assertIs(off['initialOptionalEnabled'], False)
+        self.assertFalse(off['formalAcceptance'])
+        self.assertEqual(off['identity']['width'], 640)
+        attempts = [e for e in off['events'] if e['kind'] == 'attempt']
+        self.assertGreaterEqual(len(attempts), 4)
+        self.assertTrue(all(set(e['data']) == {'attemptId', 'clock', 'detectMs', 'landmarksMs',
+                         'poseDetected', 'coreFrame', 'usableCore', 'tracking'} for e in attempts))
+        overlays = [e['data'] for e in off['events'] if e['kind'] == 'overlay']
+        self.assertGreater(len(overlays), 0)
+        self.assertEqual(len(overlays), len({row['attemptId'] for row in overlays}))
+        clocks = {e['data']['attemptId']: e['data']['clock'] for e in attempts}
+        self.assertTrue(all(clocks.get(row['attemptId']) == row['clock'] for row in overlays))
+        self.assertFalse(any(e['kind'].startswith('anatomy-') for e in off['events']))
+
+        page.get_by_label('Show body reference').check()
+        expect(page.locator('#anatomy-canvas')).to_be_visible()
+        on = take_sample()
+        self.assertIs(on['initialOptionalEnabled'], True)
+        self.assertIn('anatomy-draw', {e['kind'] for e in on['events']})
+        self.assertEqual(page.evaluate('fixture.streams.length'), 1)
+        expect(page.locator('#capture-label')).to_have_text('LIVE')
+        self.assertEqual(page.evaluate("localStorage.getItem('kinelab_sessions_index_v1')"), None)
+
+    def test_timing_preserves_missed_pose_attempts_and_releases_on_stop(self):
+        page = self.open_app()
+        self.start_live(page)
+        begin = page.get_by_role('button', name='Start timing sample')
+        finish = page.get_by_role('button', name='Finish timing sample')
+        result = page.get_by_label('Local timing sample')
+        begin.click()
+        expect(finish).to_be_enabled()
+        after = page.evaluate('fixture.poseLost = true; fixture.detections + 4')
+        page.wait_for_function('count => fixture.detections >= count', arg=after)
+        page.locator('#stop-button').click()
+        expect(begin).to_be_disabled()
+        expect(result).to_be_visible()
+        sample = json.loads(result.input_value())
+        self.assertIn('INTERRUPTED', sample['issues'])
+        lost = [e['data'] for e in sample['events'] if e['kind'] == 'attempt' and not e['data']['poseDetected']]
+        self.assertGreaterEqual(len(lost), 3)
+        self.assertTrue(all(row['coreFrame'] and not row['usableCore'] and not row['tracking'] for row in lost))
+        page.evaluate('fixture.poseLost = false')
+        self.start_live(page)
+        begin.click()
+        expect(finish).to_be_enabled()
+        after = page.evaluate('fixture.detections + 4')
+        page.wait_for_function('count => fixture.detections >= count', arg=after)
+        finish.click()
+        fresh = json.loads(result.input_value())
+        self.assertEqual(fresh['issues'], [])
+        self.assertEqual(next(e['data']['attemptId'] for e in fresh['events'] if e['kind'] == 'attempt'), 1)
+
     def test_unmarked_motion_keeps_ordinary_replay(self):
         page = self.open_app(marked=False, seed=True)
         self.open_saved(page)
         expect(page.get_by_role('button', name='Open Study')).to_have_count(0)
+        expect(page.get_by_role('button', name='Start timing sample')).to_have_count(0)
         self.assertTrue(page.evaluate(PAINTED, '#pose-canvas'))
         self.assertEqual(page.evaluate('fixture.streams.length'), 0)
 

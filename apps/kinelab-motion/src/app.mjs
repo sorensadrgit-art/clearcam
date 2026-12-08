@@ -33,7 +33,7 @@ import { DeviceLevel, correctImageRoll, correctWorldRoll } from './tracking/devi
 import { setAngleConvention, getAngleConvention, formatAngle, angleLabel } from './biomechanics/angle-convention.mjs';
 import { angleReliability } from './biomechanics/angle-reliability.mjs';
 import { AdaptiveController } from './tracking/adaptive-controller.mjs';
-import { MediaPipeRunner } from './tracking/mediapipe-runner.mjs';
+import { MediaPipeRunner, SDK_VERSION } from './tracking/mediapipe-runner.mjs';
 import { OverlayRenderer } from './overlays/overlay-renderer.mjs';
 import { defaultExerciseRegistry } from './exercises/exercise-registry.mjs';
 import { defaultSettingsManager } from './settings/settings-manager.mjs';
@@ -313,6 +313,8 @@ let anatomyBridge = null;
 let anatomyFactory; // undefined before import; null while pending, failed, or consumed.
 let anatomyDevPreview = null;
 let anatomyDevPendingPermissions = 0;
+let anatomyTimingTap = null;
+let anatomyTimingOverlay = null;
 let unwatchAnatomyDevCamera = null;
 let anatomyStageEpoch = 0;
 let replayStageEpoch = 0;
@@ -321,6 +323,39 @@ let replayStageEpoch = 0;
 const anatomyDevPage = globalThis.location?.protocol === 'http:' &&
   globalThis.location.hostname === '127.0.0.1' && window.top === window &&
   document.head?.querySelector('meta[name="kinelab-anatomy-dev"][content="local-preview-v1"]') != null;
+
+function openDevelopmentTimingTaps(emit) {
+  if (!anatomyDevPage || !appState.active || anatomyTimingTap || typeof emit !== 'function') return null;
+  const video = nodes.video;
+  const [track] = appState.stream?.getVideoTracks() ?? [];
+  if (track?.readyState !== 'live' || !video.videoWidth || !video.videoHeight || !runner.activeModel) return null;
+  const identity = { width: video.videoWidth, height: video.videoHeight, cameraHz: track.getSettings?.().frameRate,
+    model: runner.activeModel, delegate: runner.activeDelegate, sdkVersion: SDK_VERSION };
+  const tap = {
+    identity, attemptId: 0, changed: false,
+    record(kind, data) {
+      if (anatomyTimingTap !== tap) return;
+      try { emit(kind, data); } catch { release(); } // A diagnostics sink must never stop Motion.
+    },
+    checkIdentity(width, height) {
+      if (width !== identity.width || height !== identity.height ||
+          runner.activeModel !== identity.model || runner.activeDelegate !== identity.delegate) invalidate();
+    },
+    invalidate,
+  };
+  function invalidate() {
+    if (tap.changed) return;
+    tap.changed = true;
+    tap.record('identity-changed');
+  }
+  function release() {
+    if (anatomyTimingTap !== tap) return;
+    anatomyTimingTap = null;
+    anatomyTimingOverlay = null;
+  }
+  anatomyTimingTap = tap;
+  return { identity, release };
+}
 
 function mayPresentReplay(epoch) {
   return !anatomyDevPage || (epoch === anatomyStageEpoch && !anatomyDevPreview?.blocksCamera);
@@ -372,6 +407,7 @@ function syncAnatomy() {
 
 applyAngleConvention(settings.get().overlays.angleConvention);
 settings.subscribe(cfg => {
+  anatomyTimingTap?.invalidate();
   if (cfg?.overlays?.angleConvention && cfg.overlays.angleConvention !== getAngleConvention()) {
     applyAngleConvention(cfg.overlays.angleConvention);
   }
@@ -656,10 +692,11 @@ function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trac
 // Display loop (requestAnimationFrame): draws the overlay at the display rate. Inference
 // runs once per camera frame in onVideoFrame(), or here by polling when the browser
 // lacks requestVideoFrameCallback.
-function frameLoop() {
+function frameLoop(callbackTime) {
   if (!appState.active) return;
   appState.raf = window.requestAnimationFrame(frameLoop);
   perf.recordRenderFrame();
+  if (typeof callbackTime === 'number') anatomyTimingTap?.record('render-callback');
 
   const video = nodes.video;
   const now = performance.now();
@@ -697,7 +734,13 @@ function frameLoop() {
   }
   if (renderedLandmarks && appState.pendingOverlay) {
     // Capture → overlay drawn (the canvas is composited with this display frame).
-    perf.recordPipelineLatency('overlay', performance.now() - appState.pendingOverlay.timeMs, appState.pendingOverlay.clock);
+    const latency = performance.now() - appState.pendingOverlay.timeMs;
+    const clock = appState.pendingOverlay.clock;
+    perf.recordPipelineLatency('overlay', latency, clock);
+    if (anatomyTimingOverlay) {
+      anatomyTimingTap?.record('overlay', { attemptId: anatomyTimingOverlay, clock, ms: latency });
+      anatomyTimingOverlay = null;
+    }
     appState.pendingOverlay = null;
   }
   if (anatomyBridge) {
@@ -749,12 +792,25 @@ function processFrame(video, callNow, metadata) {
   appState.lastFrameTime = frame.timeMs;
   const now = frame.timeMs;
 
+  const tap = anatomyTimingTap;
+  let attempt;
+  if (tap) {
+    tap.checkIdentity(video.videoWidth, video.videoHeight);
+    attempt = { attemptId: ++tap.attemptId, clock: frame.clock, detectMs: null, landmarksMs: null,
+      poseDetected: false, coreFrame: false, usableCore: false, tracking: null };
+  }
   const tStart = perf.startInference();
   let smoothedLandmarks, constrainedWorldLandmarks, quality;
   try {
     const rawResult = runner.detectForVideo(video, now);
     perf.endInference(tStart);
-    perf.recordPipelineLatency('landmarks', performance.now() - now, frame.clock);
+    const landmarksMs = performance.now() - now;
+    perf.recordPipelineLatency('landmarks', landmarksMs, frame.clock);
+    if (attempt) {
+      attempt.detectMs = perf.lastLatencyMs;
+      attempt.landmarksMs = landmarksMs;
+      attempt.poseDetected = !!rawResult.landmarks;
+    }
 
     const metrics = perf.getMetrics();
     appState.uiDue = callNow - appState.lastUiAt >= UI_INTERVAL_MS;
@@ -804,6 +860,7 @@ function processFrame(video, callNow, metadata) {
 
     const activeExerciseId = cfg.exercise.activeExercise || 'squat';
     quality = trackingStatus(smoothedLandmarks, cfg.tracking.confidenceThreshold, activeExerciseId);
+    if (attempt) attempt.tracking = quality !== 'lost';
     const tilt = deviceLevel.tilt();
     appState.lastTilt = tilt;
     const framing = defaultFramingAssistant.evaluate(smoothedLandmarks, activeExerciseId, {
@@ -834,6 +891,7 @@ function processFrame(video, callNow, metadata) {
     // Supply target pose to 60/120 FPS interpolator (null clears it when the person leaves frame)
     interpolator.setTarget(smoothedLandmarks, now);
     appState.pendingOverlay = smoothedLandmarks ? { timeMs: now, clock: frame.clock } : null;
+    if (tap) anatomyTimingOverlay = appState.pendingOverlay ? attempt.attemptId : null;
 
     appState.lastAngles = angles;
     if (appState.uiDue) {
@@ -843,6 +901,11 @@ function processFrame(video, callNow, metadata) {
       if (mode === 'auto') updateAngleDimUI('auto', view);
     }
     handleExerciseFrame(smoothedLandmarks, angles, video.videoWidth, video.videoHeight, now, quality);
+    if (attempt) {
+      attempt.coreFrame = true;
+      // This development diagnostic is not the T01 same-side coverage gate.
+      attempt.usableCore = attempt.tracking && Object.values(angles).some(Number.isFinite);
+    }
 
     // Record telemetry frame if recording is active
     if (recorder.isRecording) {
@@ -857,12 +920,14 @@ function processFrame(video, callNow, metadata) {
       });
     }
   } catch (error) {
+    if (attempt) tap.record('attempt', attempt);
     console.error('Pose inference failed:', error);
     stopCamera();
     announce('Inference stopped due to an error. Select Full model and restart.', true);
     return;
   }
 
+  if (attempt) tap.record('attempt', attempt);
   if (!anatomyBridge || !appState.active || sessionToken !== appState.sessionToken) return;
   try {
     if (anatomyBridge.ready) {
@@ -1856,6 +1921,7 @@ if (anatomyDevPage && nodes.stage && nodes.anatomyCanvas && nodes.video) {
         return appState.active || appState.stream || nodes.video.srcObject ? 'live' : 'idle';
       },
       stopLive: stopCamera,
+      openTimingTaps: openDevelopmentTimingTaps,
       onStudyEntered: retireDevelopmentStage,
       onError: () => reportAnatomyError('Local development component unavailable'),
     });

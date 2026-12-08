@@ -2,7 +2,7 @@ import { createAnatomyAppBridge } from './app-bridge.mjs';
 
 /** Adapt the development surface without changing Motion's observation or controller contracts. */
 export function createDevelopmentLiveBridge({
-  canvas, video, clock = () => performance.now(), onError, readOptions, onVisualFrame, allowVisualFrame, onBudgetTier,
+  canvas, video, clock = () => performance.now(), onError, readOptions, onVisualFrame, allowVisualFrame, onBudgetTier, onWork,
   loadSurface = async () => (await import('./dev-body-surface.mjs')).createDevelopmentBodySurface,
 } = {}) {
   let rendering = false;
@@ -21,9 +21,10 @@ export function createDevelopmentLiveBridge({
   const bridge = createAnatomyAppBridge({
     canvas: visibility, video, clock, onError,
     async createRenderer(input) {
+      onWork?.('anatomy-request'); // A module request, not evidence of an outbound fetch.
       const makeSurface = await loadSurface();
       if (input.cancellation.aborted) return null;
-      const surface = await makeSurface({ ...input, canvas, clock, readOptions, onVisualFrame, allowVisualFrame, onBudgetTier });
+      const surface = await makeSurface({ ...input, canvas, clock, readOptions, onVisualFrame, allowVisualFrame, onBudgetTier, onWork });
       if (!surface || ['draw', 'clear', 'dispose'].some(name => typeof surface[name] !== 'function')) {
         throw new TypeError('Development body surface is unavailable');
       }

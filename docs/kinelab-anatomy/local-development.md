@@ -1,6 +1,6 @@
 # KineLab Anatomy: local development preview
 
-This working copy builds on [PR #17](https://github.com/sorensadrgit-art/clearcam/pull/17), merge `9fb3fb1828f50d551aedeee9a879841819105cba`. It is not the production Anatomy MVP. The normal entry does not enable the preview, and no additional Anatomy assets or SDK resources are admitted.
+This development candidate builds on [PR #18](https://github.com/sorensadrgit-art/clearcam/pull/18), merge `d2b17e11a7299322a8c18045f078afc431833280`. It is not the production Anatomy MVP. The normal entry does not enable the preview, and no additional Anatomy assets or SDK resources are admitted.
 
 ## Preview entry
 
@@ -15,6 +15,7 @@ The special entry is `http://127.0.0.1:4186/`. The server requires the literal a
 - **Live reference:** All Anatomy drawing starts off. **Show body reference** enables a procedural limb and torso guide only while Motion is already running. The separate muscle guide is illustrative; it does not report activation, force, injury, or additional measured angles. Start/Stop remain manual. No live head or hand meshes are supplied.
 - **Study:** **Open Study** works without a camera. Entering from live Motion releases the camera; a pending permission request must settle first. Returning does not restart capture. Across a Study visit or an unexpected camera disconnect, existing recordings still save, but a late save will not open replay or repaint the live stage. Use **Sessions** to select a saved recording yourself. The atlas and four-question practical use original fictional models and text alternatives, not an educator-reviewed human anatomy source.
 - **Replay:** The bounded v1 transform codec, local adapter and detached replay reference are implemented as components. The existing recorder, base storage, video and exports are unchanged. The preview does not collect or persist visual sidecars from stock sessions, which cannot prove exact base-record ownership across all writers.
+- **Timing:** With Motion already running, **Start timing sample** opens a bounded, tab-local diagnostic. **Finish timing sample** shows the JSON. The tap keeps labelled stock attempts, overlay timings, rAF callbacks and observed optional work, not frames, angles or device IDs. Sample stop, camera stop and Study are separate. Closing the tab drops the result; nothing uploads or creates a recording. This is not the physical T01 run or a formal performance sample. See the [paired development workflow](../../tools/kinelab-anatomy-offline/L04-budget/paired-metrics/README.md).
 
 ## Checks and limits
 

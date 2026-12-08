@@ -166,11 +166,12 @@ async function ignoreRejection(result) {
 /** Caller-ticked Canvas2D layer. The caller owns the video, loop and DOM visibility. */
 export function createDevelopmentBodySurface({
   canvas, video, sessionToken, cancellation, readOptions, onVisualFrame, allowVisualFrame,
-  onBudgetTier, clock = () => performance.now(),
+  onBudgetTier, onWork, clock = () => performance.now(),
 } = {}) {
   if (!video || typeof canvas?.getContext !== 'function' || !Number.isSafeInteger(sessionToken) ||
       sessionToken < 0 || cancellation?.aborted) return null;
   const context = canvas.getContext('2d', { alpha: true });
+  if (context) onWork?.('anatomy-allocation');
   if (!context || context.getContextAttributes?.()?.alpha === false) return null;
   const emitterConfigured = typeof onVisualFrame === 'function' && typeof allowVisualFrame === 'function';
   let budget = createOptionalBudget();
@@ -359,14 +360,18 @@ export function createDevelopmentBodySurface({
         reportBudget(budget.observe(sessionToken, observation.frameId, costNow() - start));
         return false;
       }
-      if (canvas.width !== bufferWidth) canvas.width = bufferWidth;
-      if (canvas.height !== bufferHeight) canvas.height = bufferHeight;
+      if (canvas.width !== bufferWidth || canvas.height !== bufferHeight) {
+        if (canvas.width !== bufferWidth) canvas.width = bufferWidth;
+        if (canvas.height !== bufferHeight) canvas.height = bufferHeight;
+        onWork?.('anatomy-allocation');
+      }
       const bounds = { ...topLeft, width: bottomRight.x - topLeft.x, height: bottomRight.y - topLeft.y };
       const picture = { frameId: observation.frameId, timeMs: observation.timeMs, bufferWidth, bufferHeight,
         parts: items.map(({ segment, guide }) => ({ segment, needsWorld: guide !== null })),
         torso: torso.map(({ segment }) => segment) };
       painted = picture;
       paintScene(context, items, torso, bounds, bufferWidth / width, bufferHeight / height, options);
+      onWork?.('anatomy-draw');
       const after = reportBudget(budget.observe(sessionToken, observation.frameId, costNow() - start));
       if (!ready() || painted !== picture || !after.maxSceneItems) return clear();
 
