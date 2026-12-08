@@ -48,6 +48,31 @@ test('the release pin covers exact bytes and the inventory privately snapshots i
   assert.equal((await loadStudyRelease(inventory)).kind, 'admitted');
 });
 
+test('canonically equivalent queries find the exact authored names and aliases without changing release bytes', async () => {
+  const value = pack();
+  const alias = 'Cafe\u0301 / Caf\u00e9 pivot';
+  value.structures[1].aliases = [alias, 'point Caf\u00e9'];
+  value.structures[0].name = 'Balanc\u0327on';
+  value.sources[0].title = 'Invented Cafe\u0301 notes';
+  const text = JSON.stringify(value);
+  const manifest = pin(encoded(text));
+  const result = await open(manifest);
+  assert.equal(result.kind, 'admitted');
+  for (const query of [' CAF\u00c9 /', '/ Cafe\u0301 pivot', 'POINT CAFE\u0301']) {
+    const [indigo] = searchStructures(result.content.catalog, query);
+    assert.equal(indigo?.id, 'study-indigo', `canonical alias should resolve for ${JSON.stringify(query)}`);
+    assert.equal(indigo.meshId, 'study-mesh-indigo');
+    assert.equal(indigo.aliases[0], alias, 'display text stays authored');
+  }
+  assert.equal(searchStructures(result.content.catalog, 'BALAN\u00c7ON')[0]?.id, 'study-copper');
+  assert.equal(result.content.sources[0].title, 'Invented Cafe\u0301 notes');
+
+  const changed = encoded(text.replace(alias, 'Caf\u00e9 / Cafe\u0301 pivot'));
+  assert.equal(changed.byteLength, manifest.entries[0].byteLength);
+  manifest.entries[0].bytes = changed;
+  assert.deepEqual(await open(manifest), { kind: 'unavailable' }, 'equivalent text is not the same release bytes');
+});
+
 test('unbranded inventory, invalid selection, review mismatch and oversized entries never give content', async () => {
   assert.equal((await loadStudyRelease(syntheticStudyManifest())).kind, 'unavailable');
   const edit = (change) => { const value = syntheticStudyManifest(); change(value); return value; };
@@ -82,6 +107,7 @@ const rejects = [
   ['synthetic source pretending to be external', (value) => { value.sources[0].url = 'https://example.invalid/'; }],
   ['duplicate structure', (value) => { value.structures.push(value.structures[0]); }],
   ['duplicate alias', (value) => { value.structures[0].aliases.push('WARM CONNECTOR'); }],
+  ['canonically duplicate alias', (value) => { value.structures[0].aliases.push('Caf\u00e9', 'CAFE\u0301'); }],
   ['uncited structure', (value) => { value.structures[0].sourceRefs = []; }],
   ['wrong source ID', (value) => { value.structures[0].sourceRefs = ['study-missing']; }],
   ['wrong structure license', (value) => { value.structures[0].license = 'unapproved'; }],
@@ -102,6 +128,10 @@ const rejects = [
   ['missing route limitation', (value) => { value.routes[0].limitation = ''; }],
   ['duplicate question', (value) => { value.questions.push(value.questions[0]); }],
   ['duplicate choice', (value) => { value.questions[0].choices.push(value.questions[0].correctChoiceId); }],
+  ['canonically identical display choices with different answer IDs', (value) => {
+    value.structures[0].name = 'Caf\u00e9';
+    value.structures[1].name = 'Cafe\u0301';
+  }],
   ['missing choice structure', (value) => { value.questions[0].choices[0] = 'study-missing'; }],
   ['wrong key for visual target', (value) => { value.questions[0].correctChoiceId = 'study-copper'; }],
   ['choice key outside choices', (value) => { value.questions[1].correctChoiceId = 'study-missing'; }],

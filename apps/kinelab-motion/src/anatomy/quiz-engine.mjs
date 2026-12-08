@@ -1,7 +1,7 @@
 // Grading core retained from L06-study/input/quiz-engine.mjs.
 import { DEVELOPMENT_CATALOG } from './catalog.mjs';
 import { projectDevelopmentSchematic } from './neuro-schematic.mjs';
-import { isStudyId, isStudyText, studyFields, studyList, studyRefs } from './study-content-fields.mjs';
+import { isStudyId, isStudyText, studyFields, studyLabelKey, studyList, studyRefs } from './study-content-fields.mjs';
 
 const hasText = (value) => typeof value === 'string' && value.trim() !== '';
 const isId = (value) => hasText(value) && value.trim() === value;
@@ -160,7 +160,7 @@ export function prepareStudyPractical(input, catalog, project, isAttributed) {
     const choices = studyRefs(row.choices, records, 2, 6);
     if (!choices?.includes(row.correctChoiceId)) return null;
     const labels = choices.map((id) => records.get(id).name);
-    if (new Set(labels.map((label) => label.toLowerCase())).size !== labels.length) return null;
+    if (new Set(labels.map(studyLabelKey)).size !== labels.length) return null;
     const note = records.get(row.correctChoiceId).clinicalNote;
     ids.add(row.id);
     questions.push({
@@ -172,10 +172,10 @@ export function prepareStudyPractical(input, catalog, project, isAttributed) {
     });
   }
   const structureIds = new Set(records.keys());
-  return () => createPractical(questions, structureIds, project);
+  return () => createPractical(questions, structureIds, project, true);
 }
 
-function createPractical(questions, structureIds, project) {
+function createPractical(questions, structureIds, project, focusOverlay = false) {
   const quiz = createQuiz({ questions, seed: 0x4b4c, structureIds });
   const targetByQuestion = new Map(questions.map(({ id, focusId }) => [id, focusId]));
   let active = null;
@@ -192,10 +192,10 @@ function createPractical(questions, structureIds, project) {
       const scene = project({
         yaw: 0, pitch: 0,
         highlightedId: target,
-        dimUnmarked: true,
+        dimUnmarked: !focusOverlay,
       });
       // The mark is a visual cue, not catalog metadata or a grading key.
-      return { ...scene, items: scene.items.map(({ id, ...shape }) => shape) };
+      return { ...scene, focusOverlay, items: scene.items.map(({ id, ...shape }) => shape) };
     },
     answer: quiz.answer,
     reveal: quiz.reveal,

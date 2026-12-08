@@ -130,15 +130,16 @@ export function createStudyScene(doc, label) {
 }
 
 const svgNumber = (n) => n.toFixed(2);
-export function paintStudyScene(scene, { items }) {
+export function paintStudyScene(scene, { items, focusOverlay = false }) {
   const doc = scene.ownerDocument;
-  const drawing = items.map((shape) => {
+  const draw = (shape) => {
     if (shape.kind === 'link') {
       const [[x1, y1], [x2, y2]] = shape.points;
       return svgElement(doc, 'line', { class: 'dev-study__link', opacity: shape.opacity,
         x1: svgNumber(x1), y1: svgNumber(y1), x2: svgNumber(x2), y2: svgNumber(y2) });
     }
     const group = svgElement(doc, 'g', { opacity: shape.opacity });
+    if (focusOverlay && shape.marked) group.setAttribute('class', 'dev-study__cue-target');
     for (const { points, fill } of shape.faces) {
       group.append(svgElement(doc, 'polygon', { class: 'dev-study__facet', fill,
         points: points.map((xy) => xy.map(svgNumber).join(',')).join(' ') }));
@@ -148,8 +149,20 @@ export function paintStudyScene(scene, { items }) {
         cx: svgNumber(shape.center[0]), cy: svgNumber(shape.center[1]), r: svgNumber(shape.radius) }));
     }
     return group;
-  });
-  scene.replaceChildren(...drawing);
+  };
+  if (!focusOverlay) {
+    scene.replaceChildren(...items.map(draw));
+    return;
+  }
+  // Composite context once at a bounded opacity. Paint the actual target and
+  // its ring in front, so depth-sorted distractors cannot bury either cue.
+  const context = svgElement(doc, 'g', { opacity: .4 });
+  const layers = [context];
+  for (const shape of items) {
+    if (shape.marked) layers.push(draw(shape));
+    else context.append(draw(shape));
+  }
+  scene.replaceChildren(...layers);
 }
 
 const NAVIGATION = [

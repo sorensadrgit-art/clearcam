@@ -236,24 +236,42 @@ export function bindStudyProjector(meshes, catalog, routes) {
   if (used.size !== meshes.size) return null;
   // Don't draw a shortcut across a missing (text-only) station.
   const drawnLinks = routeLinks(routes).filter(([a, b]) => bound.has(a) && bound.has(b));
-  return (view) => projectSchematic(bound, drawnLinks, view);
+  const frame = atlasFrame(meshes);
+  return (view) => projectSchematic(bound, drawnLinks, view, frame);
 }
 
+const CAMERA_DISTANCE = 11;
 const radians = Math.PI / 180;
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const finiteOr = (n, fallback) => Number.isFinite(n) ? n : fallback;
 
-function makeProjection(yaw, pitch, zoom) {
+function atlasFrame(meshes) {
+  const vertices = [...meshes.values()].flatMap(({ vertices }) => vertices);
+  const center = [0, 1, 2].map((axis) => {
+    const axisValues = vertices.map((point) => point[axis]);
+    return (Math.min(...axisValues) + Math.max(...axisValues)) / 2;
+  });
+  const radius = Math.max(...vertices.map((point) => Math.hypot(...point.map((value, axis) => value - center[axis]))));
+  const inset = Math.min(SCHEMATIC_SIZE.width, SCHEMATIC_SIZE.height) / 2 - 16;
+  // An enclosing sphere stays bounded as it orbits. Use its nearest depth to
+  // bound perspective, then apply the user's zoom on top of this fixed lens.
+  return { center, focal: inset * (CAMERA_DISTANCE - radius) / (CAMERA_DISTANCE * radius) };
+}
+
+function makeProjection(yaw, pitch, zoom, { center: [originX, originY, originZ], focal } = { center: [0, 0, 0], focal: 62 }) {
   const cy = Math.cos(yaw * radians);
   const sy = Math.sin(yaw * radians);
   const cp = Math.cos(pitch * radians);
   const sp = Math.sin(pitch * radians);
-  return ([x, y, z]) => {
+  return ([vx, vy, vz]) => {
+    const x = vx - originX;
+    const y = vy - originY;
+    const z = vz - originZ;
     const rx = x * cy + z * sy;
     const rz = z * cy - x * sy;
     const ry = y * cp - rz * sp;
     const depth = y * sp + rz * cp;
-    const scale = 62 * zoom * 11 / (11 - depth);
+    const scale = focal * zoom * CAMERA_DISTANCE / (CAMERA_DISTANCE - depth);
     return [SCHEMATIC_SIZE.width / 2 + rx * scale, SCHEMATIC_SIZE.height / 2 - ry * scale, depth];
   };
 }
@@ -286,8 +304,8 @@ export function projectDevelopmentSchematic(view) {
 function projectSchematic(stations, links, {
   yaw = DEFAULT_STUDY_ORBIT.yaw, pitch = DEFAULT_STUDY_ORBIT.pitch, zoom = DEFAULT_STUDY_ORBIT.zoom,
   visibleIds = null, highlightedId = null, opacity = 1, dimUnmarked = false,
-} = {}) {
-  const project = makeProjection(finiteOr(yaw, 0) % 360, clamp(finiteOr(pitch, 0), -80, 80), clamp(finiteOr(zoom, 1), .5, 3));
+} = {}, frame) {
+  const project = makeProjection(finiteOr(yaw, 0) % 360, clamp(finiteOr(pitch, 0), -80, 80), clamp(finiteOr(zoom, 1), .5, 3), frame);
   const alpha = clamp(finiteOr(opacity, 1), 0, 1);
   const shown = (id) => visibleIds === null || visibleIds.has(id);
   const items = [];

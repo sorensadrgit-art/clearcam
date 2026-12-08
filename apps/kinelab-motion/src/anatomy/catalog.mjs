@@ -1,5 +1,5 @@
 // Catalog validation and branded reader retained from L02-atlas/input/catalog.mjs.
-import { isStudyId, isStudyText } from './study-content-fields.mjs';
+import { isStudyId, isStudyText, studyLabelKey } from './study-content-fields.mjs';
 
 const RECORD_KEYS = ['id', 'name', 'aliases', 'system', 'region', 'side', 'meshId', 'description', 'function', 'clinicalNote', 'sourceRefs', 'license'];
 const SIDES = ['left', 'right', 'midline', 'none'];
@@ -133,7 +133,7 @@ function normalizeRecord(rec, sourceSet, meshSet, validId, validLicense, release
     if (!validText(a, MAX_NAME, false)) return null;
   }
   if (release) {
-    const names = [snap.name, ...aliases].map((name) => name.toLowerCase());
+    const names = [snap.name, ...aliases].map(studyLabelKey);
     if (new Set(names).size !== names.length) return null;
   }
   if (snap.meshId !== null && (!validId(snap.meshId) || !meshSet.has(snap.meshId))) return null;
@@ -196,7 +196,7 @@ export function searchStructures(catalog, query, filters = {}) {
   if (typeof query !== 'string' || query.length > MAX_QUERY) return [];
   const f = snapshotFilters(filters);
   if (f === null) return [];
-  const q = query.trim().toLowerCase();
+  const q = studyLabelKey(query.trim());
   const out = [];
   for (const rec of catalog) {
     if (f.system !== undefined && rec.system !== f.system) continue;
@@ -206,10 +206,10 @@ export function searchStructures(catalog, query, filters = {}) {
       out.push(rec);
       continue;
     }
-    let hit = rec.name.toLowerCase().includes(q);
+    let hit = studyLabelKey(rec.name).includes(q);
     if (!hit) {
       for (const a of rec.aliases) {
-        if (a.toLowerCase().includes(q)) {
+        if (studyLabelKey(a).includes(q)) {
           hit = true;
           break;
         }

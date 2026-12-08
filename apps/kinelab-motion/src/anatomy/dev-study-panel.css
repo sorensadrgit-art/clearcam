@@ -80,6 +80,7 @@
 .dev-study .dev-study__orbit:active { cursor: grabbing; }
 .dev-study .dev-study__link { stroke: #a9bcce; stroke-width: 2.5; stroke-linecap: round; }
 .dev-study .dev-study__facet { stroke: #091828; stroke-width: 1.15; stroke-linejoin: round; }
+.dev-study .dev-study__cue-target .dev-study__facet { stroke: #e3f0fa; stroke-width: 1.6; }
 .dev-study .dev-study__mark { stroke: #f5fbff; stroke-width: 2.3; stroke-dasharray: 5 4; }
 .dev-study :is(.dev-study__link, .dev-study__facet, .dev-study__mark) { vector-effect: non-scaling-stroke; }
 .dev-study .dev-study__viewpoint { margin-block-start: .6rem; font-variant-numeric: tabular-nums; }

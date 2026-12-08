@@ -64,3 +64,40 @@ export function syntheticStudyManifest(text = STUDY_SAMPLE_TEXT) {
     }],
   };
 }
+
+const place = (mesh, scale, center) => ({ ...mesh,
+  vertices: mesh.vertices.map((point) => point.map((value, axis) => value * scale + center[axis])),
+});
+
+// A function-only item keeps this fixture focused on the home atlas framing.
+export function edgeStudyText() {
+  const pack = JSON.parse(STUDY_SAMPLE_TEXT);
+  pack.geometry.meshes = pack.geometry.meshes.map(({ id, color }, i) =>
+    place(tetrahedron(id, 0, 0, color), .6, [i ? 2.6 : 1.2, i ? -2.73 : -2.77, 2.65]));
+  pack.questions = pack.questions.filter(({ kind }) => kind === 'function');
+  return JSON.stringify(pack);
+}
+
+export function overlappingStudyText() {
+  const pack = JSON.parse(STUDY_SAMPLE_TEXT);
+  pack.geometry.meshes[1] = place(tetrahedron('study-mesh-indigo', 0, 0, [250, 72, 18]), .65, [0, 0, 0]);
+  // Twelve blue foreground solids cover the target and ring in the front view.
+  pack.geometry.meshes[0].color = [38, 60, 230];
+  for (let i = 0; i < 12; i += 1) {
+    const meshId = `study-cover-mesh-${i}`;
+    pack.geometry.meshes.push(place(tetrahedron(meshId, 0, 0, [38, 60, 230]), 3.8, [0, 0, .8 + i * .075]));
+    pack.structures.push(record(`study-cover-${i}`, `Invented cover ${i + 1}`, [], 'Covers', meshId,
+      'A foreground solid in this synthetic scene.', 'Covers the test target.'));
+  }
+  pack.questions.splice(1);
+  pack.questions[0].textPrompt = 'Which solid marks the end of the invented route?';
+  return JSON.stringify(pack);
+}
+
+export function overlappingStudyManifest() {
+  const manifest = syntheticStudyManifest(overlappingStudyText());
+  Object.assign(manifest.entries[0], {
+    byteLength: 10280, sha256: 'fd3b8092bb295b18bffab73591c2d26e5a8feb9efd2a2e766728105ccdd2361f',
+  });
+  return manifest;
+}

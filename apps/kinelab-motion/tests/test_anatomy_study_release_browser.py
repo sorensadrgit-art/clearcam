@@ -2,6 +2,7 @@
 import os
 import re
 import unittest
+from base64 import b64encode
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
@@ -54,8 +55,8 @@ class StudyReleaseBrowser(unittest.TestCase):
                     return route.fulfill(content_type='text/javascript', body=f'''
                         import {{ mountDevelopmentStudy as mount }} from '{PANEL}?actual';
                         import {{ createStudyReleaseInventory }} from './study-release.mjs';
-                        import {{ syntheticStudyManifest }} from '{FIXTURE}';
-                        const manifest = syntheticStudyManifest();
+                        import {{ syntheticStudyManifest, overlappingStudyManifest }} from '{FIXTURE}';
+                        const manifest = {('overlappingStudyManifest' if variant == 'overlap' else 'syntheticStudyManifest')}();
                         {tamper}
                         const releaseInventory = createStudyReleaseInventory(manifest);
                         export const mountDevelopmentStudy = (params) => mount({{...params, releaseInventory}});
@@ -140,6 +141,79 @@ class StudyReleaseBrowser(unittest.TestCase):
         expect(dialog.get_by_text('2 of 2 correct.', exact=True)).to_be_visible()
         dialog.get_by_role('button', name='Return to Motion').press('Enter')
         expect(dialog).to_have_count(0)
+        expect(opener).to_be_focused()
+        self.assertEqual(page.evaluate('window.cameraCalls'), 0)
+
+    def test_overlapping_practical_keeps_real_target_and_ring_visible_and_scores_both_modes(self):
+        page, _ = self.open_app('overlap')
+        opener = page.get_by_role('button', name='Open Study')
+        opener.press('Enter')
+        dialog = page.get_by_role('dialog')
+        dialog.get_by_role('button', name='Start practical').press('Enter')
+        form = dialog.locator('form')
+        scene = form.get_by_role('img')
+        expect(scene).to_be_visible()
+        png = scene.screenshot(scale='css', animations='disabled')
+        # Decode the actual browser compositor output, not SVG element counts.
+        # The original solids give independent color oracles for the target,
+        # the blue cover behind its ring, and the bright ring itself.
+        pixels = scene.evaluate('''async (svg, png) => {
+            const mark = svg.querySelector('circle');
+            const transform = mark.getScreenCTM();
+            const rect = svg.getBoundingClientRect();
+            const center = new DOMPoint(mark.cx.baseVal.value, mark.cy.baseVal.value).matrixTransform(transform);
+            const radius = mark.r.baseVal.value * Math.hypot(transform.a, transform.b);
+            const image = new Image();
+            image.src = 'data:image/png;base64,' + png;
+            await image.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = image.width;
+            canvas.height = image.height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(image, 0, 0);
+            const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            const counts = { target: 0, targetWindow: 0, mark: 0, cover: 0 };
+            for (let y = 0; y < canvas.height; y++) {
+                for (let x = 0; x < canvas.width; x++) {
+                    const distance = Math.hypot(x + rect.left - center.x, y + rect.top - center.y);
+                    const i = (y * canvas.width + x) * 4;
+                    const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+                    if (distance < radius * .65) {
+                        counts.targetWindow++;
+                        if (r >= 120 && r - Math.max(g, b) > 45) counts.target++;
+                    }
+                    if (Math.abs(distance - radius) <= 3) {
+                        if (Math.min(r, g, b) >= 220) counts.mark++;
+                        if (b - Math.max(r, g) > 28) counts.cover++;
+                    }
+                }
+            }
+            return counts;
+        }''', b64encode(png).decode('ascii'))
+        print(f'Overlap compositor pixels: {pixels}', flush=True)
+        self.assertGreater(pixels['cover'], 40, 'foreground solids must cover the mark neighborhood')
+        self.assertGreater(pixels['targetWindow'], 60, 'the test cue interior must occupy a measurable area')
+        # Use coverage rather than a fixed count: the same SVG is rasterized
+        # smaller in the narrow dialog, but the target must remain substantial.
+        self.assertGreater(pixels['target'] / pixels['targetWindow'], .20,
+                           'the marked solid is buried after composition')
+        self.assertGreater(pixels['mark'], 25, 'the ring is buried after composition')
+
+        for text_only in (False, True):
+            if text_only:
+                dialog.get_by_role('button', name='Retry same questions').press('Enter')
+                dialog.get_by_role('checkbox', name='Text-only cues').check()
+                expect(scene).to_have_count(0)
+            cue = form.get_by_text('Text cue: Which solid marks the end of the invented route?', exact=True)
+            expect(cue).to_be_visible()
+            expect(form.locator('fieldset')).to_have_attribute('aria-describedby', cue.get_attribute('id'))
+            expect(form.get_by_text(re.compile('Correct answer:'))).to_have_count(0)
+            form.get_by_role('radio', name='Indigo block').press('Space')
+            form.get_by_role('button', name='Submit answer').press('Enter')
+            expect(form.get_by_text(re.compile('Correct answer: Indigo block'))).to_be_focused()
+            form.get_by_role('button', name='See results').press('Enter')
+            expect(dialog.get_by_text('1 of 1 correct.', exact=True)).to_be_visible()
+        dialog.get_by_role('button', name='Return to Motion').press('Enter')
         expect(opener).to_be_focused()
         self.assertEqual(page.evaluate('window.cameraCalls'), 0)
 

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { mountDevelopmentStudy } from '../src/anatomy/dev-study-panel.mjs';
 import { createStudyReleaseInventory } from '../src/anatomy/study-release.mjs';
-import { syntheticStudyManifest } from './fixtures/study-release-fixture.mjs';
+import { edgeStudyText, syntheticStudyManifest } from './fixtures/study-release-fixture.mjs';
 
 // Narrow DOM fixture: no native focus traversal, layout, media, rendering, or AT claims.
 class Element extends EventTarget {
@@ -242,6 +243,51 @@ test('a pinned synthetic release drives the actual atlas selection, geometry, an
   assert.equal(visible(scene, 'g').length, 0);
   assert.match(status(host), /Paper marker.*text only/i);
   assert.match(host.textContent, /A text-only station not drawn in the scene\./);
+});
+
+test('off-origin admitted geometry fits on open and reset without overriding orbit, zoom, or layer isolation', async (t) => {
+  const { host } = fixture();
+  const manifest = syntheticStudyManifest(edgeStudyText());
+  const [pin] = manifest.entries;
+  pin.byteLength = pin.bytes.byteLength;
+  pin.sha256 = createHash('sha256').update(pin.bytes).digest('hex');
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, releaseInventory: createStudyReleaseInventory(manifest) });
+  t.after(() => panel.dispose());
+  assert.equal(await panel.open(), true);
+  const [scene] = visible(host, 'svg');
+  const faces = () => visible(scene, 'polygon').map((node) => node.getAttribute('points'));
+  const facePoints = () => faces().flatMap((face) => face.split(' ').map((point) => point.split(',').map(Number)));
+  const fits = ([x, y]) => x > 1 && x < 559 && y > 1 && y < 419;
+  const route = () => visible(scene, 'line').flatMap((line) => ['1', '2'].map((end) =>
+    ['x', 'y'].map((axis) => Number(line.getAttribute(`${axis}${end}`)))));
+  assert.equal(visible(scene, 'g').length, 2);
+  assert.ok(facePoints().length > 0);
+  assert.equal(route().length, 2);
+  assert.ok([...facePoints(), ...route()].every(fits), 'both off-origin solids and their route must fit at home');
+  const home = faces();
+
+  dispatch(scene, 'keydown', { key: 'ArrowRight' });
+  assert.notDeepEqual(faces(), home, 'orbit still changes projected facets');
+  const beforeZoom = facePoints();
+  const spreadX = (points) => Math.max(...points.map(([x]) => x)) - Math.min(...points.map(([x]) => x));
+  for (let step = 0; step < 8; step += 1) dispatch(scene, 'keydown', { key: '+' });
+  assert.ok(spreadX(facePoints()) > 2.9 * spreadX(beforeZoom), 'user zoom magnifies the fitted scene');
+  assert.ok(facePoints().some((point) => !fits(point)), 'deliberate zoom is not silently fit again');
+  dispatch(button(host, 'Reset view'), 'click');
+  assert.deepEqual(faces(), home);
+
+  const indigo = button(host, 'Indigo block');
+  dispatch(indigo, 'click');
+  const [isolation] = visible(host, 'select');
+  isolation.value = 'layer:Connectors';
+  dispatch(isolation, 'change');
+  const isolated = faces();
+  dispatch(scene, 'keydown', { key: 'ArrowLeft' });
+  dispatch(scene, 'keydown', { key: 'Home' });
+  assert.equal(isolation.value, 'layer:Connectors');
+  assert.equal(indigo.getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(faces(), isolated, 'keyboard reset preserves the layer and restores the fitted view');
+  assert.ok(isolated.every((face) => home.includes(face)), 'layer isolation preserves the atlas frame');
 });
 
 test('the admitted practical scores visual and text-only cues without leaking feedback or double counting', async (t) => {
