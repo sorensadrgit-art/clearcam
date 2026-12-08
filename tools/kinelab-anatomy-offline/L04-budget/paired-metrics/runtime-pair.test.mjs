@@ -28,6 +28,74 @@ test('browser tap receipts reach the real paired comparator without guessing dis
   assert.equal(result.exposure.on.enabledMs, 20);
 });
 
+test('only independent windowMetrics in the arm envelope may supply display or heap observations', () => {
+  const off = arm(false), on = arm(true);
+  const result = compareRuntimePair(off, { ...on, windowMetrics: { displayedFrames: 1, heapDeltaBytes: -32 } });
+  assert.equal(result.summary.off.displayedFps, null);
+  assert.equal(result.summary.on.displayedFps, 50);
+  assert.equal(result.summary.on.heapDeltaBytes, -32);
+  assert.throws(() => compareRuntimePair({ ...off, displayedFrames: 1 }, on), { code: 'INVALID_ARM_INPUT' });
+  assert.throws(() => compareRuntimePair({ ...off, windowMetrics: { renderedFrames: 1 } }, on), { code: 'INVALID_WINDOW_METRICS' });
+  assert.throws(() => compareRuntimePair({ ...off, windowMetrics: undefined }, on), { code: 'INVALID_WINDOW_METRICS' });
+  assert.throws(() => compareRuntimePair({ ...off, windowMetrics: { displayedFrames: undefined } }, on), { code: 'INVALID_WINDOW_METRICS' });
+  off.trace.windowMetrics = { displayedFrames: 1 };
+  assert.throws(() => compareRuntimePair(off, on), { code: 'INCOMPLETE_TRACE' });
+});
+
+test('the envelope rejects inherited and accessor fields without reading them', () => {
+  const off = arm(false), on = arm(true);
+  const inherited = Object.assign(Object.create({ teardownAtMs: off.teardownAtMs }), off);
+  delete inherited.teardownAtMs;
+  assert.throws(() => compareRuntimePair(inherited, on), { code: 'INVALID_ARM_INPUT' });
+  const accessed = { ...off, get trace() { assert.fail('trace getter was read'); } };
+  assert.throws(() => compareRuntimePair(accessed, on), { code: 'INVALID_ARM_INPUT' });
+});
+
+test('a collector budget event is not a browser v1 trace event', () => {
+  const on = arm(true);
+  on.trace.events.push({ kind: 'budget', atMs: 9, data: { action: 'observe', changed: false, frameId: 1,
+    costMs: 1, tier: 'standard', intervalMs: 100, maxDpr: 1.5, maxSceneItems: 8, maxPending: 1 } });
+  assert.throws(() => compareRuntimePair(arm(false), on), { code: 'INVALID_TRACE_EVENT' });
+});
+
+test('browser events require explicit own v1 payloads even when no fields are expected', () => {
+  const on = arm(true);
+  for (const data of [undefined, null, [], { extra: 1 }]) {
+    const off = arm(false);
+    off.trace.events[2].data = data;
+    assert.throws(() => compareRuntimePair(off, on), { code: 'INVALID_TRACE_EVENT' });
+  }
+  const off = arm(false);
+  Object.defineProperty(off.trace.events[1].data, 'ms', { get() { assert.fail('payload getter was read'); } });
+  assert.throws(() => compareRuntimePair(off, on), { code: 'INVALID_TRACE_EVENT' });
+});
+
+test('browser trace arrays contain only dense data rows', () => {
+  const off = arm(false), on = arm(true);
+  off.trace.issues.extra = 'ignored';
+  assert.throws(() => compareRuntimePair(off, on), { code: 'INCOMPLETE_TRACE' });
+  delete off.trace.issues.extra;
+  Object.defineProperty(off.trace.events, 2, { get() { assert.fail('array row getter was read'); } });
+  assert.throws(() => compareRuntimePair(off, on), { code: 'INVALID_TRACE_EVENT' });
+});
+
+test('browser runtime identity cannot use collector-only synthetic tags or unobserved rate', () => {
+  for (const patch of [{ model: 'authored-model' }, { delegate: 'authored-delegate' }, { sdkVersion: 'authored-sdk' }, { cameraHz: null }]) {
+    const off = arm(false), on = arm(true);
+    Object.assign(off.trace.identity, patch);
+    Object.assign(on.trace.identity, patch);
+    assert.throws(() => compareRuntimePair(off, on), { code: 'INVALID_IDENTITY' });
+  }
+});
+
+test('browser comparison cannot count a usable core attempt without observed tracking', () => {
+  for (const tracking of [false, null]) {
+    const off = arm(false);
+    off.trace.events[0].data.tracking = tracking;
+    assert.throws(() => compareRuntimePair(off, arm(true)), { code: 'INVALID_TRACE_EVENT' });
+  }
+});
+
 test('failed cleanup, activity in OFF, interrupted windows and mixed source clocks do not pair', () => {
   const off = arm(false);
   assert.throws(() => compareRuntimePair(off, arm(true, 'capture')), { code: 'UNMATCHED_CLOCK' });

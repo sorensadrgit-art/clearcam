@@ -72,6 +72,18 @@ test('window boundaries are explicit; events keep call order, use relative time,
   assert.throws(() => { r.window.samples.landmarks.ms[0] = 0; }, TypeError);
 });
 
+test('a contradictory usable-core attempt cannot enter the counted prefix', () => {
+  for (const tracking of [false, null]) {
+    const c = run();
+    firstFrame(c);
+    assert.equal(c.record('attempt', 120, { ...attempt, attemptId: 2, tracking }), false);
+    const r = end(c);
+    assert.deepEqual(r.issues, ['INVALID_EVENT']);
+    assert.equal(r.observations.usableCoreFrames, 1);
+    assert.equal(r.window, null);
+  }
+});
+
 test('matching synthetic arms reach the pinned comparator without projection or quantile drift', () => {
   const off = runSyntheticArm('off');
   const on = runSyntheticArm('on');

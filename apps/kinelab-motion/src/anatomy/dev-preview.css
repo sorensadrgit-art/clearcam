@@ -1,5 +1,6 @@
 /* Paint the translucent reference above coincident Motion marks in this preview. */
-.stage #anatomy-canvas:not([hidden]) { z-index: 3; }
+.stage :is(#anatomy-canvas, .anatomy-development__joint-labels):not([hidden]) { z-index: 3; }
+.stage .anatomy-development__joint-labels[hidden] { display: none; }
 
 .anatomy-development {
   padding: 14px 16px;

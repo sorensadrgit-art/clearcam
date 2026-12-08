@@ -41,15 +41,22 @@ function makePose({ id = 1, time = 100, sessionToken = 7, source = 'body', quali
 // Record the CSS-coordinate commands sent to a borrowed CanvasRenderingContext2D.
 function fixture({ readOptions, onVisualFrame, allowVisualFrame = () => true, cancellation, clock = () => 0, contextLost } = {}) {
   const operations = [];
-  const ctx = {
+  const annotationOperations = [];
+  const recordingContext = log => ({
     isContextLost: () => contextLost?.() === true,
     ...Object.fromEntries([
       'save', 'restore', 'setTransform', 'clearRect', 'beginPath', 'rect', 'clip', 'moveTo', 'lineTo',
       'closePath', 'arc', 'quadraticCurveTo', 'fill', 'stroke', 'fillText',
-    ].map(name => [name, (...args) => operations.push([name, ...args])])),
-  };
+    ].map(name => [name, (...args) => log.push([name, ...args])])),
+  });
+  const ctx = recordingContext(operations);
+  let annotationCanvas;
   const canvas = { width: 300, height: 150, clientWidth: 0, clientHeight: 0,
-    ownerDocument: { defaultView: { devicePixelRatio: 3 } }, getContext: type => type === '2d' ? ctx : null };
+    ownerDocument: { defaultView: { devicePixelRatio: 3 }, createElement(tag) {
+      assert.equal(tag, 'canvas');
+      return { setAttribute() {}, getContext: () => recordingContext(annotationOperations), remove() { annotationCanvas = null; } };
+    } },
+    after(node) { annotationCanvas = node; }, getContext: type => type === '2d' ? ctx : null };
   // Video supplies layout while the overlaid canvas is display:none.
   const video = Object.assign(new EventTarget(), {
     videoWidth: 1600, videoHeight: 900, clientWidth: 300, clientHeight: 300, style: {},
@@ -59,6 +66,8 @@ function fixture({ readOptions, onVisualFrame, allowVisualFrame = () => true, ca
     onVisualFrame: onVisualFrame === false ? undefined : onVisualFrame ?? (frame => frames.push(frame)) };
   const surface = createDevelopmentBodySurface(input);
   return { canvas, video, surface, frames, operations,
+    get annotationCanvas() { return annotationCanvas; },
+    jointText: () => (annotationCanvas ? annotationOperations : operations).filter(([key]) => key === 'fillText').at(-1)?.[1],
     commands: name => operations.filter(([key]) => key === name),
     draw(observations = [makePose()], nowMs = 100, config = active) {
       return surface.draw({ nowMs, observations, config });
@@ -298,18 +307,23 @@ test('visual frame is detached, transform-only, in source order and accepted by 
   assert.equal(f.frames.length, 1); // Image-only drawing is not an exportable world pose.
 });
 
-test('a changed measured label cannot keep presenting the earlier reading between budget slots', () => {
-  const f = fixture({ readOptions: () => ({ joints: true }) });
-  const reading = (value) => Object.freeze({ leftKnee: value });
-  assert.equal(f.surface.draw({ config: active, nowMs: 100, observations: [makePose()], measuredLabels: reading('64°') }), true);
-  assert.ok(f.commands('fillText').some(([, text]) => text === 'L knee 64°'));
-  const clears = f.commands('clearRect').length;
-  assert.equal(f.surface.draw({ config: active, nowMs: 110, observations: [makePose({ id: 2, time: 110 })],
-    measuredLabels: reading('92°') }), false);
-  assert.equal(f.commands('clearRect').length, clears + 1);
-  assert.equal(f.surface.draw({ config: active, nowMs: 210, observations: [makePose({ id: 3, time: 210 })],
-    measuredLabels: reading('92°') }), true);
-  assert.ok(f.commands('fillText').some(([, text]) => text === 'L knee 92°'));
+test('a changed measured label retires without clearing or repainting eligible Body and torso between Low slots', () => {
+  const f = fixture({ readOptions: () => ({ joints: true, torso: true, quality: 'low' }) });
+  const draw = (id, time, degrees) => f.surface.draw({ config: active, nowMs: time,
+    observations: [makePose({ id, time })], measuredLabels: Object.freeze({ leftShoulder: degrees }) });
+  assert.equal(draw(1, 100, '64°'), true);
+  assert.equal(f.jointText(), 'L shoulder 64°');
+  assert.equal(f.commands('lineTo').length, 5, 'four Low limbs and the torso centerline');
+  const geometry = f.operations.slice();
+  for (const [id, time, text] of [[2, 133, '66°'], [3, 166, '70°'], [4, 199, '76°'], [5, 232, '83°'], [6, 265, '92°']]) {
+    assert.equal(draw(id, time, text), true, `eligible reference remains visible at ${time}ms`);
+    assert.equal(f.annotationCanvas?.hidden, true, 'the earlier reading cannot remain visible');
+    assert.deepEqual(f.operations, geometry, 'no geometry clear, repaint or LOD bypass');
+  }
+  assert.equal(draw(7, 300, '92°'), true);
+  assert.equal(f.jointText(), 'L shoulder 92°');
+  assert.equal(f.annotationCanvas?.hidden, false);
+  assert.deepEqual(f.frames.map(({ timeMs }) => timeMs), [100, 300]);
   assert.equal(Object.hasOwn(f.frames.at(-1), 'measuredLabels'), false);
 });
 

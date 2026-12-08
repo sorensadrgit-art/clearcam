@@ -55,9 +55,21 @@ HTMLVideoElement.prototype.requestVideoFrameCallback = function (cb) {
   });
 };
 const fillText = CanvasRenderingContext2D.prototype.fillText;
+const canvasInk = new WeakMap();
+window.fixture.annotationVisible = text => Array.from(document.querySelectorAll('.follow-layer canvas')).some(
+  canvas => !canvas.hidden && canvasInk.get(canvas)?.has(text));
 CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
-  if (this.canvas.id === 'anatomy-canvas' && window.fixture.annotations.length < 256) window.fixture.annotations.push(text);
+  if (this.canvas.id !== 'pose-canvas' && this.canvas.parentElement?.classList.contains('follow-layer')) {
+    if (window.fixture.annotations.length < 256) window.fixture.annotations.push(text);
+    if (!canvasInk.has(this.canvas)) canvasInk.set(this.canvas, new Set());
+    canvasInk.get(this.canvas).add(text);
+  }
   return fillText.call(this, text, ...args);
+};
+const clearRect = CanvasRenderingContext2D.prototype.clearRect;
+CanvasRenderingContext2D.prototype.clearRect = function (x, y, w, h) {
+  if (x === 0 && y === 0 && w === this.canvas.width && h === this.canvas.height) canvasInk.delete(this.canvas);
+  return clearRect.call(this, x, y, w, h);
 };
 const scroll = Element.prototype.scrollIntoView;
 Element.prototype.scrollIntoView = function (...args) {
@@ -379,6 +391,64 @@ localStorage.setItem('kinelab_session_data_' + saved.id, JSON.stringify(saved));
         self.assertIn('UNOBSERVED_STAGE', sample['issues'])
         expect(page.locator('#capture-label')).to_have_text('LIVE')
 
+    def test_timing_rejects_same_size_camera_rate_change_inside_the_window(self):
+        page = self.open_app()
+        self.start_live(page)
+        page.evaluate('''() => {
+          fixture.trackRate = 30;
+          fixture.streams[0].getSettings = () => ({ width: 640, height: 480, frameRate: fixture.trackRate });
+        }''')
+        page.get_by_role('button', name='Start timing sample').click()
+        finish = page.get_by_role('button', name='Finish timing sample')
+        expect(finish).to_be_enabled()
+        after = page.evaluate('fixture.detections + 4')
+        page.wait_for_function('count => fixture.detections >= count', arg=after)
+        after = page.evaluate('fixture.trackRate = 24; fixture.detections + 4')
+        page.wait_for_function('count => fixture.detections >= count', arg=after)
+        page.evaluate('fixture.trackRate = 30')  # Returning to the starting rate cannot undo the invalidation.
+        finish.click()
+
+        sample = json.loads(page.get_by_label('Local timing sample').input_value())
+        self.assertEqual([sample['identity'][key] for key in ('width', 'height', 'cameraHz')], [640, 480, 30])
+        self.assertEqual(sample['issues'], ['IDENTITY_CHANGED'])
+        kinds = [event['kind'] for event in sample['events']]
+        self.assertEqual(kinds.count('identity-changed'), 1)
+        change = kinds.index('identity-changed')
+        self.assertIn('attempt', kinds[:change])
+        self.assertIn('attempt', kinds[change + 1:])
+        expect(page.locator('#capture-label')).to_have_text('LIVE')
+        self.assertEqual(page.evaluate('fixture.streams.length'), 1)
+
+    def test_timing_checks_rate_at_finish_and_leaves_unobserved_rate_null(self):
+        page = self.open_app()
+        self.start_live(page)
+        page.evaluate('''() => {
+          fixture.streams[0].getSettings = () => ({ frameRate: fixture.trackRate });
+        }''')
+        begin = page.get_by_role('button', name='Start timing sample')
+        finish = page.get_by_role('button', name='Finish timing sample')
+        output = page.get_by_label('Local timing sample')
+
+        begin.click()
+        expect(finish).to_be_enabled()
+        after = page.evaluate('fixture.detections + 4')
+        page.wait_for_function('count => fixture.detections >= count', arg=after)
+        finish.click()
+        unknown = json.loads(output.input_value())
+        self.assertIsNone(unknown['identity']['cameraHz'])
+        self.assertEqual(unknown['issues'], [])
+
+        page.evaluate('fixture.trackRate = 30')
+        begin.click()
+        expect(finish).to_be_enabled()
+        after = page.evaluate('fixture.detections + 4')
+        page.wait_for_function('count => fixture.detections >= count', arg=after)
+        finish.evaluate('(button) => { fixture.trackRate = 24; button.click(); }')
+        changed = json.loads(output.input_value())
+        self.assertEqual(changed['issues'], ['IDENTITY_CHANGED'])
+        self.assertEqual(changed['events'][-1]['kind'], 'identity-changed')
+        expect(page.locator('#capture-label')).to_have_text('LIVE')
+
     def test_joint_teaching_uses_stock_readings_and_hides_on_loss(self):
         page = self.open_app()
         page.evaluate('fixture.teaching = true')
@@ -405,6 +475,41 @@ localStorage.setItem('kinelab_session_data_' + saved.id, JSON.stringify(saved));
         page.evaluate('fixture.poseLost = true')
         expect(page.locator('#anatomy-canvas')).to_be_hidden()
         expect(page.locator('#capture-label')).to_have_text('LIVE')
+
+    def test_joint_convention_switch_retires_old_label_before_another_inference(self):
+        page = self.open_app()
+        self.start_live(page)
+        knee = page.locator('#angle-list .angle-row').filter(has_text='LEFT KNEE').locator('.angle-value')
+        clinical = knee.inner_text()
+        self.assertRegex(clinical, r'^\d+°$')
+        interior = f'{180 - int(clinical[:-1])}°'
+        self.assertNotEqual(clinical, interior)
+        reps = page.locator('#rep-count').inner_text()
+        body_canvas = page.locator('#anatomy-canvas')
+        page.get_by_label('Show body reference').check()
+        self.assertEqual(page.locator('.follow-layer canvas').count(), 2, 'Body alone does not allocate a label canvas')
+        page.get_by_label('Show measured joint labels').check()
+        old_label = 'L knee ' + clinical
+        page.wait_for_function('text => fixture.annotationVisible(text)', arg=old_label)
+        state = page.evaluate('''old => {
+          const canvas = document.querySelector('#anatomy-canvas');
+          const before = canvas.toDataURL();
+          const detections = fixture.detections;
+          const convention = document.querySelector('#cfg-overlay-convention');
+          convention.value = 'interior';
+          convention.dispatchEvent(new Event('change', { bubbles: true }));
+          return { oldVisible: fixture.annotationVisible(old), bodyVisible: !canvas.hidden,
+            bodyUnchanged: canvas.toDataURL() === before, sameInference: fixture.detections === detections };
+        }''', old_label)
+        self.assertEqual(state, {'oldVisible': False, 'bodyVisible': True, 'bodyUnchanged': True, 'sameInference': True})
+        self.assertTrue(page.evaluate(PAINTED, '#anatomy-canvas'))
+        expect(knee).to_have_text(interior)
+        page.wait_for_function('text => fixture.annotationVisible(text)', arg='L knee ' + interior)
+        self.assertFalse(page.evaluate('text => fixture.annotationVisible(text)', old_label))
+        expect(page.locator('#rep-count')).to_have_text(reps)
+        page.locator('#stop-button').click()
+        expect(body_canvas).to_be_hidden()
+        self.assertEqual(page.locator('.follow-layer canvas').count(), 2, 'Stop releases the separate label canvas')
 
     def test_unmarked_motion_keeps_ordinary_replay(self):
         page = self.open_app(marked=False, seed=True)

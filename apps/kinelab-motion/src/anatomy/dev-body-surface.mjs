@@ -71,16 +71,22 @@ function circle(context, { x, y }, radius) {
   context.arc(x, y, radius, 0, 2 * Math.PI);
 }
 
+function clipScene(context, bounds, xScale, yScale, opacity) {
+  context.setTransform(xScale, 0, 0, yScale, 0, 0);
+  context.globalCompositeOperation = 'source-over';
+  context.globalAlpha = opacity;
+  context.beginPath();
+  context.rect(bounds.x, bounds.y, bounds.width, bounds.height);
+  context.clip();
+}
+
+const labelX = (bounds, x) => Math.max(bounds.x + 5, Math.min(x, bounds.x + bounds.width - 92));
+
 function paintScene(context, items, torso, central, bounds, xScale, yScale, { body, opacity, solid }) {
   context.save();
   try {
-    context.setTransform(xScale, 0, 0, yScale, 0, 0);
-    context.globalCompositeOperation = 'source-over';
-    context.globalAlpha = opacity;
+    clipScene(context, bounds, xScale, yScale, opacity);
     context.lineCap = context.lineJoin = 'round';
-    context.beginPath();
-    context.rect(bounds.x, bounds.y, bounds.width, bounds.height);
-    context.clip();
     if (body) {
       context.lineWidth = solid ? 4 : 2.5;
       context.strokeStyle = solid ? '#ecfdff' : '#a0f2ff';
@@ -110,7 +116,6 @@ function paintScene(context, items, torso, central, bounds, xScale, yScale, { bo
     }
     const guides = items.flatMap(({ guide }) => guide ? [guide] : []);
     for (const { guide } of central) guides.push(guide);
-    const edge = (x) => Math.max(bounds.x + 5, Math.min(x, bounds.x + bounds.width - 92));
     if (guides.length) {
       context.fillStyle = '#ff9e79';
       context.beginPath();
@@ -130,20 +135,10 @@ function paintScene(context, items, torso, central, bounds, xScale, yScale, { bo
       context.font = '12px system-ui, sans-serif';
       context.textBaseline = 'top';
       for (const { name, base: { x, y } } of guides) {
-        const startX = edge(x + 6);
+        const startX = labelX(bounds, x + 6);
         context.fillText(name, startX, y + 6, Math.max(1, Math.min(120, bounds.x + bounds.width - startX)));
       }
       context.fillText(EDUCATIONAL_GUIDE_LABEL, bounds.x + 6, bounds.y + 6, Math.max(1, bounds.width - 12));
-    }
-    if (items.some(({ reading }) => reading)) {
-      context.fillStyle = '#f6fbff';
-      context.font = '12px system-ui, sans-serif';
-      context.textBaseline = 'bottom';
-      for (const { from, reading } of items) {
-        if (!reading) continue;
-        const x = edge(from.x + 6);
-        context.fillText(reading, x, from.y - 3, Math.max(1, Math.min(132, bounds.x + bounds.width - x)));
-      }
     }
   } finally {
     context.restore();
@@ -204,8 +199,62 @@ export function createDevelopmentBodySurface({
   let retiredFrameId = -1, resizedAtMs = -Infinity;
   // Retain only presentation metadata, never image/world data or visual events.
   let painted = null;
+  let annotations;
+
+  function retireJointLabels(current) {
+    if (!annotations?.readings || (current && annotations.readings.every(({ segment, reading }) =>
+      measuredJointGuide(segment.id, current) === reading))) return;
+    annotations.canvas.hidden = true;
+    annotations.readings = null;
+  }
+
+  function paintJointLabels(items, bounds, xScale, yScale, opacity) {
+    const rows = items.filter(({ reading }) => reading);
+    if (!rows.length) return;
+    // Allocate only for an actual label at an admitted Body paint slot. This
+    // plane can then be hidden without any drawing between budget slots.
+    if (annotations === undefined) {
+      annotations = null;
+      if (typeof canvas.after !== 'function') return;
+      const layer = canvas.ownerDocument?.createElement?.('canvas');
+      const ctx = layer?.getContext?.('2d', { alpha: true });
+      if (!ctx || ctx.getContextAttributes?.()?.alpha === false) return;
+      layer.className = 'anatomy-development__joint-labels';
+      layer.setAttribute('aria-hidden', 'true');
+      layer.hidden = true;
+      canvas.after(layer);
+      annotations = { canvas: layer, context: ctx, readings: null };
+      onWork?.('anatomy-allocation');
+    }
+    if (!annotations || !ready() || !painted) return;
+    const { canvas: layer, context: ctx } = annotations;
+    if (ctx.isContextLost?.()) return;
+    if (layer.width !== canvas.width || layer.height !== canvas.height) {
+      if (layer.width !== canvas.width) layer.width = canvas.width;
+      if (layer.height !== canvas.height) layer.height = canvas.height;
+      onWork?.('anatomy-allocation');
+    } else ctx.clearRect(0, 0, layer.width, layer.height);
+    ctx.save();
+    try {
+      clipScene(ctx, bounds, xScale, yScale, opacity);
+      ctx.fillStyle = '#f6fbff';
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.textBaseline = 'bottom';
+      for (const { from, reading } of rows) {
+        const x = labelX(bounds, from.x + 6);
+        ctx.fillText(reading, x, from.y - 3, Math.max(1, Math.min(132, bounds.x + bounds.width - x)));
+      }
+    } finally {
+      ctx.restore();
+      ctx.beginPath();
+    }
+    if (annotations && ready() && painted) {
+      annotations.readings = rows.map(({ segment, reading }) => ({ segment, reading }));
+    }
+  }
 
   function clear() {
+    retireJointLabels();
     if (!painted) return false;
     painted = null;
     if (context.isContextLost?.()) return false;
@@ -260,7 +309,11 @@ export function createDevelopmentBodySurface({
     try {
       video.removeEventListener?.('resize', onIntrinsicResize);
       unregister?.();
-    } finally { clear(); }
+    } finally {
+      annotations?.canvas.remove();
+      annotations = null;
+      clear();
+    }
   }
 
   function ready() {
@@ -328,7 +381,7 @@ export function createDevelopmentBodySurface({
       if (!policy.maxSceneItems || !ready()) return clear();
       const body = raw?.body !== false, muscles = raw?.muscles === true;
       const showTorso = body && raw?.torso === true;
-      const joints = body && raw?.joints === true;
+      const labels = body && raw?.joints === true ? measuredLabels : null;
       const opacity = Number.isFinite(config.opacity) && config.opacity >= 0 && config.opacity <= 1 ? config.opacity : 0.5;
       const solid = config.style === 'solid';
       const view = readView(canvas, video);
@@ -338,7 +391,7 @@ export function createDevelopmentBodySurface({
       }
       const mirrored = typeof raw?.mirrored === 'boolean' ? raw.mirrored : video.style?.transform === 'scaleX(-1)';
       const { width, height, dpr } = view;
-      const key = [width, height, sourceWidth, sourceHeight, dpr, mirrored, body, muscles, showTorso, joints, opacity, solid, preference].join('|');
+      const key = [width, height, sourceWidth, sourceHeight, dpr, mirrored, body, muscles, showTorso, opacity, solid, preference].join('|');
       const layoutChanged = key !== viewKey || Boolean(painted &&
         (canvas.width !== painted.bufferWidth || canvas.height !== painted.bufferHeight));
       const projection = createProjection({ sourceWidth, sourceHeight, viewportWidth: width, viewportHeight: height, mirrored });
@@ -347,10 +400,10 @@ export function createDevelopmentBodySurface({
         // Do not hide between budget slots, but the new sample cannot extend old
         // pixels' lifetime or keep displaying a limb that is no longer eligible.
         if (!painted || nowMs < painted.timeMs || nowMs - painted.timeMs > MAX_AGE_MS) return clear();
+        retireJointLabels(labels);
         if (painted.frameId === observation.frameId) return true;
-        return (painted.parts.every(({ segment, needsWorld, reading }) => onCanvas(segment, observation, projection) &&
-          (!needsWorld || hasBodyWorldSegment(observation, segment)) &&
-          (!reading || measuredJointGuide(segment.id, measuredLabels) === reading)) &&
+        return (painted.parts.every(({ segment, needsWorld }) => onCanvas(segment, observation, projection) &&
+          (!needsWorld || hasBodyWorldSegment(observation, segment))) &&
           painted.torso.every(segment => onCanvas(segment, observation, projection))) || clear();
       }
 
@@ -360,7 +413,7 @@ export function createDevelopmentBodySurface({
       if (!ready()) return clear();
       const emit = body && canEmit();
       if (!ready() || !sourceStillMatches(observation)) return clear();
-      const options = { body, muscles, emit, opacity, solid, measuredLabels: joints ? measuredLabels : null };
+      const options = { body, muscles, emit, opacity, solid, measuredLabels: labels };
       const items = bodyScene(observation, nowMs, sessionToken, projection, policy, options);
       const central = [];
       const availableGuides = muscles ? policy.maxSceneItems - items.filter(item => item.guide).length : 0;
@@ -396,11 +449,12 @@ export function createDevelopmentBodySurface({
       }
       const bounds = { ...topLeft, width: bottomRight.x - topLeft.x, height: bottomRight.y - topLeft.y };
       const picture = { frameId: observation.frameId, timeMs: observation.timeMs, bufferWidth, bufferHeight,
-        parts: [...items.map(({ segment, guide, reading }) => ({ segment, needsWorld: guide !== null, reading })),
+        parts: [...items.map(({ segment, guide }) => ({ segment, needsWorld: guide !== null })),
           ...central.map(({ segment }) => ({ segment, needsWorld: true }))],
         torso: torso.map(({ segment }) => segment) };
       painted = picture;
       paintScene(context, items, torso, central, bounds, bufferWidth / width, bufferHeight / height, options);
+      if (labels) paintJointLabels(items, bounds, bufferWidth / width, bufferHeight / height, opacity);
       onWork?.('anatomy-draw');
       const after = reportBudget(budget.observe(sessionToken, observation.frameId, costNow() - start));
       if (!ready() || painted !== picture || !after.maxSceneItems) return clear();
@@ -415,7 +469,9 @@ export function createDevelopmentBodySurface({
           } catch { /* Keep the draw independent of observers. */ }
         }
       }
-      return ready() && painted === picture && sourceStillMatches(observation);
+      if (!ready() || painted !== picture || !sourceStillMatches(observation)) return false;
+      if (annotations?.readings) annotations.canvas.hidden = false;
+      return true;
     } catch (error) {
       clear();
       throw error;
@@ -431,5 +487,5 @@ export function createDevelopmentBodySurface({
     return null;
   }
   video.addEventListener?.('resize', onIntrinsicResize);
-  return Object.freeze({ draw, clear, dispose });
+  return Object.freeze({ draw, clear, dispose, retireJointLabels });
 }

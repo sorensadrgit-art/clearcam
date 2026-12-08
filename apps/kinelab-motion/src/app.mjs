@@ -333,17 +333,26 @@ function openDevelopmentTimingTaps(emit) {
   const video = nodes.video;
   const [track] = appState.stream?.getVideoTracks() ?? [];
   if (track?.readyState !== 'live' || !video.videoWidth || !video.videoHeight || !runner.activeModel) return null;
-  const identity = { width: video.videoWidth, height: video.videoHeight, cameraHz: track.getSettings?.().frameRate,
+  const identity = { width: video.videoWidth, height: video.videoHeight, cameraHz: readCameraHz(),
     model: runner.activeModel, delegate: runner.activeDelegate, sdkVersion: SDK_VERSION };
+  function readCameraHz() {
+    // Track settings are an observed format, not a measurement of frame cadence.
+    try {
+      const hz = track.getSettings?.()?.frameRate;
+      return Number.isFinite(hz) && hz > 0 ? hz : null;
+    } catch { return null; }
+  }
   const tap = {
     identity, attemptId: 0, changed: false,
     record(kind, data) {
       if (anatomyTimingTap !== tap) return;
       try { emit(kind, data); } catch { release(); } // A diagnostics sink must never stop Motion.
     },
-    checkIdentity(width, height) {
-      if (width !== identity.width || height !== identity.height ||
-          runner.activeModel !== identity.model || runner.activeDelegate !== identity.delegate) invalidate();
+    checkIdentity() {
+      if (anatomyTimingTap !== tap || tap.changed) return;
+      if (video.videoWidth !== identity.width || video.videoHeight !== identity.height ||
+          runner.activeModel !== identity.model || runner.activeDelegate !== identity.delegate ||
+          readCameraHz() !== identity.cameraHz) invalidate();
     },
     invalidate,
   };
@@ -358,7 +367,7 @@ function openDevelopmentTimingTaps(emit) {
     anatomyTimingOverlay = null;
   }
   anatomyTimingTap = tap;
-  return { identity, release };
+  return { identity, checkIdentity: tap.checkIdentity, release };
 }
 
 function mayPresentReplay(epoch) {
@@ -414,6 +423,7 @@ settings.subscribe(cfg => {
   anatomyTimingTap?.invalidate();
   if (cfg?.overlays?.angleConvention && cfg.overlays.angleConvention !== getAngleConvention()) {
     applyAngleConvention(cfg.overlays.angleConvention);
+    anatomyDevPreview?.retireJointLabels();
   }
   syncAnatomy();
 });
@@ -799,7 +809,7 @@ function processFrame(video, callNow, metadata) {
   const tap = anatomyTimingTap;
   let attempt;
   if (tap) {
-    tap.checkIdentity(video.videoWidth, video.videoHeight);
+    tap.checkIdentity();
     attempt = { attemptId: ++tap.attemptId, clock: frame.clock, detectMs: null, landmarksMs: null,
       poseDetected: false, coreFrame: false, usableCore: false, tracking: null };
   }

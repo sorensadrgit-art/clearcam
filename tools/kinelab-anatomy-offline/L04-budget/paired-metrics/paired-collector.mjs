@@ -35,7 +35,7 @@ const sdkVersion = x => typeof x === 'string' && x.length <= 160 && /^\d+\.\d+\.
 function fail(code, message) { throw Object.assign(new Error(message), { code }); }
 
 // Project only exact own data fields. Do not invoke getters or retain any supplied object.
-function fields(input, required, optional = []) {
+export function readExactRecord(input, required, optional = []) {
   if (input === null || typeof input !== 'object') return null;
   const proto = Object.getPrototypeOf(input);
   if (proto !== Object.prototype && proto !== null) return null;
@@ -52,7 +52,7 @@ function fields(input, required, optional = []) {
 }
 
 function publicIdentity(input) {
-  const x = fields(input, IDENTITY_KEYS);
+  const x = readExactRecord(input, IDENTITY_KEYS);
   if (!x || !SOURCES.has(x.source) ||
       !HASH_KEYS.every(key => typeof x[key] === 'string' && /^[0-9a-f]{64}$/.test(x[key])) ||
       ![x.scenario, x.device, x.browser].every(tag) ||
@@ -69,7 +69,7 @@ function validEvent(kind, x) {
     case 'attempt':
       return count(x.attemptId) && FRAME_CLOCKS.has(x.clock) && maybe(x.detectMs, stageMs) &&
         maybe(x.landmarksMs, stageMs) && bool(x.poseDetected) && bool(x.coreFrame) && bool(x.usableCore) &&
-        (!x.usableCore || x.coreFrame) && maybe(x.tracking, bool);
+        (!x.usableCore || x.coreFrame && x.tracking === true) && maybe(x.tracking, bool);
     case 'overlay': return count(x.attemptId) && FRAME_CLOCKS.has(x.clock) && stageMs(x.ms);
     case 'options': return bool(x.enabled);
     case 'budget':
@@ -169,7 +169,7 @@ export function createPerformanceCollector(arm, suppliedIdentity, { maxEvents = 
 
   function start(atMs, state) {
     if (phase !== 'idle') fail('LIFECYCLE', 'Create a fresh collector for each arm.');
-    const x = fields(state, START_KEYS);
+    const x = readExactRecord(state, START_KEYS);
     if (!instant(atMs) || !x || !bool(x.optionalEnabled) || !maybe(x.tracking, bool) || !bool(x.anatomyWorkObserved)) {
       fail('INVALID_START', 'Supply a monotonic start time and explicit initial observation state.');
     }
@@ -196,7 +196,7 @@ export function createPerformanceCollector(arm, suppliedIdentity, { maxEvents = 
     if (relativeMs > maxDurationMs) return omit('DURATION_LIMIT');
     if (events.length >= maxEvents) return omit('EVENT_LIMIT');
     const keys = EVENT_KEYS.get(kind);
-    const x = keys ? fields(payload, keys) : null;
+    const x = keys ? readExactRecord(payload, keys) : null;
     if (!x || !validEvent(kind, x)) return omit('INVALID_EVENT');
     if (kind === 'attempt') {
       if (x.attemptId <= lastAttemptId) return omit('ATTEMPT_ORDER');
@@ -215,8 +215,9 @@ export function createPerformanceCollector(arm, suppliedIdentity, { maxEvents = 
   function stop(atMs, metrics = EMPTY) {
     if (phase !== 'running') fail('LIFECYCLE', 'Stop requires a running window.');
     if (!instant(atMs) || atMs < lastAt || atMs <= began) fail('WINDOW_ORDER', 'Stop must follow Start and all observations.');
-    const x = fields(metrics, [], STOP_KEYS);
-    if (!x || !maybe(x.displayedFrames ?? null, count) || !maybe(x.heapDeltaBytes ?? null, Number.isSafeInteger)) {
+    const x = readExactRecord(metrics, [], STOP_KEYS);
+    if (!x || (Object.hasOwn(x, 'displayedFrames') && !maybe(x.displayedFrames, count)) ||
+        (Object.hasOwn(x, 'heapDeltaBytes') && !maybe(x.heapDeltaBytes, Number.isSafeInteger))) {
       fail('INVALID_WINDOW_METRICS', 'Supply only explicit whole-window displayed frames and/or heap delta.');
     }
     playback = { displayedFrames: x.displayedFrames ?? null, heapDeltaBytes: x.heapDeltaBytes ?? null };
@@ -232,7 +233,7 @@ export function createPerformanceCollector(arm, suppliedIdentity, { maxEvents = 
   function finish(atMs, teardown) {
     if (phase !== 'stopped') fail('LIFECYCLE', 'Finish requires a stopped, not-yet-sealed window.');
     if (!instant(atMs) || atMs < stopped) fail('WINDOW_ORDER', 'Teardown observation must not precede Stop.');
-    const x = fields(teardown, CLEANUP_KEYS);
+    const x = readExactRecord(teardown, CLEANUP_KEYS);
     if (!x || !CLEANUP_KEYS.slice(0, 3).every(key => maybe(x[key], count)) || !maybe(x.startAvailable, bool)) {
       fail('INVALID_CLEANUP', 'Supply all four teardown observations; use null where unobserved.');
     }

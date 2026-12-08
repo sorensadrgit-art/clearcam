@@ -153,8 +153,10 @@ export function mountDevelopmentPreview({
   function finishTiming(interrupted) {
     timingRevision++;
     const sample = timing;
-    timing = null;
     if (!sample) return;
+    // Include changes since the last attempt; the sink still owns this window.
+    if (!interrupted) sample.checkIdentity?.();
+    timing = null;
     doc.defaultView.clearTimeout(sample.timer);
     sample.release?.();
     const result = sample.collector?.finish(interrupted);
@@ -183,7 +185,7 @@ export function mountDevelopmentPreview({
       if (!sink) throw new Error('No active Motion timing source');
       timing.release = sink.release;
       const collector = createRuntimeTiming({ rawIdentity: sink.identity, optionalEnabled: demand });
-      timing = { release: sink.release, collector, record: collector.observe, demand,
+      timing = { release: sink.release, checkIdentity: sink.checkIdentity, collector, record: collector.observe, demand,
         timer: doc.defaultView.setTimeout(() => finishTiming(false), RUNTIME_TIMING_MS - 100) };
       setText(timingStatus, 'Sampling local Motion timings only. No session or video is recorded by this control.');
     } catch (error) {
@@ -300,7 +302,8 @@ export function mountDevelopmentPreview({
     if (study) restoreMotion(study, false);
     else void updateLive();
   };
-  for (const input of [opacity, quality, muscles, joints]) input.addEventListener('change', visibilityChanged);
+  for (const input of [opacity, quality, muscles]) input.addEventListener('change', visibilityChanged);
+  joints.addEventListener('change', () => { if (!joints.checked) bridge.retireJointLabels?.(); });
   body.addEventListener('change', () => {
     if (!body.checked) budgetTier = null;
     void updateLive();
@@ -328,6 +331,7 @@ export function mountDevelopmentPreview({
       return updateLive();
     },
     offerBody(frame) { if (workAllowed()) bridge.offerBody(frame); },
+    retireJointLabels() { bridge.retireJointLabels?.(); },
     render(nowMs) { if (workAllowed()) bridge.render(nowMs); },
     dispose() {
       if (disposed) return;

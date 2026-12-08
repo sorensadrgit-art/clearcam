@@ -9,6 +9,7 @@ export function createDevelopmentLiveBridge({
   let ownsVisiblePixels = false;
   let requestedHidden = false;
   let measurement = null;
+  let currentSurface = null;
   const hideCanvas = hidden => { if (canvas?.hidden !== hidden) canvas.hidden = hidden; };
   // The shared bridge sees fresh evidence, not whether optional work painted.
   // Hide immediately on retirement; publish visible only when both agree.
@@ -29,6 +30,7 @@ export function createDevelopmentLiveBridge({
       if (!surface || ['draw', 'clear', 'dispose'].some(name => typeof surface[name] !== 'function')) {
         throw new TypeError('Development body surface is unavailable');
       }
+      if (!input.cancellation.aborted) currentSurface = surface;
       return {
         draw(packet) {
           const current = measurement;
@@ -38,7 +40,10 @@ export function createDevelopmentLiveBridge({
           return result;
         },
         clear: () => surface.clear(),
-        dispose: () => surface.dispose(),
+        dispose() {
+          if (currentSurface === surface) currentSurface = null;
+          surface.dispose();
+        },
       };
     },
   });
@@ -52,8 +57,14 @@ export function createDevelopmentLiveBridge({
     },
     offerBody(sample) {
       const observation = bridge.offerBody(sample);
-      if (observation) measurement = sample.measuredLabels && observation.quality !== 'lost'
-        ? { observation, labels: sample.measuredLabels } : null;
+      if (!observation) return;
+      const labels = observation.quality !== 'lost' ? sample.measuredLabels : null;
+      measurement = labels ? { observation, labels } : null;
+      currentSurface?.retireJointLabels?.(labels);
+    },
+    retireJointLabels() {
+      measurement = null; // A same-frame render must not revive the old packet.
+      currentSurface?.retireJointLabels?.();
     },
     render(nowMs) {
       if (rendering || !bridge.ready) return;
@@ -63,7 +74,9 @@ export function createDevelopmentLiveBridge({
         bridge.render(nowMs);
       } finally {
         rendering = false;
-        hideCanvas(requestedHidden || !ownsVisiblePixels || !bridge.ready);
+        const hidden = requestedHidden || !ownsVisiblePixels || !bridge.ready;
+        if (hidden) currentSurface?.retireJointLabels?.();
+        hideCanvas(hidden);
       }
     },
     dispose() { measurement = null; bridge.dispose(); },
