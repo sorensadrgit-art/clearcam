@@ -1,0 +1,281 @@
+"""Focused browser regressions using generated frames and an isolated context.
+
+Run with Python Playwright and an installed Chromium browser. All documents and
+modules are furnished in-process; never grant a physical camera permission.
+"""
+import json
+import os
+from pathlib import Path
+import unittest
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+APP = Path(os.environ.get('KINELAB_FIXTURE_APP_DIR', Path(__file__).resolve().parents[1])).resolve()
+ORIGIN = 'http://127.0.0.1:45831'
+SDK = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/+esm'
+MARKER = b'<meta name="kinelab-anatomy-dev" content="local-preview-v1">'
+# Frontal wire figure with bent knees/arms, not a recorded pose.
+POINTS = [[.5, .18, 0, 1] for _ in range(33)]
+for i, x, y in [
+    (11, .37, .28), (12, .63, .28), (13, .29, .44), (14, .71, .44),
+    (15, .32, .57), (16, .68, .57), (23, .42, .52), (24, .58, .52),
+    (25, .36, .68), (26, .64, .68), (27, .45, .85), (28, .55, .85),
+    (29, .43, .87), (30, .57, .87), (31, .37, .88), (32, .63, .88),
+]:
+    POINTS[i] = [x, y, 0, 1]
+
+SDK_MODULE = '''
+export const FilesetResolver = { forVisionTasks: async () => ({}) };
+export const PoseLandmarker = { createFromOptions: async () => ({
+  detectForVideo() {
+    window.fixture.detections++;
+    return { landmarks: [window.fixture.points] };
+  },
+  close() {},
+}) };
+'''
+INIT = '''
+const points = POINTS.map(([x,y,z,visibility]) => ({x,y,z,visibility,presence:1}));
+window.fixture = { points, detections: 0, streams: [], pendingStop: null, drawerScrolls: 0 };
+const scroll = Element.prototype.scrollIntoView;
+Element.prototype.scrollIntoView = function (...args) {
+  if (this.id === 'analytics-drawer') window.fixture.drawerScrolls++;
+  return scroll.apply(this, args);
+};
+navigator.mediaDevices.getUserMedia = async () => {
+  const source = document.createElement('canvas');
+  source.width = 640;
+  source.height = 480;
+  const ctx = source.getContext('2d');
+  const stream = source.captureStream(30);
+  const [track] = stream.getVideoTracks();
+  let tick = 0;
+  const timer = setInterval(() => {
+    ctx.fillStyle = ++tick % 2 ? '#354057' : '#374259';
+    ctx.fillRect(0, 0, source.width, source.height);
+  }, 32);
+  const stop = track.stop.bind(track);
+  track.stop = () => { clearInterval(timer); stop(); };
+  window.fixture.streams.push(track);
+  return stream;
+};
+class DeferredMediaRecorder {
+  static isTypeSupported() { return true; }
+  state = 'inactive';
+  start() { this.state = 'recording'; }
+  stop() {
+    this.state = 'inactive';
+    window.fixture.pendingStop = () => { window.fixture.pendingStop = null; this.onstop(); };
+  }
+}
+window.MediaRecorder = DeferredMediaRecorder;
+'''
+PAINTED = '''selector => {
+  const canvas = document.querySelector(selector);
+  return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
+    .some((v, i) => i % 4 === 3 && v !== 0);
+}'''
+
+
+class DevelopmentLifecycle(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        pw = sync_playwright().start()
+        cls.addClassCleanup(pw.stop)
+        cls.browser = pw.chromium.launch(
+            executable_path=os.environ.get('KINELAB_FIXTURE_CHROME') or None,
+            chromium_sandbox=True, headless=True,
+            args=['--disable-background-networking', '--proxy-server=http://127.0.0.1:9',
+                  '--proxy-bypass-list=<-loopback>'],
+        )
+        cls.addClassCleanup(cls.browser.close)
+        print(f'Chromium {cls.browser.version}; {os.environ.get("KINELAB_FIXTURE_VIEWPORT", "1440")}px', flush=True)
+
+    def open_app(self, *, marked=True, seed=False):
+        ctx = self.browser.new_context(service_workers='block', permissions=[], viewport={
+            'width': int(os.environ.get('KINELAB_FIXTURE_VIEWPORT', '1440')), 'height': 900,
+        })
+        self.addCleanup(ctx.close)
+        blocked = []
+        errors = []
+        self.addCleanup(lambda: self.assertEqual(blocked, [], 'unexpected request'))
+        self.addCleanup(lambda: self.assertEqual(errors, [], 'uncaught page error'))
+
+        def route_asset(route):
+            url = urlsplit(route.request.url)
+            if route.request.method == 'GET' and route.request.url == SDK:
+                return route.fulfill(body=SDK_MODULE, content_type='text/javascript', headers={
+                    'access-control-allow-origin': ORIGIN,
+                })
+            if route.request.method == 'GET' and f'{url.scheme}://{url.netloc}' == ORIGIN:
+                if url.path == '/':
+                    data = (APP / 'index.html').read_bytes()
+                    if marked:
+                        data = data.replace(b'</head>', MARKER + b'\n</head>', 1)
+                    return route.fulfill(body=data, content_type='text/html; charset=utf-8')
+                target = (APP / url.path.lstrip('/')).resolve()
+                mime = {'.mjs': 'text/javascript', '.css': 'text/css'}.get(target.suffix)
+                if mime and target.is_relative_to(APP) and target.is_file():
+                    if url.path.startswith('/src/') or url.path == '/styles.css':
+                        return route.fulfill(body=target.read_bytes(), content_type=mime)
+            blocked.append(route.request.url)
+            return route.abort()
+
+        ctx.route('**/*', route_asset)
+        script = INIT.replace('POINTS.map', json.dumps(POINTS) + '.map', 1)
+        if seed:
+            session = {
+                'id': 'session_123', 'exerciseId': 'squat', 'recordedAt': '2000-01-01T00:00:00Z',
+                'durationMs': 20_000, 'frameCount': 201, 'finalReps': 0, 'hasVideo': False,
+                'videoMimeType': None,
+            }
+            script += f'''
+const saved = {json.dumps(session)};
+localStorage.setItem('kinelab_sessions_index_v1', JSON.stringify([saved]));
+saved.frames = Array.from({{length:saved.frameCount}}, (_, i) => ({{
+  timeMs:i*100, landmarks:{json.dumps(POINTS)}, angles:{{leftKnee:115,rightKnee:125}},
+  phase:'tracking', status:'active', reps:0,
+}}));
+localStorage.setItem('kinelab_session_data_' + saved.id, JSON.stringify(saved));
+'''
+        ctx.add_init_script(script)
+        page = ctx.new_page()
+        page.set_default_timeout(5000)
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.goto(ORIGIN + ('/' if marked else '/?anatomy-dev=1'), wait_until='networkidle')
+        expect(page.locator('#angle-list .angle-value').first).to_be_attached()
+        if marked:
+            expect(page.get_by_role('button', name='Open Study')).to_be_visible()
+        return page
+
+    def start_live(self, page):
+        page.locator('#start-button').click()
+        expect(page.locator('#capture-label')).to_have_text('LIVE')
+        page.wait_for_function(PAINTED, arg='#pose-canvas')
+
+    def enter_study(self, page):
+        page.get_by_role('button', name='Open Study').click()
+        expect(page.get_by_role('dialog', name='Camera-free Anatomy Study')).to_be_visible()
+
+    def leave_study(self, page):
+        page.get_by_role('button', name='Close Study', exact=True).click()
+        expect(page.get_by_role('dialog', name='Camera-free Anatomy Study')).to_be_hidden()
+
+    def open_saved(self, page):
+        page.locator('#open-recordings').click()
+        page.locator('#session-select-top').select_option('session_123')
+        page.wait_for_function(PAINTED, arg='#replay-canvas')
+
+    def assert_live_stage_clear(self, page):
+        self.assertFalse(page.evaluate(PAINTED, '#pose-canvas'), 'replay repainted the live canvas')
+        self.assertTrue(all(text == '—' for text in page.locator('#angle-list .angle-value').all_text_contents()))
+
+    def start_recording(self, page):
+        page.locator('#record-button').click()
+        after = page.evaluate('fixture.detections + 2')
+        page.wait_for_function('count => fixture.detections >= count', arg=after)
+
+    def assert_saved_without_autoload(self, page):
+        page.evaluate('fixture.pendingStop()')
+        expect(page.locator('#session-count-badge')).to_have_text('1')
+        self.assertTrue(page.evaluate('''() => {
+          const [record] = JSON.parse(localStorage.getItem('kinelab_sessions_index_v1'));
+          const stored = JSON.parse(localStorage.getItem('kinelab_session_data_' + record.id));
+          return stored.frames.length > 0 && !('rigTransforms' in stored);
+        }'''), 'the ordinary recording must still commit')
+        self.assert_live_stage_clear(page)
+        expect(page.locator('#analytics-drawer')).to_be_hidden()
+        self.assertEqual(page.evaluate('fixture.drawerScrolls'), 0)
+
+    def end_source(self, page):
+        page.evaluate('''() => {
+          const track = fixture.streams.at(-1);
+          track.stop();
+          track.dispatchEvent(new Event('ended'));
+        }''')
+
+    def test_late_recording_saves_without_replay_or_scroll_after_study(self):
+        page = self.open_app()
+        self.start_live(page)
+        self.start_recording(page)
+        self.enter_study(page)
+        self.assertEqual(page.evaluate('fixture.streams[0].readyState'), 'ended')
+        self.leave_study(page)
+        self.assert_saved_without_autoload(page)
+        self.assertEqual(page.evaluate('fixture.streams.length'), 1, 'Study return must not start a camera')
+
+    def test_camera_loss_keeps_recording_but_does_not_autoload_it(self):
+        page = self.open_app()
+        self.start_live(page)
+        self.start_recording(page)
+        self.end_source(page)
+        expect(page.locator('#capture-label')).to_have_text('OFFLINE')
+        self.assert_saved_without_autoload(page)
+
+    def test_playing_replay_stays_off_live_stage_across_study_return(self):
+        page = self.open_app(seed=True)
+        self.open_saved(page)
+        self.assertTrue(page.evaluate(PAINTED, '#pose-canvas'), 'explicit playback works before Study')
+        page.locator('#play-pause-btn').click()
+        self.enter_study(page)
+        self.assert_live_stage_clear(page)
+        self.leave_study(page)
+        frame = page.locator('#timeline-scrubber').input_value()
+        page.wait_for_function("idx => document.querySelector('#timeline-scrubber').value !== idx", arg=frame)
+        self.assert_live_stage_clear(page)
+        self.assertTrue(page.evaluate(PAINTED, '#replay-canvas'), 'replay has its own canvas')
+        self.assertEqual(page.evaluate('fixture.streams.length'), 0)
+        page.get_by_role('button', name='Load & Inspect').click()
+        page.wait_for_function(PAINTED, arg='#pose-canvas')
+
+    def test_delayed_video_lookup_does_not_reopen_drawer_after_study(self):
+        page = self.open_app(seed=True)
+        # Delay only the video lookup, not the real timeline/load/subscription.
+        page.evaluate('''async () => {
+          const { VideoStore } = await import('/src/sessions/video-store.mjs');
+          VideoStore.prototype.getVideo = () => new Promise(resolve => {
+            fixture.finishLookup = () => resolve(null);
+          });
+        }''')
+        page.locator('#open-recordings').click()
+        page.locator('#session-select-top').select_option('session_123')
+        page.wait_for_function('Boolean(fixture.finishLookup)')
+        page.locator('#close-analytics').click()
+        self.enter_study(page)
+        self.leave_study(page)
+        page.evaluate('''async () => {
+          fixture.finishLookup();
+          await new Promise(requestAnimationFrame);
+        }''')
+        expect(page.locator('#analytics-drawer')).to_be_hidden()
+        self.assertEqual(page.evaluate('fixture.drawerScrolls'), 1, 'only the explicit drawer open may scroll')
+
+    def test_ended_camera_clears_the_preview_and_old_track_cannot_stop_restart(self):
+        page = self.open_app()
+        page.get_by_label('Show body reference').check()
+        self.start_live(page)
+        expect(page.locator('#anatomy-canvas')).to_be_visible()
+        self.end_source(page)
+        expect(page.locator('#capture-label')).to_have_text('OFFLINE')
+        expect(page.locator('#anatomy-canvas')).to_be_hidden()
+        self.assertTrue(page.evaluate("document.querySelector('#camera-video').srcObject === null"))
+        self.assert_live_stage_clear(page)
+        self.assertEqual(page.evaluate('fixture.streams.length'), 1)
+        self.start_live(page)
+        page.evaluate("fixture.streams[0].dispatchEvent(new Event('ended'))")
+        expect(page.locator('#capture-label')).to_have_text('LIVE')
+        self.assertEqual(page.evaluate('fixture.streams.length'), 2)
+        page.locator('#stop-button').click()
+        self.assertEqual(page.evaluate('fixture.streams[1].readyState'), 'ended')
+
+    def test_unmarked_motion_keeps_ordinary_replay(self):
+        page = self.open_app(marked=False, seed=True)
+        self.open_saved(page)
+        expect(page.get_by_role('button', name='Open Study')).to_have_count(0)
+        self.assertTrue(page.evaluate(PAINTED, '#pose-canvas'))
+        self.assertEqual(page.evaluate('fixture.streams.length'), 0)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

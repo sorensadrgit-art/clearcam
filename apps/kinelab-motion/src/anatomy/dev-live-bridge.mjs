@@ -7,12 +7,23 @@ export function createDevelopmentLiveBridge({
 } = {}) {
   let rendering = false;
   let ownsVisiblePixels = false;
+  let requestedHidden = false;
+  const hideCanvas = hidden => { if (canvas?.hidden !== hidden) canvas.hidden = hidden; };
+  // The shared bridge sees fresh evidence, not whether optional work painted.
+  // Hide immediately on retirement; publish visible only when both agree.
+  const visibility = canvas && typeof canvas === 'object' ? {
+    get hidden() { return requestedHidden; },
+    set hidden(hidden) {
+      requestedHidden = hidden;
+      if (hidden) hideCanvas(true);
+    },
+  } : canvas;
   const bridge = createAnatomyAppBridge({
-    canvas, video, clock, onError,
+    canvas: visibility, video, clock, onError,
     async createRenderer(input) {
       const makeSurface = await loadSurface();
       if (input.cancellation.aborted) return null;
-      const surface = await makeSurface({ ...input, clock, readOptions, onVisualFrame, allowVisualFrame });
+      const surface = await makeSurface({ ...input, canvas, clock, readOptions, onVisualFrame, allowVisualFrame });
       if (!surface || ['draw', 'clear', 'dispose'].some(name => typeof surface[name] !== 'function')) {
         throw new TypeError('Development body surface is unavailable');
       }
@@ -39,7 +50,7 @@ export function createDevelopmentLiveBridge({
         bridge.render(nowMs);
       } finally {
         rendering = false;
-        if ((!ownsVisiblePixels || !bridge.ready) && !canvas.hidden) canvas.hidden = true;
+        hideCanvas(requestedHidden || !ownsVisiblePixels || !bridge.ready);
       }
     },
     dispose: bridge.dispose,

@@ -13,8 +13,8 @@ python3 -I -B apps/kinelab-motion/serve.py 4186 --host 127.0.0.1 --anatomy-dev
 The special entry is `http://127.0.0.1:4186/`. The server requires the literal address, refuses a different Host header, and marks only the HTML entry. Query strings, fragments and saved settings cannot opt the normal entry into this preview. Do not expose it through a proxy, tunnel or production host.
 
 - **Live reference:** All Anatomy drawing starts off. **Show body reference** enables a procedural limb and torso guide only while Motion is already running. The separate muscle guide is illustrative; it does not report activation, force, injury, or additional measured angles. Start/Stop remain manual. No live head or hand meshes are supplied.
-- **Study:** **Open Study** works without a camera. Entering from live Motion releases the camera; a pending permission request must settle first. Returning does not restart capture. The atlas and four-question practical use original fictional models and text alternatives, not an educator-reviewed human anatomy source.
-- **Replay:** This checkpoint does not enable visual replay or store Anatomy sidecars. Motion recording, base sessions, video and exports remain unchanged.
+- **Study:** **Open Study** works without a camera. Entering from live Motion releases the camera; a pending permission request must settle first. Returning does not restart capture. Across a Study visit or an unexpected camera disconnect, existing recordings still save, but a late save will not open replay or repaint the live stage. Use **Sessions** to select a saved recording yourself. The atlas and four-question practical use original fictional models and text alternatives, not an educator-reviewed human anatomy source.
+- **Replay:** The bounded v1 transform codec, local adapter and detached replay reference are implemented as components. The existing recorder, base storage, video and exports are unchanged. The preview does not collect or persist visual sidecars from stock sessions, which cannot prove exact base-record ownership across all writers.
 
 ## Checks and limits
 
@@ -25,4 +25,10 @@ node --unhandled-rejections=strict --test "apps/kinelab-motion/tests/anatomy-dev
 python3 -I -B apps/kinelab-motion/tests/test_anatomy_development_serve.py
 ```
 
-These do not qualify a physical camera, browser/device behavior, accessibility, licensed assets, SDK egress, performance, or release. [T01's desktop baseline procedure](t01-desktop.md) is separate; it still needs an authorized physical-camera run. Asset rights and exact-model review (T02), SDK/runtime qualification (T03), and T34–T36 remain open. No deployment is authorized by this preview.
+The focused lifecycle browser check uses Python Playwright with a Chromium browser and an isolated, route-fulfilled context. Set `KINELAB_FIXTURE_CHROME` to a local Chrome or Edge executable if not using Playwright's installed Chromium. It uses generated frames, not camera permission or real SDK inference:
+
+```sh
+python -B apps/kinelab-motion/tests/test_anatomy_development_lifecycle_browser.py
+```
+
+These checks do not qualify a physical camera, supported devices, accessibility, licensed assets, SDK egress, performance, or release. [T01's desktop baseline procedure](t01-desktop.md) is separate; it still needs an authorized physical-camera run. Asset rights and exact-model review (T02), SDK/runtime qualification (T03), and T34–T36 remain open. No deployment is authorized by this preview.

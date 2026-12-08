@@ -3,7 +3,7 @@ import { createStudyInterlock } from './dev-study-interlock.mjs';
 
 /** Mount only after the loopback server marks the entry. No settings are persisted here. */
 export function mountDevelopmentPreview({
-  anchor, canvas, video, cameraState, stopLive, onError, onVisualFrame, allowVisualFrame,
+  anchor, canvas, video, cameraState, stopLive, onStudyEntered, onError, onVisualFrame, allowVisualFrame,
   makeLiveBridge = createDevelopmentLiveBridge,
   loadStudy = () => import('./dev-study-panel.mjs'),
 } = {}) {
@@ -161,6 +161,8 @@ export function mountDevelopmentPreview({
       }
       current = { lease, view: null };
       study = current;
+      // Retire non-camera writers at entry, including when Motion was idle.
+      onStudyEntered?.();
       loading.hidden = false;
       dialog.showModal();
       closeButton.focus();

@@ -313,11 +313,18 @@ let anatomyBridge = null;
 let anatomyFactory; // undefined before import; null while pending, failed, or consumed.
 let anatomyDevPreview = null;
 let anatomyDevPendingPermissions = 0;
+let unwatchAnatomyDevCamera = null;
+let anatomyStageEpoch = 0;
+let replayStageEpoch = 0;
 // Only the opt-in loopback server can mark the entry. Neither persisted settings
 // nor query strings/fragments can load this development surface.
 const anatomyDevPage = globalThis.location?.protocol === 'http:' &&
   globalThis.location.hostname === '127.0.0.1' && window.top === window &&
   document.head?.querySelector('meta[name="kinelab-anatomy-dev"][content="local-preview-v1"]') != null;
+
+function mayPresentReplay(epoch) {
+  return !anatomyDevPage || (epoch === anatomyStageEpoch && !anatomyDevPreview?.blocksCamera);
+}
 
 function reportAnatomyError(error) {
   try { console.warn('Anatomy preview unavailable:', error); } catch { /* Diagnostics only. */ }
@@ -919,6 +926,31 @@ function clearMetricsUI() {
   updateTrackingHUD('waiting');
 }
 
+// Only the marked preview observes device loss; it uses Motion's same teardown
+// and never restarts capture. An already-retired track cannot stop a later camera.
+function watchDevelopmentCamera(stream, token) {
+  const tracks = stream.getVideoTracks();
+  function ended() {
+    if (appState.stream !== stream || appState.sessionToken !== token) return;
+    stopCamera();
+    retireDevelopmentStage();
+    announce('Camera disconnected. Start it manually to resume live Motion.', true);
+  }
+  unwatchAnatomyDevCamera = () => {
+    for (const track of tracks) track.removeEventListener('ended', ended);
+  };
+  for (const track of tracks) track.addEventListener('ended', ended);
+  if (tracks.length === 0 || tracks.some(track => track.readyState === 'ended')) ended();
+  return token === appState.sessionToken;
+}
+
+function retireDevelopmentStage() {
+  anatomyStageEpoch++;
+  overlay.clear();
+  clearMetricsUI();
+  renderSymmetry({});
+}
+
 function stopCamera() {
   // Report a rep that was still settling when the camera stopped.
   const pendingRep = repTracker.flush();
@@ -941,6 +973,8 @@ function stopCamera() {
     stopRecording();
   }
 
+  unwatchAnatomyDevCamera?.();
+  unwatchAnatomyDevCamera = null;
   for (const track of appState.stream?.getTracks() ?? []) {
     track.stop();
   }
@@ -1025,6 +1059,7 @@ async function startCamera() {
     }
 
     appState.stream = stream;
+    if (anatomyDevPage && !watchDevelopmentCamera(stream, currentToken)) return;
     nodes.video.srcObject = stream;
 
     const isMirrored = cfg.camera.mirroring === 'on' ||
@@ -1130,14 +1165,14 @@ function startRecording() {
 function stopRecording() {
   if (appState.stoppingRecording) return appState.stoppingRecording;
   nodes.recordBtn.disabled = true;
-  appState.stoppingRecording = finishRecording().finally(() => {
+  appState.stoppingRecording = finishRecording(anatomyStageEpoch).finally(() => {
     appState.stoppingRecording = null;
     nodes.recordBtn.disabled = !appState.active;
   });
   return appState.stoppingRecording;
 }
 
-async function finishRecording() {
+async function finishRecording(stageEpoch) {
   clearInterval(appState.recTimerInterval);
   nodes.recIndicator.hidden = true;
   nodes.recordBtn.classList.remove('is-recording');
@@ -1162,7 +1197,9 @@ async function finishRecording() {
   }
   updateSessionsList();
   announce(`Session recorded: ${sessionData.frameCount} frames, ${sessionData.finalReps} reps saved.`);
-  await loadSessionForPlayback(sessionData.id);
+  // Saving is independent of presenting replay. Late saves cannot reclaim
+  // the stage after Study entry or involuntary source loss.
+  if (mayPresentReplay(stageEpoch)) await loadSessionForPlayback(sessionData.id);
 }
 
 function fillSelect(select, items, placeholder = null) {
@@ -1288,9 +1325,12 @@ function renderRepResults(reps, profile) {
 }
 
 async function loadSessionForPlayback(sessionId) {
+  const stageEpoch = anatomyStageEpoch;
+  if (!mayPresentReplay(stageEpoch)) return;
   const fullSession = storage.getSession(sessionId);
   if (!fullSession) return;
 
+  replayStageEpoch = stageEpoch;
   appState.currentSessionViewing = fullSession;
   player.loadSession(fullSession);
   nodes.activeSessionTitle.textContent = `${fullSession.exerciseId.toUpperCase()} · ${fullSession.frameCount} frames`;
@@ -1388,6 +1428,7 @@ async function loadSessionForPlayback(sessionId) {
   });
 
   updateSessionsList();
+  if (!mayPresentReplay(stageEpoch)) return;
   nodes.analyticsDrawer.hidden = false;
   nodes.analyticsDrawer.scrollIntoView({ behavior: 'smooth' });
 }
@@ -1417,8 +1458,9 @@ player.subscribe((frame, isPlaying) => {
     mirrored: false,
   });
 
-  // Also draw on main canvas if live camera is not running
-  if (!appState.active) {
+  // A retired replay selection still renders on its own canvas. Only a new
+  // session load can claim the idle Motion stage again.
+  if (!appState.active && mayPresentReplay(replayStageEpoch)) {
     overlay.render({
       landmarks: frame.landmarks,
       angles: frame.angles,
@@ -1814,6 +1856,7 @@ if (anatomyDevPage && nodes.stage && nodes.anatomyCanvas && nodes.video) {
         return appState.active || appState.stream || nodes.video.srcObject ? 'live' : 'idle';
       },
       stopLive: stopCamera,
+      onStudyEntered: retireDevelopmentStage,
       onError: () => reportAnatomyError('Local development component unavailable'),
     });
     anatomyBridge = anatomyDevPreview;
