@@ -70,6 +70,9 @@ export function mountDevelopmentPreview({
   const muscles = labeled(controls, 'input', 'Show illustrative muscle groups');
   muscles.type = 'checkbox';
   muscles.checked = false;
+  const joints = labeled(controls, 'input', 'Show measured joint labels');
+  joints.type = 'checkbox';
+  joints.checked = false;
   const opacity = labeled(controls, 'input', 'Reference opacity');
   Object.assign(opacity, { type: 'range', min: '0', max: '1', step: '.05', value: '.5' });
   const quality = labeled(controls, 'select', 'Reference detail');
@@ -116,7 +119,7 @@ export function mountDevelopmentPreview({
       else describeBudget();
     },
     readOptions() {
-      return { body: body.checked === true, torso: true, muscles: muscles.checked === true,
+      return { body: body.checked === true, torso: true, muscles: muscles.checked === true, joints: joints.checked === true,
         quality: quality.value, mirrored: video.style.transform === 'scaleX(-1)' };
     },
   });
@@ -297,7 +300,7 @@ export function mountDevelopmentPreview({
     if (study) restoreMotion(study, false);
     else void updateLive();
   };
-  for (const input of [opacity, quality, muscles]) input.addEventListener('change', visibilityChanged);
+  for (const input of [opacity, quality, muscles, joints]) input.addEventListener('change', visibilityChanged);
   body.addEventListener('change', () => {
     if (!body.checked) budgetTier = null;
     void updateLive();
@@ -318,6 +321,7 @@ export function mountDevelopmentPreview({
   return Object.freeze({
     get blocksCamera() { return interlock.blocksCamera; },
     get ready() { return workAllowed() && bridge.ready; },
+    get wantsJointLabels() { return joints.checked === true && workAllowed() && bridge.ready; },
     sync(state) {
       if (disposed) return Promise.resolve(false);
       live = { active: state.active === true, sessionToken: state.sessionToken };

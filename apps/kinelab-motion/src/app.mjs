@@ -324,6 +324,10 @@ const anatomyDevPage = globalThis.location?.protocol === 'http:' &&
   globalThis.location.hostname === '127.0.0.1' && window.top === window &&
   document.head?.querySelector('meta[name="kinelab-anatomy-dev"][content="local-preview-v1"]') != null;
 
+// A source stamp may be slightly ahead of the readback clock. Do not turn
+// an unobserved interval into a zero or discard the underlying Motion attempt.
+const observedStageMs = value => Number.isFinite(value) && value >= 0 ? value : null;
+
 function openDevelopmentTimingTaps(emit) {
   if (!anatomyDevPage || !appState.active || anatomyTimingTap || typeof emit !== 'function') return null;
   const video = nodes.video;
@@ -738,7 +742,7 @@ function frameLoop(callbackTime) {
     const clock = appState.pendingOverlay.clock;
     perf.recordPipelineLatency('overlay', latency, clock);
     if (anatomyTimingOverlay) {
-      anatomyTimingTap?.record('overlay', { attemptId: anatomyTimingOverlay, clock, ms: latency });
+      anatomyTimingTap?.record('overlay', { attemptId: anatomyTimingOverlay, clock, ms: observedStageMs(latency) });
       anatomyTimingOverlay = null;
     }
     appState.pendingOverlay = null;
@@ -807,8 +811,8 @@ function processFrame(video, callNow, metadata) {
     const landmarksMs = performance.now() - now;
     perf.recordPipelineLatency('landmarks', landmarksMs, frame.clock);
     if (attempt) {
-      attempt.detectMs = perf.lastLatencyMs;
-      attempt.landmarksMs = landmarksMs;
+      attempt.detectMs = observedStageMs(perf.lastLatencyMs);
+      attempt.landmarksMs = observedStageMs(landmarksMs);
       attempt.poseDetected = !!rawResult.landmarks;
     }
 
@@ -931,10 +935,15 @@ function processFrame(video, callNow, metadata) {
   if (!anatomyBridge || !appState.active || sessionToken !== appState.sessionToken) return;
   try {
     if (anatomyBridge.ready) {
-      anatomyBridge.offerBody({
+      const packet = {
         sessionToken, timeMs: frame.timeMs, width: video.videoWidth, height: video.videoHeight,
         image: smoothedLandmarks, world: constrainedWorldLandmarks, quality,
-      });
+      };
+      if (quality !== 'lost' && anatomyDevPreview?.wantsJointLabels) {
+        packet.measuredLabels = Object.freeze(Object.fromEntries(
+          ANGLE_DEFINITIONS.map(({ key }) => [key, formatAngle(key, appState.lastAngles[key])])));
+      }
+      anatomyBridge.offerBody(packet);
     }
   } catch (error) {
     disableAnatomyBridge(error);

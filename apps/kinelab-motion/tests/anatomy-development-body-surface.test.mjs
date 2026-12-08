@@ -298,6 +298,21 @@ test('visual frame is detached, transform-only, in source order and accepted by 
   assert.equal(f.frames.length, 1); // Image-only drawing is not an exportable world pose.
 });
 
+test('a changed measured label cannot keep presenting the earlier reading between budget slots', () => {
+  const f = fixture({ readOptions: () => ({ joints: true }) });
+  const reading = (value) => Object.freeze({ leftKnee: value });
+  assert.equal(f.surface.draw({ config: active, nowMs: 100, observations: [makePose()], measuredLabels: reading('64°') }), true);
+  assert.ok(f.commands('fillText').some(([, text]) => text === 'L knee 64°'));
+  const clears = f.commands('clearRect').length;
+  assert.equal(f.surface.draw({ config: active, nowMs: 110, observations: [makePose({ id: 2, time: 110 })],
+    measuredLabels: reading('92°') }), false);
+  assert.equal(f.commands('clearRect').length, clears + 1);
+  assert.equal(f.surface.draw({ config: active, nowMs: 210, observations: [makePose({ id: 3, time: 210 })],
+    measuredLabels: reading('92°') }), true);
+  assert.ok(f.commands('fillText').some(([, text]) => text === 'L knee 92°'));
+  assert.equal(Object.hasOwn(f.frames.at(-1), 'measuredLabels'), false);
+});
+
 test('body draws with only reliable, in-frame image pairs and suppresses unbounded transform translations', () => {
   const f = fixture();
   const image = { 11: [0.25, 0.25], 13: [0.125, 0.5], 15: [-0.25, 0.5],

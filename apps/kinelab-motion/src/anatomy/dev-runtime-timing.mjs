@@ -27,7 +27,7 @@ function eventData(kind, input) {
     if (!d || !Object.hasOwn(d, 'value')) return null;
     const value = d.value;
     if (key === 'clock' ? !CLOCKS.includes(value) : key === 'attemptId' ? !count(value) :
-      key.endsWith('Ms') || key === 'ms' ? !(value === null && key !== 'ms' || finite(value)) :
+      key.endsWith('Ms') || key === 'ms' ? !(value === null || finite(value)) :
         !(bool(value) || key === 'tracking' && value === null)) return null;
     out[key] = value;
   }
@@ -58,6 +58,8 @@ export function createRuntimeTiming({ clock = () => performance.now(), rawIdenti
         events.length === MAX_EVENTS ? 'EVENT_LIMIT' : null;
       if (omission) { issues.add(omission); return false; }
       if (kind === 'identity-changed') issues.add('IDENTITY_CHANGED');
+      if ((kind === 'attempt' && (data.detectMs === null || data.landmarksMs === null)) ||
+          (kind === 'overlay' && data.ms === null)) issues.add('UNOBSERVED_STAGE');
       events.push(Object.freeze({ kind, atMs, data: Object.freeze(data) }));
       last = atMs;
       return true;

@@ -8,6 +8,7 @@ export function createDevelopmentLiveBridge({
   let rendering = false;
   let ownsVisiblePixels = false;
   let requestedHidden = false;
+  let measurement = null;
   const hideCanvas = hidden => { if (canvas?.hidden !== hidden) canvas.hidden = hidden; };
   // The shared bridge sees fresh evidence, not whether optional work painted.
   // Hide immediately on retirement; publish visible only when both agree.
@@ -30,7 +31,9 @@ export function createDevelopmentLiveBridge({
       }
       return {
         draw(packet) {
-          const result = surface.draw(packet);
+          const current = measurement;
+          const eligible = current && packet.observations.some(observation => observation === current.observation);
+          const result = surface.draw(eligible ? { ...packet, measuredLabels: current.labels } : packet);
           ownsVisiblePixels = result === true;
           return result;
         },
@@ -41,8 +44,17 @@ export function createDevelopmentLiveBridge({
   });
   return Object.freeze({
     get ready() { return bridge.ready; },
-    sync: bridge.sync,
-    offerBody: bridge.offerBody,
+    sync(state) {
+      if (state?.active !== true || state.config?.enabled !== true || state.sessionToken !== measurement?.observation.sessionToken) {
+        measurement = null;
+      }
+      return bridge.sync(state);
+    },
+    offerBody(sample) {
+      const observation = bridge.offerBody(sample);
+      if (observation) measurement = sample.measuredLabels && observation.quality !== 'lost'
+        ? { observation, labels: sample.measuredLabels } : null;
+    },
     render(nowMs) {
       if (rendering || !bridge.ready) return;
       rendering = true;
@@ -54,6 +66,6 @@ export function createDevelopmentLiveBridge({
         hideCanvas(requestedHidden || !ownsVisiblePixels || !bridge.ready);
       }
     },
-    dispose: bridge.dispose,
+    dispose() { measurement = null; bridge.dispose(); },
   });
 }

@@ -30,14 +30,35 @@ export const FilesetResolver = { forVisionTasks: async () => ({}) };
 export const PoseLandmarker = { createFromOptions: async () => ({
   detectForVideo() {
     window.fixture.detections++;
-    return { landmarks: window.fixture.poseLost ? [] : [window.fixture.points] };
+    return { landmarks: window.fixture.poseLost ? [] : [window.fixture.points],
+      worldLandmarks: window.fixture.teaching && !window.fixture.poseLost ? [window.fixture.points] : [] };
   },
   close() {},
 }) };
 '''
 INIT = '''
 const points = POINTS.map(([x,y,z,visibility]) => ({x,y,z,visibility,presence:1}));
-window.fixture = { points, detections: 0, streams: [], pendingStop: null, drawerScrolls: 0 };
+window.fixture = { points, detections: 0, streams: [], pendingStop: null, drawerScrolls: 0, annotations: [] };
+const clock = performance.now.bind(performance);
+const requestVideoFrame = HTMLVideoElement.prototype.requestVideoFrameCallback;
+let frozenCallbackClock = null;
+performance.now = () => frozenCallbackClock ?? clock();
+HTMLVideoElement.prototype.requestVideoFrameCallback = function (cb) {
+  return requestVideoFrame.call(this, (now, data) => {
+    // Default synthetic fixtures use the unambiguous callback clock. The
+    // future-clock case exercises a valid sub-ms source stamp ahead of readback.
+    const { captureTime, presentationTime, ...metadata } = data;
+    if (!window.fixture.futureClock) return cb(now, metadata);
+    frozenCallbackClock = clock();
+    try { cb(now, { ...metadata, captureTime: frozenCallbackClock + .75 }); }
+    finally { frozenCallbackClock = null; }
+  });
+};
+const fillText = CanvasRenderingContext2D.prototype.fillText;
+CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+  if (this.canvas.id === 'anatomy-canvas' && window.fixture.annotations.length < 256) window.fixture.annotations.push(text);
+  return fillText.call(this, text, ...args);
+};
 const scroll = Element.prototype.scrollIntoView;
 Element.prototype.scrollIntoView = function (...args) {
   if (this.id === 'analytics-drawer') window.fixture.drawerScrolls++;
@@ -307,7 +328,7 @@ localStorage.setItem('kinelab_session_data_' + saved.id, JSON.stringify(saved));
         expect(page.locator('#anatomy-canvas')).to_be_visible()
         on = take_sample()
         self.assertIs(on['initialOptionalEnabled'], True)
-        self.assertIn('anatomy-draw', {e['kind'] for e in on['events']})
+        self.assertIn('anatomy-draw', {e['kind'] for e in on['events']}, on['issues'])
         self.assertEqual(page.evaluate('fixture.streams.length'), 1)
         expect(page.locator('#capture-label')).to_have_text('LIVE')
         self.assertEqual(page.evaluate("localStorage.getItem('kinelab_sessions_index_v1')"), None)
@@ -340,6 +361,50 @@ localStorage.setItem('kinelab_session_data_' + saved.id, JSON.stringify(saved));
         fresh = json.loads(result.input_value())
         self.assertEqual(fresh['issues'], [])
         self.assertEqual(next(e['data']['attemptId'] for e in fresh['events'] if e['kind'] == 'attempt'), 1)
+
+    def test_timing_retains_attempt_when_frame_clock_is_ahead_of_the_stage(self):
+        page = self.open_app()
+        page.evaluate('fixture.futureClock = true')
+        self.start_live(page)
+        page.get_by_role('button', name='Start timing sample').click()
+        finish = page.get_by_role('button', name='Finish timing sample')
+        expect(finish).to_be_enabled()
+        after = page.evaluate('fixture.detections + 4')
+        page.wait_for_function('count => fixture.detections >= count', arg=after)
+        finish.click()
+        sample = json.loads(page.get_by_label('Local timing sample').input_value())
+        attempts = [e['data'] for e in sample['events'] if e['kind'] == 'attempt']
+        self.assertGreaterEqual(len(attempts), 3, sample['issues'])
+        self.assertTrue(all(x['clock'] == 'capture' and x['landmarksMs'] is None and x['coreFrame'] for x in attempts))
+        self.assertIn('UNOBSERVED_STAGE', sample['issues'])
+        expect(page.locator('#capture-label')).to_have_text('LIVE')
+
+    def test_joint_teaching_uses_stock_readings_and_hides_on_loss(self):
+        page = self.open_app()
+        page.evaluate('fixture.teaching = true')
+        self.start_live(page)
+        body = page.get_by_label('Show body reference')
+        labels = page.get_by_label('Show measured joint labels')
+        muscles = page.get_by_label('Show illustrative muscle groups')
+        expect(labels).not_to_be_checked()
+        expect(muscles).not_to_be_checked()
+        knee = page.locator('#angle-list .angle-row').filter(has_text='LEFT KNEE').locator('.angle-value')
+        stock = knee.inner_text()
+        self.assertRegex(stock, r'^\d+°$')
+        reps = page.locator('#rep-count').inner_text()
+        body.check()
+        expect(page.locator('#anatomy-canvas')).to_be_visible()
+        self.assertEqual(page.evaluate('fixture.annotations'), [])
+        labels.check()
+        muscles.check()
+        page.wait_for_function('text => fixture.annotations.includes(text)', arg='L knee ' + stock)
+        page.wait_for_function("() => fixture.annotations.some(x => x === 'L deltoid group') && "
+                               "fixture.annotations.some(x => x === 'Trunk wall group')")
+        expect(knee).to_have_text(stock)
+        expect(page.locator('#rep-count')).to_have_text(reps)
+        page.evaluate('fixture.poseLost = true')
+        expect(page.locator('#anatomy-canvas')).to_be_hidden()
+        expect(page.locator('#capture-label')).to_have_text('LIVE')
 
     def test_unmarked_motion_keeps_ordinary_replay(self):
         page = self.open_app(marked=False, seed=True)
