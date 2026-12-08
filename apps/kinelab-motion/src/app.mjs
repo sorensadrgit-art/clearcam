@@ -55,6 +55,7 @@ const nodes = {
   // Stage & Video
   video: el('camera-video'),
   canvas: el('pose-canvas'),
+  anatomyCanvas: el('anatomy-canvas'),
   stage: el('video-stage'),
   followLayer: el('follow-layer'),
   empty: el('stage-empty'),
@@ -307,11 +308,55 @@ function renderReplayTelemetry(frame) {
   });
   renderSymmetry(frame.angles);
 }
+
+let anatomyBridge = null;
+let anatomyFactory; // undefined before import; null while pending, failed, or consumed.
+
+function reportAnatomyError(error) {
+  try { console.warn('Anatomy preview unavailable:', error); } catch { /* Diagnostics only. */ }
+}
+
+function disableAnatomyBridge(error) {
+  const bridge = anatomyBridge;
+  anatomyBridge = null;
+  try { bridge?.dispose(); } catch (cleanupError) { reportAnatomyError(cleanupError); }
+  if (nodes.anatomyCanvas) nodes.anatomyCanvas.hidden = true;
+  reportAnatomyError(error);
+}
+
+function syncAnatomy() {
+  try {
+    const { active, sessionToken } = appState;
+    const config = settings.get().anatomy;
+    if (!anatomyBridge) {
+      if (active !== true || config?.enabled !== true || config.mode !== 'anatomy' ||
+          !nodes.anatomyCanvas || !nodes.video) return;
+      if (anatomyFactory === undefined) {
+        anatomyFactory = null;
+        void import('./anatomy/app-bridge.mjs').then(({ createAnatomyAppBridge }) => {
+          if (typeof createAnatomyAppBridge !== 'function') throw new TypeError('Missing Anatomy app bridge');
+          anatomyFactory = createAnatomyAppBridge;
+          syncAnatomy(); // The camera generation or opt-in may have changed while loading.
+        }).catch(reportAnatomyError);
+      }
+      if (!anatomyFactory) return;
+      const createBridge = anatomyFactory;
+      anatomyFactory = null;
+      // Deliberately no renderer factory in this candidate.
+      anatomyBridge = createBridge({ canvas: nodes.anatomyCanvas, video: nodes.video, onError: reportAnatomyError });
+    }
+    void anatomyBridge.sync({ active, sessionToken, config });
+  } catch (error) {
+    disableAnatomyBridge(error);
+  }
+}
+
 applyAngleConvention(settings.get().overlays.angleConvention);
 settings.subscribe(cfg => {
   if (cfg?.overlays?.angleConvention && cfg.overlays.angleConvention !== getAngleConvention()) {
     applyAngleConvention(cfg.overlays.angleConvention);
   }
+  syncAnatomy();
 });
 
 function announce(message, isError = false) {
@@ -636,6 +681,13 @@ function frameLoop() {
     perf.recordPipelineLatency('overlay', performance.now() - appState.pendingOverlay.timeMs, appState.pendingOverlay.clock);
     appState.pendingOverlay = null;
   }
+  if (anatomyBridge) {
+    try {
+      if (anatomyBridge.ready) anatomyBridge.render(now);
+    } catch (error) {
+      disableAnatomyBridge(error);
+    }
+  }
 
   // 2. Fallback inference scheduling: poll for a new video frame (bounded at ~35 FPS).
   if (appState.useVideoFrameCallback) return;
@@ -669,6 +721,7 @@ function onVideoFrame(token, metadata) {
  * @param {Object|null} metadata VideoFrameCallbackMetadata, or null when polling
  */
 function processFrame(video, callNow, metadata) {
+  const sessionToken = appState.sessionToken;
   const cfg = settings.get();
   appState.lastInferenceAt = callNow;
   // Pipeline time is the frame's capture time when the browser reports it, so filter dt,
@@ -678,6 +731,7 @@ function processFrame(video, callNow, metadata) {
   const now = frame.timeMs;
 
   const tStart = perf.startInference();
+  let smoothedLandmarks, constrainedWorldLandmarks, quality;
   try {
     const rawResult = runner.detectForVideo(video, now);
     perf.endInference(tStart);
@@ -711,7 +765,7 @@ function processFrame(video, callNow, metadata) {
 
     // 1 Euro and Outlier Filtering on 2D image coordinates
     filter.setVisibilityThreshold(cfg.tracking.confidenceThreshold);
-    const smoothedLandmarks = filter.filter(rawResult.landmarks, now);
+    smoothedLandmarks = filter.filter(rawResult.landmarks, now);
 
     const bounds = subjectBounds(smoothedLandmarks, cfg.tracking.confidenceThreshold);
     runner.setSubjectExtent(bounds ? bounds.bottom - bounds.top : null);
@@ -720,7 +774,7 @@ function processFrame(video, callNow, metadata) {
     // 3D world landmarks: temporal smoothing (depth is the noisiest axis), then
     // the bone-length constraint.
     worldFilter.setVisibilityThreshold(cfg.tracking.confidenceThreshold);
-    let constrainedWorldLandmarks = rawResult.worldLandmarks;
+    constrainedWorldLandmarks = rawResult.worldLandmarks;
     if (rawResult.worldLandmarks) {
       constrainedWorldLandmarks = kinematicFilter.filter(worldFilter.filter(rawResult.worldLandmarks, now), now);
     } else {
@@ -730,7 +784,7 @@ function processFrame(video, callNow, metadata) {
     appState.lastView = view;
 
     const activeExerciseId = cfg.exercise.activeExercise || 'squat';
-    const quality = trackingStatus(smoothedLandmarks, cfg.tracking.confidenceThreshold, activeExerciseId);
+    quality = trackingStatus(smoothedLandmarks, cfg.tracking.confidenceThreshold, activeExerciseId);
     const tilt = deviceLevel.tilt();
     appState.lastTilt = tilt;
     const framing = defaultFramingAssistant.evaluate(smoothedLandmarks, activeExerciseId, {
@@ -787,6 +841,19 @@ function processFrame(video, callNow, metadata) {
     console.error('Pose inference failed:', error);
     stopCamera();
     announce('Inference stopped due to an error. Select Full model and restart.', true);
+    return;
+  }
+
+  if (!anatomyBridge || !appState.active || sessionToken !== appState.sessionToken) return;
+  try {
+    if (anatomyBridge.ready) {
+      anatomyBridge.offerBody({
+        sessionToken, timeMs: frame.timeMs, width: video.videoWidth, height: video.videoHeight,
+        image: smoothedLandmarks, world: constrainedWorldLandmarks, quality,
+      });
+    }
+  } catch (error) {
+    disableAnatomyBridge(error);
   }
 }
 
@@ -847,6 +914,7 @@ function stopCamera() {
   appState.sessionToken++;
   appState.active = false;
   appState.starting = false;
+  if (anatomyBridge) syncAnatomy();
   window.cancelAnimationFrame(appState.raf);
   appState.raf = 0;
   if (appState.vfcHandle && typeof nodes.video.cancelVideoFrameCallback === 'function') {
@@ -968,6 +1036,7 @@ async function startCamera() {
       appState.frameSampler = new FrameSampler(appState.FRAME_INTERVAL_MS);
       appState.vfcHandle = nodes.video.requestVideoFrameCallback((_, m) => onVideoFrame(token, m));
     }
+    syncAnatomy();
     frameLoop();
   } catch (error) {
     if (currentToken !== appState.sessionToken) return;

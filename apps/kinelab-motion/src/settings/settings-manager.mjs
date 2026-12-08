@@ -49,6 +49,11 @@ export class SettingsManager {
       overlays: { ...this.current.overlays, ...(partial.overlays || {}) },
       exercise: { ...this.current.exercise, ...(partial.exercise || {}) },
       privacy: { ...this.current.privacy, ...(partial.privacy || {}) },
+      anatomy: {
+        ...this.current.anatomy,
+        ...partial.anatomy,
+        layers: { ...this.current.anatomy?.layers, ...partial.anatomy?.layers },
+      },
     };
     this.current = validateSettings(merged);
     this.save();

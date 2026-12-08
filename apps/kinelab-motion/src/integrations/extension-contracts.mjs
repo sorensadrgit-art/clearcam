@@ -10,6 +10,7 @@ export const FEATURE_FLAGS = Object.freeze({
   THREE_VRM_AVATAR: 'three_vrm_avatar',
   MOVEMENT_CHALLENGES: 'movement_challenges',
   MOTION_PAINTING: 'motion_painting',
+  ANATOMY_VISION: 'anatomy_vision',
 });
 
 /**
@@ -48,6 +49,7 @@ export class ExtensionManager {
       [FEATURE_FLAGS.THREE_VRM_AVATAR, false],
       [FEATURE_FLAGS.MOVEMENT_CHALLENGES, false],
       [FEATURE_FLAGS.MOTION_PAINTING, false],
+      [FEATURE_FLAGS.ANATOMY_VISION, false],
     ]);
     this.extensions = new Map();
   }
@@ -57,7 +59,7 @@ export class ExtensionManager {
   }
 
   setFeatureEnabled(flag, enabled) {
-    this.flags.set(flag, Boolean(enabled));
+    this.flags.set(flag, flag === FEATURE_FLAGS.ANATOMY_VISION ? enabled === true : Boolean(enabled));
   }
 
   registerExtension(type, extension) {

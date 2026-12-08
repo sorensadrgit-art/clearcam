@@ -2,7 +2,7 @@
  * Settings schema, validation rules, and default preferences.
  */
 
-export const SETTINGS_VERSION = 4;
+export const SETTINGS_VERSION = 5;
 export const STORAGE_KEY = 'kinelab_motion_settings_v2';
 
 function deepFreeze(obj) {
@@ -51,7 +51,37 @@ export const DEFAULT_SETTINGS = deepFreeze({
     localProcessingOnly: true,
     recordingMode: 'manual', // 'off' | 'manual'
   },
+  anatomy: {
+    enabled: false,
+    mode: 'motion',
+    layers: { skull: true, jaw: false, brain: false, facialMuscles: false, eyes: false, hands: true },
+    style: 'xray',
+    opacity: 0.5,
+    replayConsent: false,
+  },
 });
+
+function validateAnatomy(raw) {
+  const defaults = DEFAULT_SETTINGS.anatomy;
+  const input = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const enabled = Object.hasOwn(input, 'enabled') && input.enabled === true;
+  const requestedLayers = input.layers ?? {};
+  const layers = { ...defaults.layers };
+  for (const layer of Object.keys(layers)) {
+    if (Object.hasOwn(requestedLayers, layer) && typeof requestedLayers[layer] === 'boolean') {
+      layers[layer] = requestedLayers[layer];
+    }
+  }
+  const { mode, style, opacity } = input;
+  return {
+    enabled,
+    mode: enabled && ['motion', 'anatomy', 'study'].includes(mode) ? mode : defaults.mode,
+    layers,
+    style: ['xray', 'solid'].includes(style) ? style : defaults.style,
+    opacity: Number.isFinite(opacity) && opacity >= 0 && opacity <= 1 ? opacity : defaults.opacity,
+    replayConsent: enabled && Object.hasOwn(input, 'replayConsent') && input.replayConsent === true,
+  };
+}
 
 /**
  * Returns a fresh, mutable deep copy of the defaults. A shallow spread of
@@ -147,6 +177,14 @@ export function validateSettings(raw) {
       : DEFAULT_SETTINGS.privacy.recordingMode,
   };
 
+  // Older settings never carried a recognized Anatomy opt-in. Unknown future versions
+  // also stay off until their format is explicitly supported.
+  const anatomy = validateAnatomy(
+    Object.hasOwn(raw, 'version') && raw.version === SETTINGS_VERSION && Object.hasOwn(raw, 'anatomy')
+      ? raw.anatomy
+      : undefined,
+  );
+
   return {
     version: SETTINGS_VERSION,
     camera,
@@ -154,5 +192,6 @@ export function validateSettings(raw) {
     overlays,
     exercise,
     privacy,
+    anatomy,
   };
 }
