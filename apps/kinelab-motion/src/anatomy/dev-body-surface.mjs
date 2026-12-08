@@ -166,7 +166,7 @@ async function ignoreRejection(result) {
 /** Caller-ticked Canvas2D layer. The caller owns the video, loop and DOM visibility. */
 export function createDevelopmentBodySurface({
   canvas, video, sessionToken, cancellation, readOptions, onVisualFrame, allowVisualFrame,
-  clock = () => performance.now(),
+  onBudgetTier, clock = () => performance.now(),
 } = {}) {
   if (!video || typeof canvas?.getContext !== 'function' || !Number.isSafeInteger(sessionToken) ||
       sessionToken < 0 || cancellation?.aborted) return null;
@@ -175,6 +175,7 @@ export function createDevelopmentBodySurface({
   const emitterConfigured = typeof onVisualFrame === 'function' && typeof allowVisualFrame === 'function';
   let budget = createOptionalBudget();
   let preference;
+  let reportedTier;
   let unregister;
   let disposed = false;
   let drawing = false;
@@ -265,6 +266,17 @@ export function createDevelopmentBodySurface({
     } catch { return false; }
   }
 
+  function reportBudget(policy) {
+    if (policy.tier !== reportedTier) {
+      reportedTier = policy.tier;
+      try {
+        const result = onBudgetTier?.(policy.tier);
+        if (result != null) void ignoreRejection(result);
+      } catch { /* UI diagnostics cannot affect Motion or the draw. */ }
+    }
+    return policy;
+  }
+
   function draw(packet) {
     if (drawing) return false;
     if (!ready()) return clear();
@@ -291,16 +303,17 @@ export function createDevelopmentBodySurface({
         // An explicit preference change is a new optional activation, not a camera reset.
         budget.stop(sessionToken);
         budget = createOptionalBudget();
-        budget.begin(sessionToken, requested);
         preference = requested;
+        reportBudget(budget.begin(sessionToken, requested));
       }
       const policy = budget.current();
+      if (!policy.maxSceneItems || !ready()) return clear();
       const body = raw?.body !== false, muscles = raw?.muscles === true;
       const showTorso = body && raw?.torso === true;
       const opacity = Number.isFinite(config.opacity) && config.opacity >= 0 && config.opacity <= 1 ? config.opacity : 0.5;
       const solid = config.style === 'solid';
       const view = readView(canvas, video);
-      if (!policy.maxSceneItems || !(body || muscles) || opacity === 0 || !view) {
+      if (!(body || muscles) || opacity === 0 || !view) {
         viewKey = null;
         return clear();
       }
@@ -343,7 +356,7 @@ export function createDevelopmentBodySurface({
       const bufferWidth = Math.floor(width * dprCap), bufferHeight = Math.floor(height * dprCap);
       clear();
       if ((!items.length && !torso.length) || !topLeft || !bottomRight || bufferWidth < 1 || bufferHeight < 1 || !ready()) {
-        budget.observe(sessionToken, observation.frameId, costNow() - start);
+        reportBudget(budget.observe(sessionToken, observation.frameId, costNow() - start));
         return false;
       }
       if (canvas.width !== bufferWidth) canvas.width = bufferWidth;
@@ -354,7 +367,7 @@ export function createDevelopmentBodySurface({
         torso: torso.map(({ segment }) => segment) };
       painted = picture;
       paintScene(context, items, torso, bounds, bufferWidth / width, bufferHeight / height, options);
-      const after = budget.observe(sessionToken, observation.frameId, costNow() - start);
+      const after = reportBudget(budget.observe(sessionToken, observation.frameId, costNow() - start));
       if (!ready() || painted !== picture || !after.maxSceneItems) return clear();
 
       if (emit && observation.frameId > lastPublishedId && canEmit() && painted === picture && sourceStillMatches(observation)) {

@@ -24,6 +24,7 @@
   padding: 8px 10px;
 }
 .anatomy-development > fieldset > label { display: inline-flex; max-inline-size: 100%; gap: 8px; align-items: center; }
+.anatomy-development > fieldset > button[hidden] { display: none; }
 .anatomy-development > fieldset input[type='range'] { max-inline-size: 110px; }
 .anatomy-development > fieldset input[type='checkbox'] { inline-size: 1.1em; block-size: 1.1em; }
 .anatomy-development__dialog {

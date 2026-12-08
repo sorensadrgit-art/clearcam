@@ -2,7 +2,7 @@ import { createAnatomyAppBridge } from './app-bridge.mjs';
 
 /** Adapt the development surface without changing Motion's observation or controller contracts. */
 export function createDevelopmentLiveBridge({
-  canvas, video, clock = () => performance.now(), onError, readOptions, onVisualFrame, allowVisualFrame,
+  canvas, video, clock = () => performance.now(), onError, readOptions, onVisualFrame, allowVisualFrame, onBudgetTier,
   loadSurface = async () => (await import('./dev-body-surface.mjs')).createDevelopmentBodySurface,
 } = {}) {
   let rendering = false;
@@ -23,7 +23,7 @@ export function createDevelopmentLiveBridge({
     async createRenderer(input) {
       const makeSurface = await loadSurface();
       if (input.cancellation.aborted) return null;
-      const surface = await makeSurface({ ...input, canvas, clock, readOptions, onVisualFrame, allowVisualFrame });
+      const surface = await makeSurface({ ...input, canvas, clock, readOptions, onVisualFrame, allowVisualFrame, onBudgetTier });
       if (!surface || ['draw', 'clear', 'dispose'].some(name => typeof surface[name] !== 'function')) {
         throw new TypeError('Development body surface is unavailable');
       }

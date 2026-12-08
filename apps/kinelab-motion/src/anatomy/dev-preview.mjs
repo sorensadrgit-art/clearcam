@@ -12,6 +12,7 @@ export function mountDevelopmentPreview({
   let disposed = false;
   let live = { active: false, sessionToken: 0 };
   let liveRevision = 0;
+  let budgetTier = null;
   let study = null;
   let studyStyle;
 
@@ -74,6 +75,8 @@ export function mountDevelopmentPreview({
   }
   quality.value = 'auto';
   const liveStatus = status(region, 'Body reference is off.');
+  const resumeReference = button(controls, 'Resume Body reference');
+  resumeReference.hidden = true;
   const studyButton = button(region, 'Open Study');
   studyButton.setAttribute('aria-haspopup', 'dialog');
   const studyStatus = status(region, 'Study does not use the camera.');
@@ -91,6 +94,12 @@ export function mountDevelopmentPreview({
       setText(liveStatus, 'The body reference could not be shown. Turn it off and on to retry.');
       diagnose(error);
     }, onVisualFrame, allowVisualFrame,
+    onBudgetTier(tier) {
+      if (!workAllowed()) return;
+      budgetTier = tier;
+      if (tier === 'suspended') void updateLive(); // Withdraw immediately; only the operator can restore demand.
+      else describeBudget();
+    },
     readOptions() {
       return { body: body.checked === true, torso: true, muscles: muscles.checked === true,
         quality: quality.value, mirrored: video.style.transform === 'scaleX(-1)' };
@@ -103,22 +112,41 @@ export function mountDevelopmentPreview({
     try { void Promise.resolve(onError?.(error)).catch(() => {}); } catch { /* Motion stays available. */ }
   }
 
+  function stageAvailable() {
+    return !interlock.blocksCamera && doc.visibilityState === 'visible';
+  }
+
+  function workAllowed() {
+    return !disposed && live.active && stageAvailable() && body.checked === true &&
+      Number(opacity.value) > 0 && budgetTier !== 'suspended';
+  }
+
+  function describeBudget() {
+    setText(liveStatus, budgetTier === 'low' ? 'Body reference is using reduced detail to protect Motion.' :
+      'The reference appears when body tracking is available.');
+  }
+
   async function updateLive() {
     if (disposed) return false;
     const revision = ++liveRevision;
     const enabled = body.checked === true;
-    const enabledHere = !interlock.blocksCamera && doc.visibilityState === 'visible';
+    const enabledHere = stageAvailable();
     for (const input of [muscles, opacity, quality]) input.disabled = !enabled;
-    const active = live.active && enabledHere;
-    setText(liveStatus, !enabled ? 'Body reference is off.' : !enabledHere ? 'Body reference is paused.' :
-      !active ? 'Start the camera to see the reference.' : bridge.ready ?
-        'The reference appears when body tracking is available.' : 'Preparing the body reference…');
+    const suspended = enabled && budgetTier === 'suspended';
+    resumeReference.hidden = !suspended;
+    resumeReference.disabled = !live.active || !enabledHere;
+    const active = workAllowed();
+    if (active && bridge.ready) describeBudget();
+    else setText(liveStatus, !enabled ? 'Body reference is off.' : suspended ?
+      'Body reference suspended to protect Motion. Resume it manually.' : !enabledHere ? 'Body reference is paused.' :
+      !live.active ? 'Start the camera to see the reference.' : Number(opacity.value) === 0 ?
+        'Body reference is transparent.' : 'Preparing the body reference…');
     try {
       const ready = await bridge.sync({ active, sessionToken: live.sessionToken,
         config: { enabled, mode: enabled ? 'anatomy' : 'motion', opacity: Number(opacity.value) } });
       if (disposed || revision !== liveRevision || !active || !enabled) return false;
-      setText(liveStatus, ready ? 'The reference appears when body tracking is available.' :
-        'The body reference could not be shown. Turn it off and on to retry.');
+      if (ready) describeBudget();
+      else setText(liveStatus, 'The body reference could not be shown. Turn it off and on to retry.');
       return ready;
     } catch (error) {
       if (!disposed && revision === liveRevision) {
@@ -195,7 +223,17 @@ export function mountDevelopmentPreview({
     if (study) restoreMotion(study, false);
     else void updateLive();
   };
-  for (const input of [body, opacity, quality, muscles]) input.addEventListener('change', visibilityChanged);
+  for (const input of [opacity, quality, muscles]) input.addEventListener('change', visibilityChanged);
+  body.addEventListener('change', () => {
+    if (!body.checked) budgetTier = null;
+    void updateLive();
+  });
+  resumeReference.addEventListener('click', () => {
+    if (resumeReference.disabled || budgetTier !== 'suspended' || !body.checked) return;
+    budgetTier = null;
+    void updateLive();
+    body.focus();
+  });
   studyButton.addEventListener('click', openStudy);
   closeButton.addEventListener('click', () => restoreMotion(study));
   dialog.addEventListener('cancel', event => { event.preventDefault(); restoreMotion(study); });
@@ -205,14 +243,14 @@ export function mountDevelopmentPreview({
   void updateLive();
   return Object.freeze({
     get blocksCamera() { return interlock.blocksCamera; },
-    get ready() { return !disposed && bridge.ready; },
+    get ready() { return workAllowed() && bridge.ready; },
     sync(state) {
       if (disposed) return Promise.resolve(false);
       live = { active: state.active === true, sessionToken: state.sessionToken };
       return updateLive();
     },
-    offerBody: bridge.offerBody,
-    render: bridge.render,
+    offerBody(frame) { if (workAllowed()) bridge.offerBody(frame); },
+    render(nowMs) { if (workAllowed()) bridge.render(nowMs); },
     dispose() {
       if (disposed) return;
       disposed = true;
