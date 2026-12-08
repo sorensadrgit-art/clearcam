@@ -3,6 +3,8 @@
  * Features inference resolution decoupling for high FPS and low latency.
  */
 
+import { canReadPoseVideo, confirmPoseInput, preparePoseInput, takePoseInputRequest } from '../anatomy/pose-input-broker.mjs';
+
 export const SDK_VERSION = '1.2.3';
 export const CDN_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${SDK_VERSION}`;
 
@@ -24,6 +26,9 @@ export const INFERENCE_PRESETS = Object.freeze({
 });
 
 export class MediaPipeRunner {
+  #detecting = false;
+  #inputClaim = null;
+
   constructor({
     confidenceThreshold = 0.55,
     preferredModel = 'heavy',
@@ -151,12 +156,19 @@ export class MediaPipeRunner {
   }
 
   _getScaledSource(video) {
+    const claim = this.#inputClaim;
+    if (claim) {
+      if (claim.selected) claim.invalid = true;
+      claim.selected = true;
+    }
     if (this.inferencePreset === 'direct' || typeof document === 'undefined') {
       return video;
     }
 
-    const vw = video.videoWidth || 640;
-    const vh = video.videoHeight || 480;
+    const sourceWidth = video.videoWidth;
+    const sourceHeight = video.videoHeight;
+    const vw = sourceWidth || 640;
+    const vh = sourceHeight || 480;
     const aspect = vw / vh;
 
     let tw;
@@ -180,12 +192,17 @@ export class MediaPipeRunner {
       this.offscreenCanvas.height = th;
     }
 
+    const eligible = claim && !claim.invalid && canReadPoseVideo(video, sourceWidth, sourceHeight);
+    let context, canvas;
     try {
-      this.offscreenCtx.drawImage(video, 0, 0, tw, th);
-      return this.offscreenCanvas;
+      context = this.offscreenCtx;
+      context.drawImage(video, 0, 0, tw, th);
+      canvas = this.offscreenCanvas;
     } catch {
       return video;
     }
+    if (eligible) claim.scaled = { canvas, context, sourceWidth, sourceHeight, width: tw, height: th };
+    return canvas;
   }
 
   /**
@@ -193,16 +210,31 @@ export class MediaPipeRunner {
    * Feeds the scaled inference canvas to minimize GPU texture transfer overhead.
    * @param {HTMLVideoElement} video
    * @param {number} timestampMs
+   * @param {object} [inputRequest] Internal, one-use opt-in from the anatomy broker.
    * @returns {{ landmarks: Array<Object>|null, worldLandmarks: Array<Object>|null }}
    */
-  detectForVideo(video, timestampMs) {
-    if (!this.landmarker) return { landmarks: null, worldLandmarks: null };
-    const source = this._getScaledSource(video);
-    const result = this.landmarker.detectForVideo(source, timestampMs);
-    return {
-      landmarks: result.landmarks?.[0] ?? null,
-      worldLandmarks: result.worldLandmarks?.[0] ?? null,
-    };
+  detectForVideo(video, timestampMs, inputRequest = undefined) {
+    const nested = this.#detecting;
+    // Even a nested stock call can overwrite the reusable scaling canvas.
+    if (this.#inputClaim) this.#inputClaim.invalid = true;
+    this.#detecting = true;
+    try {
+      if (!this.landmarker) return { landmarks: null, worldLandmarks: null };
+      const claim = !nested && inputRequest !== undefined ? takePoseInputRequest(inputRequest, this, timestampMs) : null;
+      if (claim) this.#inputClaim = claim;
+      const source = this._getScaledSource(video);
+      if (claim && source !== video) preparePoseInput(claim, source);
+      const result = this.landmarker.detectForVideo(source, timestampMs);
+      const pose = {
+        landmarks: result.landmarks?.[0] ?? null,
+        worldLandmarks: result.worldLandmarks?.[0] ?? null,
+      };
+      if (claim?.lease) confirmPoseInput(claim, result, pose);
+      return pose;
+    } finally {
+      if (!nested) this.#inputClaim = null;
+      this.#detecting = nested;
+    }
   }
 
   close() {
