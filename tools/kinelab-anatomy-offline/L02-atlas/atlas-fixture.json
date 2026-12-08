@@ -1,0 +1,55 @@
+{
+  "sourceIds": ["fixture-workshop-card", "fixture-node-notes"],
+  "records": [
+    {
+      "id": "fixture-signal-repeater",
+      "name": "Signal repeater",
+      "aliases": ["demo relay"],
+      "system": "fictional-signal",
+      "region": "fictional-workshop",
+      "side": "none",
+      "meshId": null,
+      "description": "Fictional relay card.",
+      "function": "Second step in the made-up example.",
+      "clinicalNote": "",
+      "sourceRefs": ["fixture-workshop-card", "fixture-node-notes"],
+      "license": "fixture-license-test-only"
+    },
+    {
+      "id": "fixture-signal-seed",
+      "name": "Signal seed",
+      "aliases": ["demo start"],
+      "system": "fictional-signal",
+      "region": "fictional-workshop",
+      "side": "none",
+      "meshId": null,
+      "description": "Fictional starting card.",
+      "function": "First step in the made-up example.",
+      "clinicalNote": "",
+      "sourceRefs": ["fixture-workshop-card"],
+      "license": "fixture-license-test-only"
+    },
+    {
+      "id": "fixture-signal-spare",
+      "name": "Signal spare",
+      "aliases": [],
+      "system": "fictional-signal",
+      "region": "fictional-workshop",
+      "side": "none",
+      "meshId": null,
+      "description": "Fictional spare card.",
+      "function": "Not part of the made-up route.",
+      "clinicalNote": "",
+      "sourceRefs": ["fixture-node-notes"],
+      "license": "fixture-license-test-only"
+    }
+  ],
+  "routes": [
+    {
+      "id": "fixture-relay-demo",
+      "kind": "schematic",
+      "pathIds": ["fixture-signal-seed", "fixture-signal-repeater"],
+      "sourceRef": "fixture-workshop-card"
+    }
+  ]
+}

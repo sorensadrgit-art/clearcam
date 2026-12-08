@@ -1,0 +1,528 @@
+{
+  "base": "4480b94da7a7dbcea053188f4d3674e4540b5989",
+  "deployed": false,
+  "latest_main_ref_read": {
+    "base_matches": true,
+    "checked": true,
+    "exit": 0,
+    "pin": "4480b94da7a7dbcea053188f4d3674e4540b5989"
+  },
+  "tasks": [
+    {
+      "depends_on": [],
+      "id": "T01",
+      "name": "Freeze baseline and establish change budget",
+      "release_accepted": false,
+      "status": "blocked before formal acceptance"
+    },
+    {
+      "depends_on": [
+        "T01"
+      ],
+      "id": "T02",
+      "name": "Audit source and asset redistribution",
+      "release_accepted": false,
+      "status": "blocked before formal acceptance"
+    },
+    {
+      "depends_on": [
+        "T01"
+      ],
+      "id": "T03",
+      "name": "Prove SDK compatibility without changing pose defaults",
+      "release_accepted": false,
+      "status": "blocked before formal acceptance"
+    },
+    {
+      "depends_on": [
+        "T01"
+      ],
+      "id": "T04",
+      "name": "Feature flag and settings migration",
+      "release_accepted": false,
+      "status": "isolated local candidate reviewed; formal acceptance and commits not recorded"
+    },
+    {
+      "depends_on": [
+        "T04"
+      ],
+      "id": "T05",
+      "name": "Immutable observation contract and stale generation guard",
+      "release_accepted": false,
+      "status": "isolated local candidate reviewed; formal acceptance and commits not recorded"
+    },
+    {
+      "depends_on": [
+        "T05"
+      ],
+      "id": "T06",
+      "name": "Shared projection and mirror transforms",
+      "release_accepted": false,
+      "status": "isolated local candidate reviewed; formal acceptance and commits not recorded"
+    },
+    {
+      "depends_on": [
+        "T03",
+        "T05"
+      ],
+      "id": "T07",
+      "name": "Isolated lifecycle controller",
+      "release_accepted": false,
+      "status": "isolated local candidate reviewed; formal acceptance and commits not recorded"
+    },
+    {
+      "depends_on": [
+        "T05",
+        "T07"
+      ],
+      "id": "T08",
+      "name": "Latest-only inference scheduler",
+      "release_accepted": false,
+      "status": "isolated local candidate reviewed; formal acceptance and commits not recorded"
+    },
+    {
+      "depends_on": [
+        "T02",
+        "T07"
+      ],
+      "id": "T09",
+      "name": "Lazy asset loading and ownership",
+      "release_accepted": false,
+      "status": "isolated R3 passed independent spec and quality review; no live hookup or real asset manifest approved"
+    },
+    {
+      "depends_on": [
+        "T04",
+        "T05",
+        "T06",
+        "T07",
+        "T08",
+        "T09"
+      ],
+      "id": "T10",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Connect core lifecycle and read-only frame publication",
+      "release_accepted": false,
+      "status": "isolated candidate independently passed spec and quality review and parent verification; formal integration gates unchanged"
+    },
+    {
+      "depends_on": [
+        "T03",
+        "T06",
+        "T09",
+        "T10"
+      ],
+      "id": "T11",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Create transparent Three.js renderer",
+      "release_accepted": false,
+      "status": "fix round 1/5 (R2) independently accepted: three addressed, zero open; fresh serial suites and pinned r160 browser receipts verified; app wiring and release remain gated"
+    },
+    {
+      "depends_on": [
+        "T03",
+        "T05",
+        "T08"
+      ],
+      "id": "T12",
+      "missing_base_gate_ids": [
+        "T01",
+        "T03"
+      ],
+      "name": "Face tracking adapter",
+      "release_accepted": false,
+      "status": "isolated R2 accepted in independent scoped re-review; T12-I1 addressed, T12-I2 minor deferred; no live wiring, device validation, or release"
+    },
+    {
+      "depends_on": [
+        "T06",
+        "T09",
+        "T11",
+        "T12"
+      ],
+      "id": "T13",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Head reference rig and skull pack",
+      "release_accepted": false,
+      "status": "isolated R2 accepted: spec PASS, code quality PASS, both findings addressed, fresh strict Node and exact authored browser evidence verified; no approved skull or live alignment"
+    },
+    {
+      "depends_on": [
+        "T13"
+      ],
+      "id": "T14",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Add articulated jaw and eyes",
+      "release_accepted": false,
+      "status": "initial review FAIL/FAIL on T14-I1; pinned initial bytes, staging and protected lanes unchanged after interrupted dispatch; same fix round resumed before independent re-review"
+    },
+    {
+      "depends_on": [
+        "T09",
+        "T13"
+      ],
+      "id": "T15",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Add brain and facial muscle layers",
+      "release_accepted": false,
+      "status": "isolated scope and authored demand/release expectations prepared; no implementation before the preceding T14 local review gate; no real assets or release"
+    },
+    {
+      "depends_on": [
+        "T05",
+        "T08",
+        "T12"
+      ],
+      "id": "T16",
+      "missing_base_gate_ids": [
+        "T01",
+        "T03"
+      ],
+      "name": "Hand tracking and subject association",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T06",
+        "T09",
+        "T11",
+        "T16"
+      ],
+      "id": "T17",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Articulated reference hand bones",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T13",
+        "T17"
+      ],
+      "id": "T18",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Fit calibration controls",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T11",
+        "T13"
+      ],
+      "id": "T19",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Solid, X-ray, split and manual reveal modes",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T16",
+        "T19"
+      ],
+      "id": "T20",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Optional fingertip lens",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T14",
+        "T15",
+        "T17",
+        "T18",
+        "T19",
+        "T20"
+      ],
+      "id": "T21",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Labels and accessible mode controls",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T10",
+        "T11",
+        "T12",
+        "T13",
+        "T14",
+        "T15",
+        "T16",
+        "T17",
+        "T18",
+        "T19",
+        "T20",
+        "T21"
+      ],
+      "id": "T22",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "MVP performance and regression gate",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T22"
+      ],
+      "id": "T23",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Articulated full-body skeleton retargeting",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T23"
+      ],
+      "id": "T24",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Major muscles and joint educational overlays",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T02",
+        "T15",
+        "T17",
+        "T23"
+      ],
+      "id": "T25",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Reference atlas metadata and provenance",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T25"
+      ],
+      "id": "T26",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Neuroanatomy educational pack",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T11",
+        "T19",
+        "T25",
+        "T26"
+      ],
+      "id": "T27",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Camera-free 3D Study mode",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T25",
+        "T26",
+        "T27"
+      ],
+      "id": "T28",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Interactive anatomy practical exams",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T05",
+        "T22",
+        "T23"
+      ],
+      "id": "T29",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Optional replay visual-frame contract",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T29"
+      ],
+      "id": "T30",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Local recording sidecar and deletion",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T30"
+      ],
+      "id": "T31",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Synchronize replay and timeline",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T30",
+        "T31"
+      ],
+      "id": "T32",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Privacy controls and export compatibility",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T22",
+        "T23",
+        "T24",
+        "T27"
+      ],
+      "id": "T33",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Performance adaptation and LOD",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T21",
+        "T28",
+        "T31",
+        "T33"
+      ],
+      "id": "T34",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Cross-browser and failure-path verification",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T02",
+        "T28",
+        "T32",
+        "T34"
+      ],
+      "id": "T35",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Security, license and release candidate review",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    },
+    {
+      "depends_on": [
+        "T35"
+      ],
+      "id": "T36",
+      "missing_base_gate_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "name": "Controlled beta and rollback handoff",
+      "release_accepted": false,
+      "status": "implementation blocked on phase prerequisites; not started"
+    }
+  ]
+}

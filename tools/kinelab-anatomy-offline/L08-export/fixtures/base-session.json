@@ -1,0 +1,37 @@
+{
+  "kind": "legacy-session",
+  "session": {
+    "id": "t32_synthetic_legacy",
+    "recordedAt": "2000-01-01T00:00:00.000Z",
+    "exerciseId": "squat",
+    "frameCount": 2,
+    "durationMs": 523,
+    "finalReps": 1,
+    "frames": [
+      {
+        "timeMs": 0,
+        "landmarks": null,
+        "angles": {"leftKnee": 91.5, "rightKnee": 94, "leftHip": 102.5, "rightHip": 0, "leftElbow": 167, "rightElbow": 166, "leftShoulder": 18, "rightShoulder": 19},
+        "rawAngles": {"leftKnee": 93, "rightKnee": null},
+        "phase": "down",
+        "status": "rise",
+        "reps": 0
+      },
+      {
+        "timeMs": 523,
+        "landmarks": [
+          null, null, null, null, null, null, null, null,
+          null, null, null, null, null, null, null, null,
+          null, null, null, null, null, null, null, [0.42, 0.62, -0.03, 0.91],
+          null, null, null, null, null, null, null, null, null
+        ],
+        "angles": {"leftKnee": 170, "rightKnee": 168, "leftHip": null, "rightHip": 151, "rightShoulder": 16},
+        "phase": "ready",
+        "status": "completed",
+        "reps": 1
+      }
+    ],
+    "hasVideo": false,
+    "videoMimeType": null
+  }
+}

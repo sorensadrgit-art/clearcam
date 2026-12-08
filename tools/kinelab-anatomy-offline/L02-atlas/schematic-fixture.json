@@ -1,0 +1,39 @@
+{
+  "scope": "fictional-education-only",
+  "notice": "Fictional teaching example only. No model or asset admission.",
+  "routes": [
+    {
+      "id": "fixture-relay-demo",
+      "kind": "schematic",
+      "interpretation": "Illustrative reference only",
+      "source": {
+        "id": "fixture-workshop-card",
+        "label": "Fictional workshop card F-01 (test only)"
+      },
+      "path": [
+        {
+          "id": "fixture-signal-seed",
+          "sources": [
+            {
+              "id": "fixture-workshop-card",
+              "label": "Fictional workshop card F-01 (test only)"
+            }
+          ]
+        },
+        {
+          "id": "fixture-signal-repeater",
+          "sources": [
+            {
+              "id": "fixture-workshop-card",
+              "label": "Fictional workshop card F-01 (test only)"
+            },
+            {
+              "id": "fixture-node-notes",
+              "label": "Fictional node notes F-02 (test only)"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

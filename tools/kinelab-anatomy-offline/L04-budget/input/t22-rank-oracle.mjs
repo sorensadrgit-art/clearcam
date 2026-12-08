@@ -1,0 +1,6 @@
+import {comparePerformancePair as compare} from './paired-performance.mjs';
+const ns=[1,2,3,4,9,10,11,18,19,20,21,22,38,39,40,41,42,97,98,99,100,101,222,999];
+const id={buildSha256:'c'.repeat(64),coreSettingsSha256:'d'.repeat(64),scenario:'numeric-oracle',device:'synthetic-device',browser:'synthetic-browser',source:'synthetic',width:640,height:480,cameraHz:30,model:'fixture-model',delegate:'fixture-delegate',sdkVersion:'fixture-version'};
+const stages=['detectForVideo','landmarks','overlay'];
+function win(arm,n,k){const on=arm==='on';const samples=Object.fromEntries(stages.map((s,j)=>[s,{clock:j===0?'interval':'presentation',ms:Array.from({length:n},(_,i)=>((i*113+23*j+71*k+11*(on?1:0))%937)/10)}]));return {schema:'kinelab.t22.performance-window/v1',arm,identity:id,durationMs:on?2000:1000,observations:{attempts:n,poses:n,coreFrames:n,usableCoreFrames:n,renderCallbacks:0,displayedFrames:null,heapDeltaBytes:null,anatomyRequests:0,anatomyAllocations:0,anatomyDraws:on?1:0,anatomyLiveResourcesAfterStop:0,cameraTracksOpened:0,cameraTracksEnded:0,startAvailable:true},samples};}
+for(const [k,n] of ns.entries()){console.log(JSON.stringify({k,n,stages:compare(win('off',n,k),win('on',n,k)).stages}));}

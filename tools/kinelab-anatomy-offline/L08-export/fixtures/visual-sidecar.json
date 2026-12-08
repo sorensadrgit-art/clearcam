@@ -1,0 +1,14 @@
+{
+  "kind": "visual-sidecar",
+  "sessionId": "t32_synthetic_legacy",
+  "visualSidecar": {
+    "marker": "T32_FAKE_VISUAL_ONLY",
+    "frames": [
+      {
+        "timeMs": 0,
+        "rawFaceLandmarks": [{"x": 0.12, "y": 0.34, "marker": "T32_FAKE_FACE_ONLY"}],
+        "rawHandLandmarks": [{"x": 0.56, "y": 0.78, "marker": "T32_FAKE_HAND_ONLY"}]
+      }
+    ]
+  }
+}

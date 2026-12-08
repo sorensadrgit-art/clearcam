@@ -27,3 +27,18 @@ test('DOM Contract: Every element queried by el() in app.mjs exists in index.htm
 
   assert.deepEqual(missing, [], `Missing DOM IDs found in app.mjs: ${missing.join(', ')}`);
 });
+
+test('DOM Contract: Anatomy is a unique hidden, decorative canvas between the live video and pose canvas', () => {
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(APP_DIR, 'styles.css'), 'utf8');
+  assert.equal([...html.matchAll(/\bid="anatomy-canvas"/g)].length, 1);
+  const layer = html.match(/<div\b[^>]*\bid="follow-layer"[^>]*>([\s\S]*?)<\/div>/)?.[1];
+  const liveLayers = layer?.match(/<(?:video|canvas)\b[^>]*>/g) ?? [];
+  assert.deepEqual(liveLayers.map(tag => tag.match(/\bid="([^"]+)"/)?.[1]), [
+    'camera-video', 'anatomy-canvas', 'pose-canvas',
+  ]);
+  assert.match(liveLayers[1], /^<canvas\b/);
+  assert.match(liveLayers[1], /\shidden(?:\s|>)/);
+  assert.match(liveLayers[1], /\saria-hidden="true"/);
+  assert.match(css, /#anatomy-canvas\[hidden\]\s*\{\s*display:\s*none\s*;/);
+});
