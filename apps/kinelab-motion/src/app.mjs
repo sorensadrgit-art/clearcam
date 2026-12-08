@@ -311,6 +311,13 @@ function renderReplayTelemetry(frame) {
 
 let anatomyBridge = null;
 let anatomyFactory; // undefined before import; null while pending, failed, or consumed.
+let anatomyDevPreview = null;
+let anatomyDevPendingPermissions = 0;
+// Only the opt-in loopback server can mark the entry. Neither persisted settings
+// nor query strings/fragments can load this development surface.
+const anatomyDevPage = globalThis.location?.protocol === 'http:' &&
+  globalThis.location.hostname === '127.0.0.1' && window.top === window &&
+  document.head?.querySelector('meta[name="kinelab-anatomy-dev"][content="local-preview-v1"]') != null;
 
 function reportAnatomyError(error) {
   try { console.warn('Anatomy preview unavailable:', error); } catch { /* Diagnostics only. */ }
@@ -319,6 +326,7 @@ function reportAnatomyError(error) {
 function disableAnatomyBridge(error) {
   const bridge = anatomyBridge;
   anatomyBridge = null;
+  if (anatomyDevPreview === bridge) anatomyDevPreview = null;
   try { bridge?.dispose(); } catch (cleanupError) { reportAnatomyError(cleanupError); }
   if (nodes.anatomyCanvas) nodes.anatomyCanvas.hidden = true;
   reportAnatomyError(error);
@@ -327,6 +335,10 @@ function disableAnatomyBridge(error) {
 function syncAnatomy() {
   try {
     const { active, sessionToken } = appState;
+    if (anatomyDevPage) {
+      void anatomyDevPreview?.sync({ active, sessionToken });
+      return;
+    }
     const config = settings.get().anatomy;
     if (!anatomyBridge) {
       if (active !== true || config?.enabled !== true || config.mode !== 'anatomy' ||
@@ -961,7 +973,11 @@ function stopCamera() {
 }
 
 async function startCamera() {
-  if (appState.starting || appState.active) return;
+  if (appState.starting || appState.active || anatomyDevPreview?.blocksCamera) return;
+  if (anatomyDevPendingPermissions > 0) {
+    announce('Finish the active camera permission request first.');
+    return;
+  }
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     announce('Camera access requires HTTPS or localhost and a supported browser.', true);
     return;
@@ -996,7 +1012,13 @@ async function startCamera() {
       },
     };
 
-    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    let stream;
+    if (anatomyDevPage) anatomyDevPendingPermissions++;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+    } finally {
+      if (anatomyDevPage) anatomyDevPendingPermissions--;
+    }
     if (appState.sessionToken !== currentToken) {
       stream.getTracks().forEach(t => t.stop());
       return;
@@ -1782,3 +1804,19 @@ setLiveUI(false);
 updateSessionsList();
 applySettingsToUI();
 switchExercise(settings.get().exercise.activeExercise);
+
+if (anatomyDevPage && nodes.stage && nodes.anatomyCanvas && nodes.video) {
+  void import('./anatomy/dev-preview.mjs').then(({ mountDevelopmentPreview }) => {
+    anatomyDevPreview = mountDevelopmentPreview({
+      anchor: nodes.stage, canvas: nodes.anatomyCanvas, video: nodes.video,
+      cameraState() {
+        if (anatomyDevPendingPermissions > 0 || appState.starting) return 'pending';
+        return appState.active || appState.stream || nodes.video.srcObject ? 'live' : 'idle';
+      },
+      stopLive: stopCamera,
+      onError: () => reportAnatomyError('Local development component unavailable'),
+    });
+    anatomyBridge = anatomyDevPreview;
+    syncAnatomy();
+  }).catch(() => reportAnatomyError('Could not mount local development controls'));
+}

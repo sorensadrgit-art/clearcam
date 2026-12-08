@@ -1,0 +1,226 @@
+import { createDevelopmentLiveBridge } from './dev-live-bridge.mjs';
+import { createStudyInterlock } from './dev-study-interlock.mjs';
+
+/** Mount only after the loopback server marks the entry. No settings are persisted here. */
+export function mountDevelopmentPreview({
+  anchor, canvas, video, cameraState, stopLive, onError, onVisualFrame, allowVisualFrame,
+  makeLiveBridge = createDevelopmentLiveBridge,
+  loadStudy = () => import('./dev-study-panel.mjs'),
+} = {}) {
+  const doc = anchor.ownerDocument;
+  const interlock = createStudyInterlock({ cameraState, stopLive });
+  let disposed = false;
+  let live = { active: false, sessionToken: 0 };
+  let liveRevision = 0;
+  let study = null;
+  let studyStyle;
+
+  function add(tag, parent, text) {
+    const node = doc.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    parent?.append(node);
+    return node;
+  }
+  function styleSheet(path) {
+    const link = add('link');
+    link.rel = 'stylesheet';
+    link.href = new URL(path, import.meta.url).href;
+    doc.head.append(link);
+    return link;
+  }
+  function button(parent, label) {
+    const b = add('button', parent, label);
+    b.type = 'button';
+    b.className = 'btn btn-ghost';
+    return b;
+  }
+  function status(parent, text) {
+    const node = add('p', parent, text);
+    node.className = 'anatomy-development__status';
+    node.setAttribute('role', 'status');
+    node.setAttribute('aria-atomic', 'true');
+    return node;
+  }
+  function setText(node, text) {
+    if (node.textContent !== text) node.textContent = text;
+  }
+  function labeled(group, tag, title) {
+    const label = add('label', group);
+    add('span', label, title);
+    return add(tag, label);
+  }
+
+  const region = add('section');
+  region.className = 'anatomy-development';
+  const title = add('h3', region, 'Anatomy development preview');
+  title.id = 'anatomy-development-heading';
+  region.setAttribute('aria-labelledby', title.id);
+  const note = add('p', region, 'Illustrative reference only, not patient anatomy. Licensed head and hand models are not available in this build.');
+  note.className = 'anatomy-development__note';
+  const controls = add('fieldset', region);
+  add('legend', controls, 'Live reference');
+  const body = labeled(controls, 'input', 'Show body reference');
+  body.type = 'checkbox';
+  body.id = 'anatomy-dev-body';
+  body.checked = false;
+  const muscles = labeled(controls, 'input', 'Show illustrative muscle groups');
+  muscles.type = 'checkbox';
+  muscles.checked = false;
+  const opacity = labeled(controls, 'input', 'Reference opacity');
+  Object.assign(opacity, { type: 'range', min: '0', max: '1', step: '.05', value: '.5' });
+  const quality = labeled(controls, 'select', 'Reference detail');
+  for (const [value, label] of [['auto', 'Auto'], ['standard', 'Standard'], ['low', 'Low']]) {
+    add('option', quality, label).value = value;
+  }
+  quality.value = 'auto';
+  const liveStatus = status(region, 'Body reference is off.');
+  const studyButton = button(region, 'Open Study');
+  studyButton.setAttribute('aria-haspopup', 'dialog');
+  const studyStatus = status(region, 'Study does not use the camera.');
+
+  const dialog = add('dialog', region);
+  dialog.className = 'anatomy-development__dialog';
+  dialog.id = 'anatomy-development-study';
+  dialog.setAttribute('aria-label', 'Camera-free Anatomy Study');
+  studyButton.setAttribute('aria-controls', dialog.id);
+  const closeButton = button(dialog, 'Close Study');
+  const loading = status(dialog, 'Opening Study…');
+  const studyHost = add('div', dialog);
+  const bridge = makeLiveBridge({
+    canvas, video, onError: error => {
+      setText(liveStatus, 'The body reference could not be shown. Turn it off and on to retry.');
+      diagnose(error);
+    }, onVisualFrame, allowVisualFrame,
+    readOptions() {
+      return { body: body.checked === true, torso: true, muscles: muscles.checked === true,
+        quality: quality.value, mirrored: video.style.transform === 'scaleX(-1)' };
+    },
+  });
+  const ownStyle = styleSheet('./dev-preview.css');
+  anchor.before(region);
+
+  function diagnose(error) {
+    try { void Promise.resolve(onError?.(error)).catch(() => {}); } catch { /* Motion stays available. */ }
+  }
+
+  async function updateLive() {
+    if (disposed) return false;
+    const revision = ++liveRevision;
+    const enabled = body.checked === true;
+    const enabledHere = !interlock.blocksCamera && doc.visibilityState === 'visible';
+    for (const input of [muscles, opacity, quality]) input.disabled = !enabled;
+    const active = live.active && enabledHere;
+    setText(liveStatus, !enabled ? 'Body reference is off.' : !enabledHere ? 'Body reference is paused.' :
+      !active ? 'Start the camera to see the reference.' : bridge.ready ?
+        'The reference appears when body tracking is available.' : 'Preparing the body reference…');
+    try {
+      const ready = await bridge.sync({ active, sessionToken: live.sessionToken,
+        config: { enabled, mode: enabled ? 'anatomy' : 'motion', opacity: Number(opacity.value) } });
+      if (disposed || revision !== liveRevision || !active || !enabled) return false;
+      setText(liveStatus, ready ? 'The reference appears when body tracking is available.' :
+        'The body reference could not be shown. Turn it off and on to retry.');
+      return ready;
+    } catch (error) {
+      if (!disposed && revision === liveRevision) {
+        setText(liveStatus, 'The body reference could not be shown.');
+        diagnose(error);
+      }
+      return false;
+    }
+  }
+
+  function restoreMotion(current, restoreFocus = true) {
+    if (!current || study !== current) return;
+    study = null;
+    try {
+      void Promise.resolve(current.view?.dispose()).catch(diagnose);
+    } catch (error) {
+      diagnose(error);
+    } finally {
+      current.lease.release();
+      if (dialog.open) dialog.close();
+      studyHost.replaceChildren();
+      if (restoreFocus) studyButton.focus();
+      setText(studyStatus, 'Study closed. Start the camera manually to return to live Motion.');
+      void updateLive();
+    }
+  }
+
+  async function openStudy() {
+    if (disposed || study) return;
+    if (typeof dialog.showModal !== 'function') {
+      setText(studyStatus, 'This browser does not support the Study dialog.');
+      return;
+    }
+    let current;
+    try {
+      const lease = interlock.tryEnter();
+      if (!lease) {
+        setText(studyStatus, 'Finish the camera permission request or stop the camera before opening Study.');
+        return;
+      }
+      current = { lease, view: null };
+      study = current;
+      loading.hidden = false;
+      dialog.showModal();
+      closeButton.focus();
+      void updateLive();
+      const { mountDevelopmentStudy } = await loadStudy();
+      if (study !== current) return;
+      const requireIdle = () => {
+        if (!lease.ready()) throw new Error('Study requires a released camera');
+      };
+      requireIdle();
+      studyStyle ??= styleSheet('./dev-study-panel.css');
+      current.view = mountDevelopmentStudy({ host: studyHost, stopLive: requireIdle,
+        onReturn: () => restoreMotion(current) });
+      const ready = await current.view.open();
+      if (study !== current) return;
+      requireIdle();
+      if (ready === false) throw new Error('Study did not open');
+      loading.hidden = true;
+    } catch (error) {
+      if (current && study !== current) return;
+      restoreMotion(current);
+      setText(studyStatus, 'Study did not open. Close any camera prompt and try again.');
+      diagnose(error);
+    }
+  }
+
+  const visibilityChanged = () => { void updateLive(); };
+  const pageHidden = () => {
+    live = { active: false, sessionToken: live.sessionToken };
+    if (study) restoreMotion(study, false);
+    else void updateLive();
+  };
+  for (const input of [body, opacity, quality, muscles]) input.addEventListener('change', visibilityChanged);
+  studyButton.addEventListener('click', openStudy);
+  closeButton.addEventListener('click', () => restoreMotion(study));
+  dialog.addEventListener('cancel', event => { event.preventDefault(); restoreMotion(study); });
+  dialog.addEventListener('close', () => { if (!dialog.open) restoreMotion(study); });
+  doc.addEventListener('visibilitychange', visibilityChanged);
+  doc.defaultView?.addEventListener('pagehide', pageHidden);
+  void updateLive();
+  return Object.freeze({
+    get blocksCamera() { return interlock.blocksCamera; },
+    get ready() { return !disposed && bridge.ready; },
+    sync(state) {
+      if (disposed) return Promise.resolve(false);
+      live = { active: state.active === true, sessionToken: state.sessionToken };
+      return updateLive();
+    },
+    offerBody: bridge.offerBody,
+    render: bridge.render,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      doc.removeEventListener('visibilitychange', visibilityChanged);
+      doc.defaultView?.removeEventListener('pagehide', pageHidden);
+      restoreMotion(study, false);
+      bridge.dispose();
+      ownStyle.remove();
+      studyStyle?.remove();
+      region.remove();
+    },
+  });
+}

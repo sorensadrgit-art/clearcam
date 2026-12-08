@@ -1,0 +1,347 @@
+import { BODY_SEGMENTS, TORSO_REFERENCE, hasBodyWorldSegment, readBodyImageSegment, solveBodyRig } from './body-rig.mjs';
+import { buildEducationalOverlay, EDUCATIONAL_GUIDE_LABEL } from './educational-overlays.mjs';
+import { isCurrentObservation } from './observation.mjs';
+import { createOptionalBudget } from './optional-budget.mjs';
+import { createProjection } from './projection.mjs';
+
+const MAX_AGE_MS = 250; // Match the controller's observation freshness window.
+const MAX_BUFFER_AXIS = 4096;
+const MAX_VISUAL_TIME_MS = 86_400_000;
+const MAX_VISUAL_TRANSLATION = 10;
+const MIN_SPAN_PX = 1;
+// LOD keeps both upper arms and both thighs before distal limbs, without swapping sides.
+const LOW_PRIORITY = [0, 1, 4, 5, 2, 3, 6, 7].map(index => BODY_SEGMENTS[index]);
+const positive = value => Number.isFinite(value) && value > 0;
+const round = (n, scale) => Math.round(n * scale) / scale || 0;
+
+function readView(canvas, video) {
+  const { videoWidth: sourceWidth, videoHeight: sourceHeight } = video;
+  if (!positive(sourceWidth) || !positive(sourceHeight)) return null;
+  let { clientWidth: width, clientHeight: height } = video;
+  if ((!positive(width) || !positive(height)) && video.parentElement) {
+    ({ clientWidth: width, clientHeight: height } = video.parentElement);
+  }
+  const hasLayout = positive(width) && positive(height);
+  // The video and overlay share their untransformed follow box. Never measure
+  // the bridge canvas's CSS box: it starts display:none. A non-DOM canvas uses
+  // its own pixels with no extra device-pixel scaling.
+  if (!hasLayout && ('clientWidth' in video || video.parentElement)) return null;
+  if (!hasLayout) ({ width, height } = canvas);
+  if (!positive(width) || !positive(height)) return null;
+  const requested = hasLayout ? canvas.ownerDocument?.defaultView?.devicePixelRatio : 1;
+  return { width, height, sourceWidth, sourceHeight, dpr: positive(requested) ? requested : 1 };
+}
+
+function newestBody(observations, sessionToken, nowMs) {
+  // The controller supplies at most one owned observation per source.
+  if (!Array.isArray(observations) || observations.length > 3) return null;
+  let newest = null;
+  for (const observation of observations) {
+    if (isCurrentObservation(observation, { sessionToken, nowMs, maxAgeMs: MAX_AGE_MS }) &&
+        observation.source === 'body' && (!newest || observation.frameId > newest.frameId)) newest = observation;
+  }
+  return newest;
+}
+
+function onCanvas(segment, observation, projection) {
+  const endpoints = readBodyImageSegment(observation, segment);
+  if (!endpoints) return null;
+  const [from, to] = endpoints.map(projection.imageToDisplay);
+  return from && to && Math.hypot(from.x - to.x, from.y - to.y) >= MIN_SPAN_PX ? { from, to } : null;
+}
+
+function bodyScene(observation, nowMs, sessionToken, projection, policy, options) {
+  const { body, muscles, emit } = options;
+  const rig = muscles || (body && emit) ? solveBodyRig(observation, { nowMs, sessionToken }) : [];
+  const transforms = new Map(rig.map(transform => [transform.id, transform]));
+  const items = [];
+  for (const segment of policy.tier === 'low' ? LOW_PRIORITY : BODY_SEGMENTS) {
+    const geometry = onCanvas(segment, observation, projection);
+    if (!geometry) continue;
+    const transform = transforms.get(segment.id);
+    const guide = muscles ? buildEducationalOverlay({ id: segment.id, ...geometry }, transform) : null;
+    if (!body && !guide) continue;
+    items.push({ segment, ...geometry, guide, transform });
+    if (items.length >= policy.maxSceneItems) break;
+  }
+  return items;
+}
+
+function circle(context, { x, y }, radius) {
+  context.moveTo(x + radius, y);
+  context.arc(x, y, radius, 0, 2 * Math.PI);
+}
+
+function paintScene(context, items, torso, bounds, xScale, yScale, { body, opacity, solid }) {
+  context.save();
+  try {
+    context.setTransform(xScale, 0, 0, yScale, 0, 0);
+    context.globalCompositeOperation = 'source-over';
+    context.globalAlpha = opacity;
+    context.lineCap = context.lineJoin = 'round';
+    context.beginPath();
+    context.rect(bounds.x, bounds.y, bounds.width, bounds.height);
+    context.clip();
+    if (body) {
+      context.lineWidth = solid ? 4 : 2.5;
+      context.strokeStyle = solid ? '#ecfdff' : '#a0f2ff';
+      context.beginPath();
+      for (const { from, to } of items) {
+        context.moveTo(from.x, from.y);
+        context.lineTo(to.x, to.y);
+      }
+      context.stroke();
+      if (torso.length) {
+        context.lineWidth = 1.75;
+        context.strokeStyle = '#b4e7de';
+        context.beginPath();
+        for (const { from, to } of torso) {
+          context.moveTo(from.x, from.y);
+          context.lineTo(to.x, to.y);
+        }
+        context.stroke();
+      }
+      context.fillStyle = '#ecfdff';
+      context.beginPath();
+      for (const { from, to } of items) {
+        circle(context, from, 2.5);
+        circle(context, to, 2.5);
+      }
+      context.fill();
+    }
+    const guides = items.flatMap(({ guide }) => guide ? [guide] : []);
+    if (guides.length) {
+      context.fillStyle = '#ff9e79';
+      context.beginPath();
+      for (const { base, tip, sideA, sideB } of guides) {
+        context.moveTo(base.x, base.y);
+        context.quadraticCurveTo(sideA.x, sideA.y, tip.x, tip.y);
+        context.quadraticCurveTo(sideB.x, sideB.y, base.x, base.y);
+        context.closePath();
+      }
+      context.fill();
+      context.lineWidth = 1.5;
+      context.strokeStyle = '#ffd1ab';
+      context.beginPath();
+      for (const { joint } of guides) circle(context, joint, joint.radius);
+      context.stroke();
+      context.fillStyle = '#fff2e4';
+      context.font = '12px system-ui, sans-serif';
+      context.textBaseline = 'top';
+      context.fillText(EDUCATIONAL_GUIDE_LABEL, bounds.x + 6, bounds.y + 6, Math.max(1, bounds.width - 12));
+    }
+  } finally {
+    context.restore();
+    context.beginPath();
+  }
+}
+
+function visualFrame(observation, items) {
+  if (observation.timeMs > MAX_VISUAL_TIME_MS) return null;
+  const rigTransforms = [];
+  for (const { transform } of items) {
+    if (transform?.visible !== true) continue;
+    const { id, origin: { x, y, z }, rotation } = transform;
+    const translation = [x, y, z];
+    if (!translation.every(component => Number.isFinite(component) && Math.abs(component) <= MAX_VISUAL_TRANSLATION)) continue;
+    // Fresh, finite v1-compatible rows. Millimetre / 1e-10 precision keeps
+    // even all eight rows within the v1 byte cap and preserves unit rotation.
+    const orientation = rotation.map(component => round(component, 1e10));
+    if (!orientation.every(component => Math.abs(component) <= 1) ||
+        Math.abs(Math.hypot(...orientation) - 1) > 1e-9) continue;
+    rigTransforms.push(Object.freeze({ id,
+      translation: Object.freeze(translation.map(component => round(component, 1e3))),
+      rotation: Object.freeze(orientation),
+    }));
+  }
+  if (!rigTransforms.length) return null;
+  return Object.freeze({
+    timeMs: observation.timeMs || 0, rigTransforms: Object.freeze(rigTransforms),
+    quality: observation.quality === 'good' && rigTransforms.length === BODY_SEGMENTS.length ? 'good' : 'partial',
+  });
+}
+
+async function ignoreRejection(result) {
+  try { await result; } catch { /* A consumer cannot break this optional draw. */ }
+}
+
+/** Caller-ticked Canvas2D layer. The caller owns the video, loop and DOM visibility. */
+export function createDevelopmentBodySurface({
+  canvas, video, sessionToken, cancellation, readOptions, onVisualFrame, allowVisualFrame,
+  clock = () => performance.now(),
+} = {}) {
+  if (!video || typeof canvas?.getContext !== 'function' || !Number.isSafeInteger(sessionToken) ||
+      sessionToken < 0 || cancellation?.aborted) return null;
+  const context = canvas.getContext('2d', { alpha: true });
+  if (!context || context.getContextAttributes?.()?.alpha === false) return null;
+  const emitterConfigured = typeof onVisualFrame === 'function' && typeof allowVisualFrame === 'function';
+  let budget = createOptionalBudget();
+  let preference;
+  let unregister;
+  let disposed = false;
+  let drawing = false;
+  let viewKey = null;
+  let lastAttemptMs = -Infinity;
+  let lastSeenId = -1, lastSeenTime = -1, lastPublishedId = -1;
+  // Retain only presentation metadata, never image/world data or visual events.
+  let painted = null;
+
+  function clear() {
+    if (!painted) return false;
+    painted = null;
+    if (context.isContextLost?.()) return false;
+    context.save();
+    try {
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.clearRect(0, 0, canvas.width, canvas.height);
+    } finally {
+      context.restore();
+    }
+    return false;
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    budget.stop(sessionToken);
+    try { unregister?.(); } finally { clear(); }
+  }
+
+  function ready() {
+    if (cancellation?.aborted) dispose();
+    return !disposed && !context.isContextLost?.();
+  }
+
+  function costNow() {
+    try {
+      const current = clock();
+      return Number.isFinite(current) ? current : NaN;
+    } catch { return NaN; }
+  }
+
+  function canEmit() {
+    if (!emitterConfigured || disposed) return false;
+    try {
+      const grant = allowVisualFrame();
+      if (grant instanceof Promise) void ignoreRejection(grant);
+      return grant === true && ready();
+    } catch { return false; }
+  }
+
+  function draw(packet) {
+    if (drawing) return false;
+    if (!ready()) return clear();
+    drawing = true;
+    try {
+      const { observations, nowMs, config } = packet ?? {};
+      if (config?.enabled !== true || config.mode !== 'anatomy') {
+        viewKey = null;
+        return clear();
+      }
+      const observation = newestBody(observations, sessionToken, nowMs);
+      if (!observation || observation.frameId < lastSeenId || observation.timeMs < lastSeenTime ||
+          (observation.frameId === lastSeenId) !== (observation.timeMs === lastSeenTime)) return clear();
+      lastSeenId = observation.frameId;
+      lastSeenTime = observation.timeMs;
+      if (observation.quality === 'lost') return clear();
+
+      const raw = readOptions?.();
+      if (!ready()) return clear();
+      const requested = raw?.quality === 'low' || raw?.quality === 'standard' ? raw.quality : 'auto';
+      if (requested !== preference) {
+        // An explicit preference change is a new optional activation, not a camera reset.
+        budget.stop(sessionToken);
+        budget = createOptionalBudget();
+        budget.begin(sessionToken, requested);
+        preference = requested;
+      }
+      const policy = budget.current();
+      const body = raw?.body !== false, muscles = raw?.muscles === true;
+      const showTorso = body && raw?.torso === true;
+      const opacity = Number.isFinite(config.opacity) && config.opacity >= 0 && config.opacity <= 1 ? config.opacity : 0.5;
+      const solid = config.style === 'solid';
+      const view = readView(canvas, video);
+      if (!policy.maxSceneItems || !(body || muscles) || opacity === 0 || !view) {
+        viewKey = null;
+        return clear();
+      }
+      const mirrored = typeof raw?.mirrored === 'boolean' ? raw.mirrored : video.style?.transform === 'scaleX(-1)';
+      const { width, height, sourceWidth, sourceHeight, dpr } = view;
+      const key = [width, height, sourceWidth, sourceHeight, dpr, mirrored, body, muscles, showTorso, opacity, solid, preference].join('|');
+      const layoutChanged = key !== viewKey || Boolean(painted &&
+        (canvas.width !== painted.bufferWidth || canvas.height !== painted.bufferHeight));
+      const projection = createProjection({ sourceWidth, sourceHeight, viewportWidth: width, viewportHeight: height, mirrored });
+      if (!projection) return clear();
+      if (!layoutChanged && (painted?.frameId === observation.frameId || nowMs - lastAttemptMs < policy.intervalMs)) {
+        // Do not hide between budget slots, but the new sample cannot extend old
+        // pixels' lifetime or keep displaying a limb that is no longer eligible.
+        if (!painted || nowMs < painted.timeMs || nowMs - painted.timeMs > MAX_AGE_MS) return clear();
+        if (painted.frameId === observation.frameId) return true;
+        return (painted.parts.every(({ segment, needsWorld }) => onCanvas(segment, observation, projection) &&
+          (!needsWorld || hasBodyWorldSegment(observation, segment))) &&
+          painted.torso.every(segment => onCanvas(segment, observation, projection))) || clear();
+      }
+
+      viewKey = key;
+      lastAttemptMs = nowMs;
+      const start = costNow();
+      if (!ready()) return clear();
+      const emit = body && canEmit();
+      if (!ready()) return clear();
+      const options = { body, muscles, emit, opacity, solid };
+      const items = bodyScene(observation, nowMs, sessionToken, projection, policy, options);
+      // Bounded additional teaching marks: at most three in Standard, one in Low.
+      // They share this paint's budget and are never included in the v1 sidecar.
+      const torso = [];
+      if (showTorso) for (const segment of TORSO_REFERENCE) {
+        if (policy.tier === 'low' && segment.id !== 'trunk-centerline') continue;
+        const geometry = onCanvas(segment, observation, projection);
+        if (geometry) torso.push({ segment, ...geometry });
+      }
+      const topLeft = projection.imageToDisplay({ x: mirrored ? 1 : 0, y: 0 });
+      const bottomRight = projection.imageToDisplay({ x: mirrored ? 0 : 1, y: 1 });
+      const dprCap = Math.min(dpr, policy.maxDpr, MAX_BUFFER_AXIS / width, MAX_BUFFER_AXIS / height);
+      const bufferWidth = Math.floor(width * dprCap), bufferHeight = Math.floor(height * dprCap);
+      clear();
+      if ((!items.length && !torso.length) || !topLeft || !bottomRight || bufferWidth < 1 || bufferHeight < 1 || !ready()) {
+        budget.observe(sessionToken, observation.frameId, costNow() - start);
+        return false;
+      }
+      if (canvas.width !== bufferWidth) canvas.width = bufferWidth;
+      if (canvas.height !== bufferHeight) canvas.height = bufferHeight;
+      const bounds = { ...topLeft, width: bottomRight.x - topLeft.x, height: bottomRight.y - topLeft.y };
+      const picture = { frameId: observation.frameId, timeMs: observation.timeMs, bufferWidth, bufferHeight,
+        parts: items.map(({ segment, guide }) => ({ segment, needsWorld: guide !== null })),
+        torso: torso.map(({ segment }) => segment) };
+      painted = picture;
+      paintScene(context, items, torso, bounds, bufferWidth / width, bufferHeight / height, options);
+      const after = budget.observe(sessionToken, observation.frameId, costNow() - start);
+      if (!ready() || painted !== picture || !after.maxSceneItems) return clear();
+
+      if (emit && observation.frameId > lastPublishedId && canEmit() && painted === picture) {
+        const event = visualFrame(observation, items);
+        if (event) {
+          lastPublishedId = observation.frameId;
+          try {
+            const result = onVisualFrame(event);
+            if (result != null) void ignoreRejection(result);
+          } catch { /* Keep the draw independent of observers. */ }
+        }
+      }
+      return ready() && painted === picture;
+    } catch (error) {
+      clear();
+      throw error;
+    } finally {
+      drawing = false;
+    }
+  }
+
+  unregister = cancellation?.onAbort?.(dispose);
+  if (disposed || cancellation?.aborted) {
+    if (disposed) unregister?.();
+    else dispose();
+    return null;
+  }
+  return Object.freeze({ draw, clear, dispose });
+}

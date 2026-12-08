@@ -1,0 +1,299 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mountDevelopmentStudy } from '../src/anatomy/dev-study-panel.mjs';
+
+// Narrow DOM fixture: no native focus traversal, layout, media, rendering, or AT claims.
+class Element extends EventTarget {
+  constructor(doc, localName) {
+    super();
+    this.ownerDocument = doc;
+    this.localName = localName;
+    this.children = [];
+    this.attributes = new Map();
+    this.hidden = this.disabled = this.checked = false;
+    this.value = '';
+    this.parentNode = null;
+    this.text = '';
+  }
+
+  setAttribute(name, value) { this.attributes.set(name, String(value)); }
+  getAttribute(name) { return this.attributes.get(name) ?? null; }
+  get isConnected() { return this.ownerDocument.body.contains(this); }
+  contains(node) { return this === node || this.children.some((child) => child.contains(node)); }
+  get textContent() { return this.text + this.children.map((node) => node.textContent).join(''); }
+  set textContent(value) { this.replaceChildren(); this.text = String(value); }
+  set innerHTML(_) { assert.fail('Study must not parse HTML'); }
+
+  append(...nodes) {
+    for (const node of nodes) {
+      if (node.parentNode) node.remove();
+      this.children.push(node);
+      node.parentNode = this;
+    }
+  }
+
+  replaceChildren(...nodes) {
+    for (const child of [...this.children]) child.remove();
+    this.text = '';
+    this.append(...nodes);
+  }
+
+  remove() {
+    if (!this.parentNode) return;
+    const doc = this.ownerDocument;
+    if (this.contains(doc.activeElement)) doc.activeElement = doc.body;
+    this.parentNode.children.splice(this.parentNode.children.indexOf(this), 1);
+    this.parentNode = null;
+  }
+
+  focus() {
+    if (this.isConnected && shown(this)) this.ownerDocument.activeElement = this;
+  }
+
+  setPointerCapture(id) { this.capturedPointer = id; }
+  hasPointerCapture(id) { return this.capturedPointer === id; }
+  releasePointerCapture(id) { if (this.hasPointerCapture(id)) this.capturedPointer = undefined; }
+}
+
+function shown(node) {
+  for (let current = node; current; current = current.parentNode) {
+    if (current.hidden) return false;
+  }
+  return true;
+}
+
+const all = (root) => [root, ...root.children.flatMap(all)];
+const visible = (root, name) => all(root).filter((node) => node.localName === name && shown(node));
+const button = (root, name) => visible(root, 'button').find((node) => node.textContent === name);
+const status = (host) => all(host).filter((node) => node.getAttribute('role') === 'status').map((node) => node.textContent).join(' ');
+
+function dispatch(target, type, fields = {}) {
+  assert.ok(target, `missing target for ${type}`);
+  const event = new Event(type, { cancelable: true });
+  for (const [key, value] of Object.entries(fields)) Object.defineProperty(event, key, { value });
+  target.dispatchEvent(event);
+  return event;
+}
+
+const turn = () => new Promise((resolve) => setImmediate(resolve));
+const deferred = () => {
+  let resolve;
+  let reject;
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+};
+
+function fixture() {
+  const doc = {
+    svgAllocations: 0,
+    createElement(name) { return new Element(this, name); },
+    createElementNS(ns, name) {
+      assert.equal(ns, 'http://www.w3.org/2000/svg');
+      if (name === 'svg') this.svgAllocations += 1;
+      return this.createElement(name);
+    },
+  };
+  doc.body = doc.createElement('body');
+  const trigger = doc.createElement('button');
+  const host = doc.createElement('div');
+  doc.body.append(trigger, host);
+  trigger.focus();
+  return { doc, trigger, host };
+}
+
+test('mount is inert; concurrent opens await a single Motion stop before allocating the Study scene', async () => {
+  const { doc, host, trigger } = fixture();
+  const gate = deferred();
+  let stops = 0;
+  let returns = 0;
+  const panel = mountDevelopmentStudy({ host, stopLive: () => { stops += 1; return gate.promise; }, onReturn: () => { returns += 1; } });
+  assert.equal(host.children.length, 0);
+  assert.equal(stops, 0);
+  const first = panel.open();
+  const duplicate = panel.open();
+  await turn();
+  assert.equal(stops, 1);
+  assert.equal(doc.svgAllocations, 0);
+  assert.match(status(host), /stopping.*Motion/i);
+  assert.equal(button(host, 'Start practical'), undefined);
+  gate.resolve();
+  assert.deepEqual(await Promise.all([first, duplicate]), [true, true]);
+  assert.equal(host.children.length, 1);
+  assert.equal(doc.svgAllocations, 1);
+  assert.equal(doc.activeElement.localName, 'h2');
+  assert.equal(await panel.open(), true);
+  assert.equal(doc.svgAllocations, 1);
+  assert.match(host.textContent, /licensed anatomical references.*unavailable/i);
+  assert.match(host.textContent, /illustrative/i);
+  dispatch(button(host, 'Return to Motion'), 'click');
+  assert.equal(host.children.length, 0);
+  assert.equal(returns, 1);
+  assert.equal(stops, 1);
+  assert.equal(doc.activeElement, trigger);
+  panel.close();
+  assert.equal(returns, 1);
+});
+
+test('closing during stop cancels that entry; reopening waits for a fresh stop and stale buttons cannot close it', async () => {
+  const { doc, host } = fixture();
+  const gates = [deferred(), deferred()];
+  let calls = 0;
+  let returns = 0;
+  const panel = mountDevelopmentStudy({ host, stopLive: () => gates[calls++].promise, onReturn: () => { returns += 1; } });
+  const abandoned = panel.open();
+  await turn();
+  const staleReturn = button(host, 'Return to Motion');
+  dispatch(staleReturn, 'click');
+  assert.equal(await abandoned, false);
+  assert.equal(host.children.length, 0);
+  const fresh = panel.open();
+  await turn();
+  assert.equal(calls, 1);
+  gates[0].reject(new Error('abandoned raw stop failure'));
+  await turn();
+  assert.equal(calls, 2);
+  assert.equal(doc.svgAllocations, 0);
+  assert.doesNotMatch(status(host), /failure|unavailable/i);
+  gates[1].resolve(true);
+  assert.equal(await fresh, true);
+  dispatch(staleReturn, 'click');
+  assert.equal(host.children.length, 1);
+  assert.equal(returns, 1);
+  panel.dispose();
+  assert.equal(host.children.length, 0);
+  assert.equal(returns, 1);
+  assert.equal(await panel.open(), false);
+});
+
+test('disposing during stop fences later completion without a return callback', async () => {
+  const { doc, host } = fixture();
+  const gate = deferred();
+  const panel = mountDevelopmentStudy({ host, stopLive: () => gate.promise, onReturn: () => assert.fail('dispose is not a return') });
+  const opening = panel.open();
+  await turn();
+  panel.dispose();
+  gate.resolve(true);
+  assert.equal(await opening, false);
+  await turn();
+  assert.equal(doc.svgAllocations, 0);
+  assert.equal(host.children.length, 0);
+});
+
+test('a refused or rejected Motion stop leaves a readable recovery without a scene', async () => {
+  for (const stopLive of [() => false, async () => { throw new Error('<sensitive>'); }]) {
+    const { doc, host } = fixture();
+    const panel = mountDevelopmentStudy({ host, stopLive, onReturn() {} });
+    assert.equal(await panel.open(), false);
+    assert.equal(doc.svgAllocations, 0);
+    assert.match(status(host), /unavailable.*Motion did not stop/i);
+    assert.doesNotMatch(host.textContent, /sensitive/);
+    assert.ok(button(host, 'Return to Motion'));
+    panel.dispose();
+  }
+});
+
+test('real control handlers filter, select and repaint the scene, with shortcuts scoped to the view', async () => {
+  const { host } = fixture();
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, onReturn() {} });
+  assert.equal(await panel.open(), true);
+  const [search] = visible(host, 'input').filter(({ type }) => type === 'search');
+  const [opacity] = visible(host, 'input').filter(({ type }) => type === 'range');
+  const [isolation] = visible(host, 'select');
+  const [scene] = visible(host, 'svg');
+  assert.ok(search && opacity && isolation && scene);
+  search.focus();
+  search.value = '  WEST SWITCH ';
+  dispatch(search, 'input');
+  assert.ok(button(host, 'West gate'));
+  assert.equal(button(host, 'East gate'), undefined);
+  assert.match(status(host), /1 structure/i);
+  dispatch(button(host, 'West gate'), 'click');
+  assert.equal(button(host, 'West gate').getAttribute('aria-pressed'), 'true');
+  isolation.value = 'selection';
+  dispatch(isolation, 'change');
+  opacity.value = '35';
+  dispatch(opacity, 'input');
+  assert.equal(visible(scene, 'line').length, 0);
+  assert.ok(visible(scene, 'g').some((node) => node.getAttribute('opacity') === '0.35'));
+  assert.match(host.textContent, /35%/);
+  const geometry = () => visible(scene, 'polygon').map((node) => node.getAttribute('points'));
+  const initial = geometry();
+  assert.equal(dispatch(search, 'keydown', { key: 'ArrowRight' }).defaultPrevented, false);
+  assert.deepEqual(geometry(), initial);
+  scene.focus();
+  assert.equal(dispatch(scene, 'keydown', { key: 'ArrowRight' }).defaultPrevented, true);
+  assert.notDeepEqual(geometry(), initial);
+  dispatch(scene, 'keydown', { key: 'Home' });
+  assert.deepEqual(geometry(), initial);
+  dispatch(scene, 'pointerdown', { pointerId: 1, button: 0, clientX: 10, clientY: 10 });
+  dispatch(scene, 'pointermove', { pointerId: 1, clientX: 55, clientY: 20 });
+  dispatch(scene, 'pointerup', { pointerId: 1 });
+  assert.notDeepEqual(geometry(), initial);
+  dispatch(button(host, 'Reset view'), 'click');
+  assert.deepEqual(geometry(), initial);
+  dispatch(button(host, 'Zoom in'), 'click');
+  assert.match(host.textContent, /Zoom 125%/);
+  assert.notDeepEqual(geometry(), initial);
+  dispatch(button(host, 'Zoom out'), 'click');
+  assert.deepEqual(geometry(), initial);
+  panel.dispose();
+});
+
+test('a practical can be completed with text; draft choices reveal nothing, submit shows feedback, retry conceals it', async () => {
+  const { doc, host } = fixture();
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, onReturn() {} });
+  assert.equal(await panel.open(), true);
+  dispatch(button(host, 'Start practical'), 'click');
+  const [textOnly] = visible(host, 'input').filter(({ type }) => type === 'checkbox');
+  assert.ok(textOnly);
+  const firstPrompt = visible(host, 'legend')[0].textContent;
+  const form = () => visible(host, 'form')[0];
+  assert.equal(visible(host, 'svg').length, 1, 'practical only shows its anonymous preview');
+  assert.doesNotMatch(form().textContent, /Correct answer:|Not quite|Correct!/i);
+  assert.equal(button(host, 'West gate'), undefined, 'labeled atlas is not exposed while answering');
+  const [firstRadio] = visible(form(), 'input');
+  dispatch(form(), 'submit');
+  assert.equal(doc.activeElement, firstRadio);
+  assert.match(status(form()), /choose an answer/i);
+  textOnly.checked = true;
+  dispatch(textOnly, 'change');
+  assert.equal(visible(host, 'svg').length, 0);
+  assert.match(form().textContent, /find/i);
+  for (let n = 0; n < 4; n += 1) {
+    const [firstChoice] = visible(form(), 'input');
+    firstChoice.checked = true;
+    dispatch(firstChoice, 'change');
+    assert.doesNotMatch(form().textContent, /Correct answer:|Not quite|Correct!/i);
+    dispatch(form(), 'submit');
+    assert.match(form().textContent, /Correct answer:/i);
+    assert.match(doc.activeElement.textContent, /Correct answer:/i);
+    dispatch(button(host, n === 3 ? 'See results' : 'Next question'), 'click');
+  }
+  assert.match(host.textContent, /[0-4] of 4 correct/i);
+  dispatch(button(host, 'Retry same questions'), 'click');
+  assert.equal(visible(host, 'legend')[0].textContent, firstPrompt);
+  assert.equal(visible(host, 'svg').length, 0);
+  assert.doesNotMatch(form().textContent, /Correct answer:|Not quite|Correct!/i);
+  dispatch(button(host, 'Back to atlas'), 'click');
+  assert.equal(doc.activeElement, button(host, 'Start practical'));
+  panel.dispose();
+});
+
+test('when the SVG surface is unavailable, the atlas and practical still work through text', async () => {
+  const { doc, host } = fixture();
+  doc.createElementNS = () => { throw new Error('SVG unavailable in fixture'); };
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, onReturn() {} });
+  assert.equal(await panel.open(), true);
+  assert.equal(visible(host, 'svg').length, 0);
+  assert.match(host.textContent, /3D scene unavailable/i);
+  dispatch(button(host, 'East gate'), 'click');
+  assert.match(host.textContent, /triangular node on the model’s east/);
+  dispatch(button(host, 'Start practical'), 'click');
+  const [form] = visible(host, 'form');
+  assert.match(form.textContent, /Find the/i);
+  const [radio] = visible(form, 'input');
+  radio.checked = true;
+  dispatch(form, 'submit');
+  assert.match(form.textContent, /Correct answer:/i);
+  panel.dispose();
+});
