@@ -96,6 +96,45 @@ test('browser comparison cannot count a usable core attempt without observed tra
   }
 });
 
+function onWithSecondAttempt(flags) {
+  const on = arm(true);
+  // Keep the valid first attempt and linked overlay so a missing stage cannot mask the second row.
+  on.trace.events.push({ kind: 'attempt', atMs: 8, data: { ...on.trace.events[0].data, attemptId: 2, ...flags } });
+  return on;
+}
+
+for (const usableCore of [true, false]) {
+  test(`browser attempt: rejects tracking without a detected pose (usableCore=${usableCore})`, () => {
+    const on = onWithSecondAttempt({ poseDetected: false, tracking: true, coreFrame: true, usableCore });
+    assert.throws(() => compareRuntimePair(arm(false), on), { code: 'INVALID_TRACE_EVENT' });
+  });
+}
+
+test('browser attempt: processed loss remains in the core denominator', () => {
+  const on = onWithSecondAttempt({ poseDetected: false, tracking: false, coreFrame: true, usableCore: false });
+  const { summary, exposure } = compareRuntimePair(arm(false), on);
+  assert.deepEqual(summary.on.poses, { valid: 1, total: 2 });
+  assert.deepEqual(summary.on.core, { valid: 1, total: 2 });
+  assert.equal(exposure.on.lostWhileEnabledMs, 12);
+});
+
+test('browser attempt: unfinished core with unknown tracking counts only as an attempt', () => {
+  const on = onWithSecondAttempt({ poseDetected: false, tracking: null, coreFrame: false, usableCore: false });
+  const { summary, exposure } = compareRuntimePair(arm(false), on);
+  assert.deepEqual(summary.on.poses, { valid: 1, total: 2 });
+  assert.deepEqual(summary.on.core, { valid: 1, total: 1 });
+  assert.equal(summary.stages.detectForVideo.on.n, 2);
+  assert.equal(exposure.on.unknownTrackingWhileEnabledMs, 14);
+  assert.equal(exposure.on.lostWhileEnabledMs, 0);
+});
+
+test('browser attempt: a detected tracked pose may have no usable core reading', () => {
+  const on = onWithSecondAttempt({ poseDetected: true, tracking: true, coreFrame: true, usableCore: false });
+  const { summary } = compareRuntimePair(arm(false), on);
+  assert.deepEqual(summary.on.poses, { valid: 2, total: 2 });
+  assert.deepEqual(summary.on.core, { valid: 1, total: 2 });
+});
+
 test('failed cleanup, activity in OFF, interrupted windows and mixed source clocks do not pair', () => {
   const off = arm(false);
   assert.throws(() => compareRuntimePair(off, arm(true, 'capture')), { code: 'UNMATCHED_CLOCK' });

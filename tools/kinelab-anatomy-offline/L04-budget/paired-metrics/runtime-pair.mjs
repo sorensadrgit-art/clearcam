@@ -43,7 +43,9 @@ export function sealRuntimeArm(arm, input) {
     const line = readExactRecord(event, ['kind', 'atMs', 'data']);
     const keys = runtimeTimingEventFields(line?.kind);
     const data = keys && readExactRecord(line.data, keys);
-    if (!data || !Number.isFinite(line.atMs) || line.atMs > raw.durationMs || !collector.record(line.kind, line.atMs, data)) {
+    // Without a detected image pose, Motion tracking is lost or still unknown.
+    if (!data || (line.kind === 'attempt' && data.tracking === true && data.poseDetected === false) ||
+        !Number.isFinite(line.atMs) || line.atMs > raw.durationMs || !collector.record(line.kind, line.atMs, data)) {
       fail('INVALID_TRACE_EVENT', 'A timing sample could not be bound to its window and source attempt.');
     }
     if (arm === 'off' && line.kind === 'options' && data.enabled === true) {
