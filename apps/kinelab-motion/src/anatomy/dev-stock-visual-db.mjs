@@ -1,13 +1,10 @@
 import { decodeVisualPayload, validBaseId } from './anatomy-session-store.mjs';
 import { validCaptureId } from './dev-stock-visual-base.mjs';
 
-const NAME = 'kinelab_motion_stock_visual_replay_v1';
-const VERSION = 1;
-const STORE = 'sidecars';
 const CAPACITY = 20; // Bound orphaned rows, too; never evict another recording's payload for space.
 const status = value => ({ status: value });
 const failure = error => error?.name === 'QuotaExceededError' ? 'quota' : 'unavailable';
-const digest = value => typeof value === 'string' && value.length === 64 && /^[0-9a-f]{64}$/u.test(value);
+export const validDigest = value => typeof value === 'string' && value.length === 64 && /^[0-9a-f]{64}$/u.test(value);
 
 function identity(row) {
   return !!row && validBaseId(row.baseId) && validCaptureId(row.captureId);
@@ -15,12 +12,14 @@ function identity(row) {
 
 function validRow(row) {
   return identity(row) && Object.getPrototypeOf(row) === Object.prototype && Object.keys(row).length === 4 &&
-    digest(row.baseDigest) && typeof row.framesJson === 'string';
+    validDigest(row.baseDigest) && typeof row.framesJson === 'string';
 }
+
+const coordinates = ({ baseId, captureId, baseDigest }) => ({ baseId, captureId, baseDigest });
 
 function matches(row, expected) {
   return validRow(row) && row.baseId === expected.baseId && row.captureId === expected.captureId &&
-    (expected.baseDigest === undefined || row.baseDigest === expected.baseDigest);
+    row.baseDigest === expected.baseDigest;
 }
 
 function allowed(access) {
@@ -28,9 +27,9 @@ function allowed(access) {
   catch { return false; }
 }
 
-function connect(factory, create, access) {
+function connect(factory, schema, create, access) {
   return new Promise(resolve => {
-    let settled = false, absent = false;
+    let settled = false, absent = false, upgradeFailure;
     const finish = (value, db) => {
       if (settled) { db?.close(); return; }
       settled = true;
@@ -40,16 +39,19 @@ function connect(factory, create, access) {
     const onAbort = () => finish('stale');
     try {
       if (!allowed(access)) return finish('stale');
-      const request = factory.open(NAME, VERSION);
+      const request = factory.open(schema.name, 1);
       request.onblocked = () => finish('unavailable');
-      request.onerror = () => finish(absent ? 'missing' : failure(request.error));
+      request.onerror = () => finish(absent ? 'missing' : upgradeFailure ?? failure(request.error));
       request.onupgradeneeded = event => {
         try {
           if (settled || !allowed(access) || !create || event.oldVersion !== 0) {
             absent = !create && event.oldVersion === 0;
             request.transaction.abort();
-          } else request.result.createObjectStore(STORE, { keyPath: 'captureId' });
-        } catch { try { request.transaction.abort(); } catch { /* Already inactive. */ } }
+          } else request.result.createObjectStore(schema.store, { keyPath: schema.keyPath });
+        } catch (error) {
+          upgradeFailure = failure(error);
+          try { request.transaction.abort(); } catch { /* Already inactive. */ }
+        }
       };
       request.onsuccess = () => {
         const db = request.result;
@@ -63,7 +65,7 @@ function connect(factory, create, access) {
   });
 }
 
-function transaction(db, mode, access, fn) {
+function transaction(db, schema, mode, access, fn) {
   return new Promise(resolve => {
     let tx, outcome = status('unavailable'), failed = 'unavailable';
     const finish = value => {
@@ -84,16 +86,16 @@ function transaction(db, mode, access, fn) {
     }
     try {
       if (!allowed(access)) return finish(status('stale'));
-      if (db.version !== VERSION || db.objectStoreNames.length !== 1 || !db.objectStoreNames.contains(STORE)) {
+      if (db.version !== 1 || db.objectStoreNames.length !== 1 || !db.objectStoreNames.contains(schema.store)) {
         return finish(outcome);
       }
-      tx = mode === 'readwrite' ? db.transaction(STORE, mode, { durability: 'strict' }) : db.transaction(STORE, mode);
+      tx = mode === 'readwrite' ? db.transaction(schema.store, mode, { durability: 'strict' }) : db.transaction(schema.store, mode);
       tx.oncomplete = () => finish(outcome); // Request success is not commit.
       tx.onerror = event => { failed = failure(event.target.error); };
       tx.onabort = () => finish(status(allowed(access) ? (tx.error ? failure(tx.error) : failed) : 'stale'));
       access?.signal?.addEventListener('abort', onAbort, { once: true });
-      const store = tx.objectStore(STORE);
-      if (store.keyPath !== 'captureId' || store.autoIncrement || store.indexNames.length !== 0) return abort('unavailable');
+      const store = tx.objectStore(schema.store);
+      if (store.keyPath !== schema.keyPath || store.autoIncrement || store.indexNames.length !== 0) return abort('unavailable');
       if (!allowed(access)) return abort('stale');
       fn(store, watch, value => { outcome = value; });
     } catch (error) {
@@ -103,19 +105,25 @@ function transaction(db, mode, access, fn) {
   });
 }
 
-/** Separate stock visual-only DB. All mutations resolve on native transaction completion. */
-export function createStockVisualDb(factory) {
-  const available = () => typeof factory?.open === 'function';
-  async function run(mode, create, access, fn) {
-    if (!available()) return status('unavailable');
-    const connection = await connect(factory, create, access);
+export function createVisualNativeStore(factory, schema) {
+  return async function run(mode, create, access, fn) {
+    if (typeof factory?.open !== 'function') return status('unavailable');
+    const connection = await connect(factory, schema, create, access);
     if (!connection.db) return status(connection.status);
-    try { return await transaction(connection.db, mode, access, fn); }
+    try { return await transaction(connection.db, schema, mode, access, fn); }
     finally { connection.db.close(); }
-  }
+  };
+}
 
+/** Payload DB is deliberately separate from the mandatory stock-mutation fence. */
+export function createStockVisualDb(factory) {
+  const run = createVisualNativeStore(factory, { name: 'kinelab_motion_stock_visual_replay_v1', store: 'sidecars', keyPath: 'captureId' });
+  function at(captureId, access, read) {
+    return run('readonly', false, access, (store, watch, result) => watch(store.get(captureId), row => {
+      result(row === undefined ? status('missing') : validRow(row) ? read(row) : status('invalid'));
+    }));
+  }
   return {
-    available,
     add(row, access) {
       if (!validRow(row) || !decodeVisualPayload(row.framesJson)) return status('invalid');
       return run('readwrite', true, access, (store, watch, result) => watch(store.count(), count => {
@@ -124,28 +132,31 @@ export function createStockVisualDb(factory) {
       }));
     },
     read(expected, access) {
-      return run('readonly', false, access, (store, watch, result) => watch(store.get(expected.captureId), row => {
-        if (row === undefined) result(status('missing'));
-        else if (!matches(row, expected)) result(status('mismatch'));
-        else {
-          const frames = decodeVisualPayload(row.framesJson);
-          result(frames ? { status: 'loaded', frames } : status('invalid'));
-        }
-      }));
+      return at(expected.captureId, access, row => {
+        if (!matches(row, expected)) return status('mismatch');
+        const frames = decodeVisualPayload(row.framesJson);
+        return frames ? { status: 'loaded', frames } : status('invalid');
+      });
     },
-    remove(expected, access) {
-      if (!identity(expected)) return status('invalid');
-      return run('readwrite', false, access, (store, watch, result) => watch(store.get(expected.captureId), row => {
+    metadata: captureId => at(captureId, undefined, row => ({ status: 'loaded', row: coordinates(row) })),
+    remove(expected) {
+      if (!identity(expected) || !validDigest(expected.baseDigest)) return status('invalid');
+      return run('readwrite', false, undefined, (store, watch, result) => watch(store.get(expected.captureId), row => {
         if (row === undefined) result(status('missing'));
         else if (!matches(row, expected)) result(status('mismatch'));
         else watch(store.delete(expected.captureId), () => result(status('removed')));
       }));
     },
-    list() {
-      return run('readonly', false, undefined, (store, watch, result) => watch(store.getAll(undefined, CAPACITY + 1), rows => {
-        if (rows.length > CAPACITY || !rows.every(validRow)) result(status('invalid'));
-        else result({ status: 'loaded', rows: rows.map(({ captureId, baseId, baseDigest }) => ({ captureId, baseId, baseDigest })) });
-      }));
-    },
+    list: () => run('readonly', false, undefined, (store, watch, result) => watch(store.getAll(undefined, CAPACITY + 1), rows => {
+      if (rows.length > CAPACITY || !rows.every(validRow)) result(status('invalid'));
+      else result({ status: 'loaded', rows: rows.map(coordinates) });
+    })),
   };
+}
+
+/** Read only the native stock video key, never its Blob and never create its DB. */
+export function createStockVideoProbe(factory) {
+  const run = createVisualNativeStore(factory, { name: 'kinelab_motion_media_v1', store: 'session_videos', keyPath: 'sessionId' });
+  return (baseId, access) => run('readonly', false, access, (store, watch, result) =>
+    watch(store.count(baseId), count => result(status(count === 0 ? 'absent' : 'present'))));
 }

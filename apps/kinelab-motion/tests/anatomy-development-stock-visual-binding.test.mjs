@@ -83,3 +83,17 @@ test('existing recorder work and wrong receipts cannot be stopped or collected b
   assert.equal(recorder.isRecording, true);
   assert.equal(recorder.stop().frames[0].reps, 2);
 });
+
+test('required realm fence failure preserves the stopped data but does not mutate stock', async () => {
+  const { recorder, storage, visual, opens } = setup({ cooperatingRealm: true });
+  const started = visual.start({ manualRecording: true, consent: false });
+  assert.equal(started.status, 'started');
+  assert.equal(recorder.isRecording, true);
+  record(recorder, started.startTimeMs);
+  const stopped = await visual.finish(started.receipt);
+  assert.equal(stopped.status, 'authority-unavailable');
+  assert.equal(stopped.sessionData.frames[0].reps, 2);
+  assert.equal((await stopped.completion).cleanupStatus, 'pending');
+  assert.equal(storage.entries.size, 0);
+  assert.equal(opens(), 0);
+});
