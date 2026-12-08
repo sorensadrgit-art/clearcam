@@ -1,13 +1,14 @@
 import { DEVELOPMENT_REFERENCE_NOTICE } from './catalog.mjs';
 import { createDevelopmentPractical } from './quiz-engine.mjs';
+import { loadStudyRelease, LOCAL_STUDY_RELEASE_INVENTORY } from './study-release.mjs';
 import { createStudyExplorer, createStudyScene, paintStudyScene, studyButton, studyElement } from './study-view.mjs';
 
 let nextPanelId = 0;
 
-function buildStudio(doc, prefix) {
+function buildStudio(doc, prefix, release) {
   const content = studyElement(doc, 'div', null, 'dev-study__content');
   const atlas = studyElement(doc, 'div', null, 'dev-study__content');
-  const practical = createDevelopmentPractical();
+  const practical = release ? release.createPractical() : createDevelopmentPractical();
   const exam = studyElement(doc, 'section', null, 'dev-study__practical');
   exam.hidden = true;
 
@@ -26,8 +27,9 @@ function buildStudio(doc, prefix) {
 
   const start = studyButton(doc, 'Start practical', startAttempt, 'dev-study__primary');
   const intro = studyElement(doc, 'div', null, 'dev-study__toolbar');
-  intro.append(studyElement(doc, 'p', 'Explore the model, then identify its fictional structures in a four-question practical.'), start);
-  atlas.append(intro, createStudyExplorer(doc, prefix));
+  intro.append(studyElement(doc, 'p', release ? 'Explore the atlas, then try its practical questions.'
+    : 'Explore the model, then identify its fictional structures in a four-question practical.'), start);
+  atlas.append(intro, createStudyExplorer(doc, prefix, release));
 
   const back = studyButton(doc, 'Back to atlas', () => {
     practical.reset();
@@ -66,15 +68,16 @@ function buildStudio(doc, prefix) {
     const form = studyElement(doc, 'form', null, 'dev-study__content');
     const cue = studyElement(doc, 'p', `Text cue: ${item.textPrompt}`, 'dev-study__cue');
     cue.id = `${prefix}-cue`;
-    const scene = createStudyScene(doc, 'One structure is outlined. Its equivalent description is below.');
+    const preview = practical.preview(item);
+    const scene = preview && createStudyScene(doc, 'One structure is outlined. Its equivalent description is below.');
     mode.hidden = !scene;
     if (scene) {
-      paintStudyScene(scene, practical.preview(item));
+      paintStudyScene(scene, preview);
       currentFigure = studyElement(doc, 'figure', null, 'dev-study__figure');
       currentFigure.hidden = textOnly.checked;
       currentFigure.append(scene, studyElement(doc, 'figcaption', 'The dashed outline marks the target.', 'dev-study__muted'));
       form.append(currentFigure);
-    } else {
+    } else if (preview) {
       form.append(studyElement(doc, 'p', 'The visual cue is unavailable. Use the text cue below.', 'dev-study__muted'));
     }
     form.append(cue);
@@ -137,7 +140,8 @@ function buildStudio(doc, prefix) {
  * open() resolves true only for the current, ready entry; false on cancellation,
  * an unavailable stop/view, or after disposal. close() notifies onReturn once.
  */
-export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {} } = {}) {
+export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {},
+  releaseInventory = LOCAL_STUDY_RELEASE_INVENTORY } = {}) {
   const doc = host?.ownerDocument;
   if (!doc || typeof host.append !== 'function' || typeof stopLive !== 'function' || typeof onReturn !== 'function') {
     throw new TypeError('Study requires a DOM host and a Motion stop callback.');
@@ -151,6 +155,7 @@ export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {} } = 
     const entry = current;
     if (!entry) return false;
     current = null;
+    entry.abort.abort();
     entry.cancel(false);
     entry.root?.remove();
     entry.root = null;
@@ -182,9 +187,7 @@ export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {} } = 
     const back = studyButton(doc, 'Return to Motion', () => { if (current === entry) close(); });
     head.append(info, back);
     const notice = studyElement(doc, 'div', null, 'dev-study__notice');
-    notice.append(studyElement(doc, 'p', 'Illustrative fictional model. It does not represent human anatomy and is not for clinical use.'),
-      studyElement(doc, 'p', DEVELOPMENT_REFERENCE_NOTICE),
-      studyElement(doc, 'p', 'Provenance: original KineLab development schematic and examples; no external assets or sources.', 'dev-study__muted'));
+    notice.hidden = true;
     const status = studyElement(doc, 'p', 'Stopping live Motion before opening Study…', 'dev-study__status');
     status.setAttribute('role', 'status');
     root.append(head, notice, status);
@@ -196,12 +199,26 @@ export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {} } = 
     });
     host.append(root);
     title.focus();
-    return status;
+    return { status, notice };
+  }
+
+  function describeContent(notice, release) {
+    if (!release) {
+      notice.append(studyElement(doc, 'p', 'Illustrative fictional model. It does not represent human anatomy and is not for clinical use.'),
+        studyElement(doc, 'p', DEVELOPMENT_REFERENCE_NOTICE),
+        studyElement(doc, 'p', 'Provenance: original KineLab development schematic and examples; no external assets or sources.', 'dev-study__muted'));
+    } else {
+      const disclaimer = release.classification === 'synthetic-test'
+        ? 'Synthetic test content only. This is not human anatomy, an educational approval, or a clinical model.'
+        : 'Educational reference only. Not to scale, not patient-specific, and not for diagnosis or clinical decisions.';
+      notice.append(studyElement(doc, 'p', `${release.title} · version ${release.version}`), studyElement(doc, 'p', disclaimer));
+    }
+    notice.hidden = false;
   }
 
   async function activate(entry) {
     if (current !== entry) return false;
-    const status = prepare(entry);
+    const { status, notice } = prepare(entry);
     // A cancelled stop may still be settling. Serialize it before asking Motion
     // to stop again; an older answer can never authorize a newer entry.
     const stop = stopBarrier.then(() => current === entry ? stopLive() : false);
@@ -213,12 +230,21 @@ export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {} } = 
       status.textContent = 'Study unavailable: Motion did not stop. Return to Motion before trying again.';
       return false;
     }
+    status.textContent = 'Checking bundled Study content…';
+    const result = await loadStudyRelease(releaseInventory, { signal: entry.abort.signal });
+    if (current !== entry) return false;
+    if (result.kind === 'unavailable') {
+      status.textContent = 'Study unavailable: the bundled reference was not admitted. Return to Motion before trying again.';
+      return false;
+    }
+    const release = result.kind === 'admitted' ? result.content : null;
     let content;
-    try { content = buildStudio(doc, prefix); } catch {
+    try { content = buildStudio(doc, prefix, release); } catch {
       status.textContent = 'Study unavailable: the local Study view could not be prepared. Return to Motion before trying again.';
       return false;
     }
     if (current !== entry) return false;
+    describeContent(notice, release);
     entry.root.append(content);
     status.textContent = 'Study ready. Motion is stopped. Returning does not start the camera.';
     return true;
@@ -227,7 +253,7 @@ export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {} } = 
   async function open() {
     if (disposed) return false;
     if (current) return current.result;
-    const entry = { trigger: doc.activeElement };
+    const entry = { trigger: doc.activeElement, abort: new AbortController() };
     current = entry;
     const cancelled = new Promise((resolve) => { entry.cancel = resolve; });
     entry.result = Promise.race([Promise.resolve().then(() => activate(entry)), cancelled]);

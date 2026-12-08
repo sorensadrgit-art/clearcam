@@ -4,11 +4,8 @@ import {
 } from './neuro-schematic.mjs';
 
 // Navigation, bounded controls and one command path for buttons/keys follow
-// L06-study/input/study-view.mjs. This scene is generated locally, not borrowed
-// from an asset loader. Entry/stop fencing lives in dev-study-panel.mjs.
-const layers = [...new Set(DEVELOPMENT_CATALOG.map(({ system }) => system))];
-const layerModes = new Map(layers.map((layer) => [`layer:${layer}`, layer]));
-const records = new Map(DEVELOPMENT_CATALOG.map((record) => [record.id, record]));
+// L06-study/input/study-view.mjs. Entry/stop fencing lives in dev-study-panel.mjs.
+const layersFor = (catalog) => new Map(catalog.map(({ system }) => [`layer:${system}`, system]));
 const DEFAULT_VIEW = Object.freeze({ ...DEFAULT_STUDY_ORBIT, selectedId: null, isolation: 'all', opacity: 1 });
 const KEY_ACTIONS = new Map([
   ['ArrowLeft', 'orbit-left'], ['ArrowRight', 'orbit-right'],
@@ -18,6 +15,11 @@ const KEY_ACTIONS = new Map([
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 export function createDevelopmentStudyView() {
+  return createStudyView(DEVELOPMENT_CATALOG, projectDevelopmentSchematic);
+}
+
+function createStudyView(catalog, project, layerModes = layersFor(catalog)) {
+  const records = new Map(catalog.map((record) => [record.id, record]));
   let state = DEFAULT_VIEW;
 
   function update(edit) {
@@ -26,7 +28,7 @@ export function createDevelopmentStudyView() {
   }
 
   function select(id) {
-    if (reconcileSelectedId(DEVELOPMENT_CATALOG, id) === null) return false;
+    if (reconcileSelectedId(catalog, id) === null) return false;
     const layer = layerModes.get(state.isolation);
     return update({ selectedId: id, isolation: layer && layer !== records.get(id).system ? 'all' : state.isolation });
   }
@@ -38,25 +40,27 @@ export function createDevelopmentStudyView() {
 
   function visibleStructures() {
     if (state.isolation === 'selection') return [records.get(state.selectedId)];
-    if (state.isolation === 'all') return DEVELOPMENT_CATALOG;
-    return searchStructures(DEVELOPMENT_CATALOG, '', { system: layerModes.get(state.isolation) });
+    if (state.isolation === 'all') return catalog;
+    return searchStructures(catalog, '', { system: layerModes.get(state.isolation) });
   }
 
   function frame() {
-    const schematic = projectDevelopmentSchematic({ ...state, highlightedId: state.selectedId,
+    const schematic = project({ ...state, highlightedId: state.selectedId,
       visibleIds: new Set(visibleStructures().map(({ id }) => id)) });
     if (state.isolation !== 'selection') return schematic;
 
     // Move the isolated mesh and outline together after projection. This keeps
-    // the chosen orbit and zoom, and leaves all/layer framing untouched.
+    // the orbit and zoom settings and only scales down if the mesh would clip.
     const [mesh] = schematic.items;
+    if (!mesh) return schematic; // Some catalog stations are text only.
     const center = [schematic.width / 2, schematic.height / 2];
-    const dx = center[0] - mesh.center[0];
-    const dy = center[1] - mesh.center[1];
+    const scale = Math.min(1, (Math.min(...center) - 12) / mesh.radius);
     const faces = mesh.faces.map((face) => ({
-      ...face, points: face.points.map(([x, y]) => [x + dx, y + dy]),
+      ...face, points: face.points.map(([x, y]) => [
+        center[0] + (x - mesh.center[0]) * scale, center[1] + (y - mesh.center[1]) * scale,
+      ]),
     }));
-    return { ...schematic, items: [{ ...mesh, center, faces }] };
+    return { ...schematic, items: [{ ...mesh, center, faces, radius: mesh.radius * scale }] };
   }
 
   function orbit(yawDelta, pitchDelta) {
@@ -85,7 +89,7 @@ export function createDevelopmentStudyView() {
 
   return Object.freeze({
     get state() { return state; },
-    search: (query) => searchStructures(DEVELOPMENT_CATALOG, query),
+    search: (query) => searchStructures(catalog, query),
     select, isolate, orbit, zoom, navigate, visibleStructures,
     handleKey: (key) => navigate(KEY_ACTIONS.get(key)),
     setOpacity: (value) => Number.isFinite(value) && update({ opacity: clamp(value, 0, 1) }),
@@ -180,12 +184,17 @@ function bindOrbit(scene, act, view) {
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) scene.addEventListener(event, endDrag);
 }
 
-export function createStudyExplorer(doc, prefix) {
-  const view = createDevelopmentStudyView();
+export function createStudyExplorer(doc, prefix, content = null) {
+  const catalog = content?.catalog ?? DEVELOPMENT_CATALOG;
+  const records = new Map(catalog.map((record) => [record.id, record]));
+  const sources = new Map(content?.sources.map((source) => [source.id, source]));
+  const layerModes = layersFor(catalog);
+  const view = createStudyView(catalog, content?.project ?? projectDevelopmentSchematic, layerModes);
   const root = studyElement(doc, 'div', null, 'dev-study__atlas');
   const layout = studyElement(doc, 'div', null, 'dev-study__layout');
   const viewport = studyElement(doc, 'div', null, 'dev-study__viewport');
-  const scene = createStudyScene(doc, 'Interactive 3D schematic of the fictional branching model');
+  const scene = createStudyScene(doc, content ? `Interactive 3D schematic: ${content.title}`
+    : 'Interactive 3D schematic of the fictional branching model');
   const readout = studyElement(doc, 'p', null, 'dev-study__viewpoint dev-study__muted');
   if (scene) {
     const figure = studyElement(doc, 'figure', null, 'dev-study__figure');
@@ -223,7 +232,7 @@ export function createStudyExplorer(doc, prefix) {
   matches.setAttribute('role', 'status');
   const list = studyElement(doc, 'ul', null, 'dev-study__structures');
   list.setAttribute('role', 'list'); // Keep list semantics when list markers are suppressed.
-  const choices = DEVELOPMENT_CATALOG.map(({ id, name }) => {
+  const choices = catalog.map(({ id, name }) => {
     const item = studyElement(doc, 'li');
     const option = studyButton(doc, name, () => act(() => view.select(id), true));
     item.append(option);
@@ -260,20 +269,40 @@ export function createStudyExplorer(doc, prefix) {
   const detailName = studyElement(doc, 'h4', 'No structure selected');
   const detailDescription = studyElement(doc, 'p', 'Choose a structure to read about its shape and role in this model.');
   const detailRole = studyElement(doc, 'p');
+  const detailNote = studyElement(doc, 'p');
+  const detailSource = studyElement(doc, 'p', null, 'dev-study__muted');
+  detailNote.hidden = detailSource.hidden = true;
+  let displayedRecord = null;
   const detail = studyElement(doc, 'div', null, 'dev-study__detail');
-  detail.append(detailName, detailDescription, detailRole);
+  detail.append(detailName, detailDescription, detailRole, detailNote, detailSource);
   explorer.append(explorerHeading, searchLabel, matches, list, isolationLabel, opacityLabel, visibility, detail);
   layout.append(viewport, explorer);
 
   const textMap = studyElement(doc, 'details', null, 'dev-study__text-map');
   const routeList = studyElement(doc, 'ul');
-  for (const { id, pathIds } of DEVELOPMENT_ROUTES) {
-    const label = id === 'fixture-west-route' ? 'West route' : 'East route';
-    routeList.append(studyElement(doc, 'li', `${label}: ${pathIds.map((nodeId) => records.get(nodeId).name).join(' → ')}.`));
+  for (const route of content?.routes ?? DEVELOPMENT_ROUTES) {
+    const label = content ? route.label : route.id === 'fixture-west-route' ? 'West route' : 'East route';
+    const path = route.pathIds.map((id) => records.get(id).name).join(' → ');
+    routeList.append(studyElement(doc, 'li', `${label}: ${path}.${content ? ` ${route.limitation}` : ''}`));
   }
   textMap.append(studyElement(doc, 'summary', 'Text map and routes'), studyElement(doc, 'p',
-    'Both fictional routes share a centerline and split at the lower hub. West and east refer to left and right in the front view, not clinical directions.'), routeList);
+    content ? 'Routes are conceptual. Station order does not describe measured anatomy or an individual pathway.'
+      : 'Both fictional routes share a centerline and split at the lower hub. West and east refer to left and right in the front view, not clinical directions.'), routeList);
   root.append(layout, textMap);
+  if (content) {
+    const notices = studyElement(doc, 'details', null, 'dev-study__text-map');
+    const list = studyElement(doc, 'ul');
+    for (const source of content.sources) {
+      list.append(studyElement(doc, 'li', `${describeSource(source)} · ${source.license}${source.url ? ` · ${source.url}` : ''}`));
+    }
+    for (const license of content.licenses) {
+      list.append(studyElement(doc, 'li', `${license.id}: ${license.notice}${license.termsUrl ? ` · ${license.termsUrl}` : ''}`));
+    }
+    notices.append(studyElement(doc, 'summary', 'Sources and licenses'), list);
+    root.append(notices);
+  }
+
+  function describeSource({ title, credit, section }) { return `${title} — ${section} (${credit})`; }
 
   function filterList() {
     const found = new Set(view.search(search.value).map(({ id }) => id));
@@ -284,7 +313,7 @@ export function createStudyExplorer(doc, prefix) {
 
   function syncSelection() {
     const { selectedId, opacity: ratio, isolation: mode } = view.state;
-    const record = records.get(selectedId);
+    const record = records.get(selectedId) ?? null;
     for (const { id, option } of choices) option.setAttribute('aria-pressed', String(id === selectedId));
     const percent = `${Math.round(ratio * 100)}%`;
     opacity.value = String(Math.round(ratio * 100));
@@ -292,16 +321,22 @@ export function createStudyExplorer(doc, prefix) {
     isolateSelected.disabled = !record;
     isolation.value = mode;
     const isolationText = mode === 'selection' ? record.name : layerModes.get(mode);
-    const selection = record ? `Selected: ${record.name}.` : 'No structure selected.';
+    const selection = record ? `Selected: ${record.name}.${content && record.meshId === null ? ' This entry is text only.' : ''}` : 'No structure selected.';
     const summary = scene
       ? `${selection} ${isolationText ? `Isolated: ${isolationText}.` : 'Showing all structures.'} Scene opacity ${percent}.`
       : selection;
     if (visibility.textContent !== summary) visibility.textContent = summary;
-    const name = record?.name ?? 'No structure selected';
-    if (detailName.textContent !== name) {
-      detailName.textContent = name;
+    if (displayedRecord !== record) {
+      displayedRecord = record;
+      detailName.textContent = record?.name ?? 'No structure selected';
       detailDescription.textContent = record ? `${record.region} · ${record.system}. ${record.description}` : '';
       detailRole.textContent = record?.function ?? '';
+      if (content) {
+        detailNote.textContent = record?.clinicalNote ? `Learning note: ${record.clinicalNote}` : '';
+        detailSource.textContent = record ? `Sources: ${record.sourceRefs.map((id) => describeSource(sources.get(id))).join('; ')}. Content license: ${record.license}.` : '';
+        detailNote.hidden = !detailNote.textContent;
+        detailSource.hidden = !detailSource.textContent;
+      }
     }
   }
 

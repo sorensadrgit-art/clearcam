@@ -1,6 +1,7 @@
 // Grading core retained from L06-study/input/quiz-engine.mjs.
 import { DEVELOPMENT_CATALOG } from './catalog.mjs';
 import { projectDevelopmentSchematic } from './neuro-schematic.mjs';
+import { isStudyId, isStudyText, studyFields, studyList, studyRefs } from './study-content-fields.mjs';
 
 const hasText = (value) => typeof value === 'string' && value.trim() !== '';
 const isId = (value) => hasText(value) && value.trim() === value;
@@ -109,7 +110,7 @@ const names = new Map(DEVELOPMENT_CATALOG.map(({ id, name }) => [id, name]));
 const question = (id, structureId, textPrompt, options, feedback) => {
   const ids = ['a', 'b', 'c'];
   return {
-    id, structureId, prompt: 'Which structure matches the cue?', textPrompt, feedback,
+    id, structureId, focusId: structureId, prompt: 'Which structure matches the cue?', textPrompt, feedback,
     choices: options.map((option, index) => ({ id: ids[index], text: names.get(option) })),
     correctChoiceId: ids[options.indexOf(structureId)],
   };
@@ -132,10 +133,51 @@ const questions = [
     ['fixture-crown-junction', 'fixture-east-terminal', 'fixture-east-gate'],
     'The east branch ends here, after its triangular node.'),
 ];
-const targetByQuestion = new Map(questions.map(({ id, structureId }) => [id, structureId]));
 
 export function createDevelopmentPractical() {
-  const quiz = createQuiz({ questions, seed: 0x4b4c, structureIds: new Set(names.keys()) });
+  return createPractical(questions, new Set(names.keys()), projectDevelopmentSchematic);
+}
+
+// The attribution check is release-local. Only the released catalog supplies
+// answer labels, while keys and focus IDs stay inside each practical instance.
+export function prepareStudyPractical(input, catalog, project, isAttributed) {
+  const rows = studyList(input, 1, 32);
+  if (!rows) return null;
+  const front = project({ yaw: 0, pitch: 0 });
+  const cueMeshes = new Set(front.items.filter(({ kind, center, radius, faces }) => kind === 'mesh'
+    && faces.length > 0 && center[0] - radius > 0 && center[0] + radius < front.width
+    && center[1] - radius > 0 && center[1] + radius < front.height).map(({ id }) => id));
+  const records = new Map(catalog.map((row) => [row.id, row]));
+  const ids = new Set();
+  const questions = [];
+  for (const entry of rows) {
+    const row = studyFields(entry, ['id', 'kind', 'focusId', 'prompt', 'textPrompt', 'choices', 'correctChoiceId',
+      'feedback', 'sourceRefs', 'license']);
+    if (!row || !isStudyId(row.id) || ids.has(row.id) || !isStudyText(row.prompt, 512)
+      || !isStudyText(row.textPrompt, 512) || !isStudyText(row.feedback) || !isAttributed(row)) return null;
+    if (row.kind === 'identification' ? row.focusId !== row.correctChoiceId || !cueMeshes.has(row.focusId)
+      : row.kind !== 'function' || row.focusId !== null) return null;
+    const choices = studyRefs(row.choices, records, 2, 6);
+    if (!choices?.includes(row.correctChoiceId)) return null;
+    const labels = choices.map((id) => records.get(id).name);
+    if (new Set(labels.map((label) => label.toLowerCase())).size !== labels.length) return null;
+    const note = records.get(row.correctChoiceId).clinicalNote;
+    ids.add(row.id);
+    questions.push({
+      id: row.id, structureId: row.correctChoiceId, focusId: row.focusId,
+      prompt: row.prompt, textPrompt: row.textPrompt,
+      choices: labels.map((text, i) => ({ id: String(i + 1), text })),
+      correctChoiceId: String(choices.indexOf(row.correctChoiceId) + 1),
+      feedback: row.feedback + (note ? ` Learning note: ${note}` : ''),
+    });
+  }
+  const structureIds = new Set(records.keys());
+  return () => createPractical(questions, structureIds, project);
+}
+
+function createPractical(questions, structureIds, project) {
+  const quiz = createQuiz({ questions, seed: 0x4b4c, structureIds });
+  const targetByQuestion = new Map(questions.map(({ id, focusId }) => [id, focusId]));
   let active = null;
   return Object.freeze({
     next() {
@@ -145,9 +187,11 @@ export function createDevelopmentPractical() {
     },
     preview(view) {
       if (!view || view !== active) return null;
-      const scene = projectDevelopmentSchematic({
+      const target = targetByQuestion.get(view.id);
+      if (target === null) return null;
+      const scene = project({
         yaw: 0, pitch: 0,
-        highlightedId: targetByQuestion.get(view.id),
+        highlightedId: target,
         dimUnmarked: true,
       });
       // The mark is a visual cue, not catalog metadata or a grading key.

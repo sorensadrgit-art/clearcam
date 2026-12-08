@@ -1,5 +1,6 @@
 // Ordered schematic route validation retained from L02-atlas/input/neuro-schematic.mjs.
 import { DEVELOPMENT_CATALOG, DEVELOPMENT_PROVENANCE_ID, searchStructures } from './catalog.mjs';
+import { isStudyId, isStudyText, studyFields, studyList, studyRefs } from './study-content-fields.mjs';
 
 const ROUTE_KEYS = ['id', 'kind', 'pathIds', 'sourceRef'];
 const MAX_ROUTES = 16;
@@ -76,6 +77,25 @@ export function validateNeuroSchematic(routes, catalog) {
   }
 }
 
+export function validateStudyRoutes(routes, catalog, isAttributed) {
+  const rows = studyList(routes, 0, MAX_ROUTES);
+  if (!rows) return null;
+  const ids = new Set();
+  const structureIds = new Set(searchStructures(catalog, '').map(({ id }) => id));
+  const checked = [];
+  for (const entry of rows) {
+    const row = studyFields(entry, ['id', 'kind', 'label', 'pathIds', 'sourceRefs', 'license', 'limitation']);
+    if (!row || !isStudyId(row.id) || ids.has(row.id) || row.kind !== 'schematic'
+      || !isStudyText(row.label, 128) || !isStudyText(row.limitation) || !isAttributed(row)) return null;
+    const path = studyRefs(row.pathIds, structureIds, 2, MAX_PATH_IDS);
+    if (!path) return null;
+    ids.add(row.id);
+    checked.push(Object.freeze({ ...row, pathIds: Object.freeze(path), sourceRefs: Object.freeze([...row.sourceRefs]),
+      interpretation: 'Illustrative reference only' }));
+  }
+  return Object.freeze(checked);
+}
+
 const route = (side) => ({
   id: `fixture-${side}-route`, kind: 'schematic', sourceRef: DEVELOPMENT_PROVENANCE_ID,
   pathIds: ['crown-junction', 'axial-relay', 'lower-hub', `${side}-gate`, `${side}-terminal`]
@@ -137,10 +157,87 @@ if (stations.size !== DEVELOPMENT_CATALOG.length || DEVELOPMENT_CATALOG.some(({ 
   throw new Error('Each fictional catalog record needs exactly one original schematic station.');
 }
 
-const links = [...new Map(DEVELOPMENT_ROUTES.flatMap(({ pathIds }) => pathIds.slice(1).map((end, i) => {
+const routeLinks = (routes) => [...new Map(routes.flatMap(({ pathIds }) => pathIds.slice(1).map((end, i) => {
   const start = pathIds[i];
   return [`${start}:${end}`, [start, end]];
 }))).values()];
+const links = routeLinks(DEVELOPMENT_ROUTES);
+
+// Small, inline unitless solids; no executable assets, measured scale, or patient input.
+export function validateStudyMeshes(geometry, isAttributed) {
+  const fields = studyFields(geometry, ['units', 'meshes']);
+  if (fields?.units !== 'unitless-schematic') return null;
+  const rows = studyList(fields.meshes, 1, 32);
+  if (!rows) return null;
+  const meshes = new Map();
+  for (const entry of rows) {
+    const mesh = studyFields(entry, ['id', 'color', 'vertices', 'triangles', 'sourceRefs', 'license']);
+    if (!mesh || !isStudyId(mesh.id) || meshes.has(mesh.id) || !isAttributed(mesh)) return null;
+    const color = studyList(mesh.color, 3, 3);
+    const points = studyList(mesh.vertices, 4, 64);
+    const polygons = studyList(mesh.triangles, 4, 96);
+    if (!color?.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) || !points || !polygons) return null;
+    const vertices = points.map((point) => studyList(point, 3, 3));
+    if (vertices.some((point) => !point?.every((n) => Number.isFinite(n) && Math.abs(n) <= 3))
+      || new Set(vertices.map((point) => point.join(','))).size !== points.length) return null;
+    const faces = validateFaces(polygons, vertices);
+    if (!faces) return null;
+    const center = [0, 1, 2].map((axis) => vertices.reduce((sum, point) => sum + point[axis], 0) / vertices.length);
+    meshes.set(mesh.id, { vertices, faces, center, color });
+  }
+  return meshes;
+}
+
+function validateFaces(polygons, vertices) {
+  const edges = new Map();
+  const triangles = new Set();
+  const used = new Set();
+  const faces = [];
+  let volume6 = 0;
+  for (const polygon of polygons) {
+    const face = studyList(polygon, 3, 3);
+    if (!face || new Set(face).size !== 3 || face.some((v) => !Number.isInteger(v) || v < 0 || v >= vertices.length)) return null;
+    const key = [...face].sort((a, b) => a - b).join(',');
+    if (triangles.has(key)) return null;
+    triangles.add(key);
+    const [a, b, c] = face.map((index) => vertices[index]);
+    const u = b.map((n, i) => n - a[i]);
+    const v = c.map((n, i) => n - a[i]);
+    const normal = u.map((_, i) => u[(i + 1) % 3] * v[(i + 2) % 3] - u[(i + 2) % 3] * v[(i + 1) % 3]);
+    if (Math.hypot(...normal) < 1e-6) return null;
+    volume6 += a.reduce((sum, n, i) => sum + n * normal[i], 0);
+    for (let i = 0; i < 3; i += 1) {
+      const start = face[i];
+      const end = face[(i + 1) % 3];
+      used.add(start);
+      const edge = `${Math.min(start, end)}:${Math.max(start, end)}`;
+      const direction = start < end ? 1 : -1;
+      if (!edges.has(edge)) edges.set(edge, direction);
+      else if (edges.get(edge) === -direction) edges.set(edge, 0);
+      else return null;
+    }
+    faces.push(face);
+  }
+  // Reject open, inconsistent, or flat surfaces before projection. This does
+  // not establish anatomical accuracy or general mesh topology guarantees.
+  return used.size === vertices.length && volume6 > 1e-6 && [...edges.values()].every((direction) => direction === 0)
+    ? faces : null;
+}
+
+export function bindStudyProjector(meshes, catalog, routes) {
+  const bound = new Map();
+  const used = new Set();
+  for (const { id, meshId } of catalog) {
+    if (meshId === null) continue;
+    if (used.has(meshId) || !meshes.has(meshId)) return null;
+    used.add(meshId);
+    bound.set(id, meshes.get(meshId));
+  }
+  if (used.size !== meshes.size) return null;
+  // Don't draw a shortcut across a missing (text-only) station.
+  const drawnLinks = routeLinks(routes).filter(([a, b]) => bound.has(a) && bound.has(b));
+  return (view) => projectSchematic(bound, drawnLinks, view);
+}
 
 const radians = Math.PI / 180;
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
@@ -182,7 +279,11 @@ function visibleFaces(projected, faces, color) {
 }
 
 /** Projects the local schematic to a renderer-independent display list; no media or runtime assets. */
-export function projectDevelopmentSchematic({
+export function projectDevelopmentSchematic(view) {
+  return projectSchematic(stations, links, view);
+}
+
+function projectSchematic(stations, links, {
   yaw = DEFAULT_STUDY_ORBIT.yaw, pitch = DEFAULT_STUDY_ORBIT.pitch, zoom = DEFAULT_STUDY_ORBIT.zoom,
   visibleIds = null, highlightedId = null, opacity = 1, dimUnmarked = false,
 } = {}) {

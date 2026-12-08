@@ -1,4 +1,6 @@
 // Catalog validation and branded reader retained from L02-atlas/input/catalog.mjs.
+import { isStudyId, isStudyText } from './study-content-fields.mjs';
+
 const RECORD_KEYS = ['id', 'name', 'aliases', 'system', 'region', 'side', 'meshId', 'description', 'function', 'clinicalNote', 'sourceRefs', 'license'];
 const SIDES = ['left', 'right', 'midline', 'none'];
 const OPTION_KEYS = ['sourceIds', 'meshIds'];
@@ -99,40 +101,47 @@ function snapshotFilters(filters) {
   return out;
 }
 
-function allowlistSet(list) {
+function allowlistSet(list, validId) {
   const arr = snapshotArray(list, MAX_ALLOWLIST);
   if (arr === null) return null;
   const set = new Set();
   for (const v of arr) {
-    if (!isSlug(v, 'fixture-') || set.has(v)) return null;
+    if (!validId(v) || set.has(v)) return null;
     set.add(v);
   }
   return set;
 }
 
-function normalizeRecord(rec, sourceSet, meshSet) {
+const validReleaseText = (value, max, allowEmpty) => (allowEmpty && value === '') || isStudyText(value, max);
+
+function normalizeRecord(rec, sourceSet, meshSet, validId, validLicense, release) {
   const snap = snapshotRecord(rec);
   if (snap === null) return null;
-  if (!isSlug(snap.id, 'fixture-')) return null;
-  if (!isBoundedText(snap.name, MAX_NAME, false)) return null;
-  if (!isBoundedText(snap.system, MAX_NAME, false)) return null;
-  if (!isBoundedText(snap.region, MAX_NAME, false)) return null;
-  if (!isBoundedText(snap.description, MAX_TEXT, false)) return null;
-  if (!isBoundedText(snap.function, MAX_TEXT, false)) return null;
-  if (!isBoundedText(snap.clinicalNote, MAX_TEXT, true)) return null;
+  const validText = release ? validReleaseText : isBoundedText;
+  if (!validId(snap.id)) return null;
+  if (!validText(snap.name, MAX_NAME, false)) return null;
+  if (!validText(snap.system, MAX_NAME, false)) return null;
+  if (!validText(snap.region, MAX_NAME, false)) return null;
+  if (!validText(snap.description, MAX_TEXT, false)) return null;
+  if (!validText(snap.function, MAX_TEXT, false)) return null;
+  if (!validText(snap.clinicalNote, MAX_TEXT, true)) return null;
   if (!SIDES.includes(snap.side)) return null;
-  if (!isSlug(snap.license, 'fixture-license-')) return null;
+  if (!validLicense(snap.license)) return null;
   const aliases = snapshotArray(snap.aliases, MAX_ALIASES);
   if (aliases === null) return null;
   for (const a of aliases) {
-    if (!isBoundedText(a, MAX_NAME, false)) return null;
+    if (!validText(a, MAX_NAME, false)) return null;
   }
-  if (snap.meshId !== null && (!isSlug(snap.meshId, 'fixture-') || !meshSet.has(snap.meshId))) return null;
+  if (release) {
+    const names = [snap.name, ...aliases].map((name) => name.toLowerCase());
+    if (new Set(names).size !== names.length) return null;
+  }
+  if (snap.meshId !== null && (!validId(snap.meshId) || !meshSet.has(snap.meshId))) return null;
   const refs = snapshotArray(snap.sourceRefs, MAX_SOURCE_REFS);
   if (refs === null || refs.length === 0) return null;
   const refSet = new Set();
   for (const ref of refs) {
-    if (!isSlug(ref, 'fixture-') || !sourceSet.has(ref) || refSet.has(ref)) return null;
+    if (!validId(ref) || !sourceSet.has(ref) || refSet.has(ref)) return null;
     refSet.add(ref);
   }
   return {
@@ -151,18 +160,18 @@ function normalizeRecord(rec, sourceSet, meshSet) {
   };
 }
 
-export function validateCatalog(records, options = {}) {
+function validatedCatalog(records, options, validId, validLicense, release = false) {
   const opts = snapshotOptions(options);
   if (opts === null) return null;
-  const sourceSet = allowlistSet(opts.sourceIds);
-  const meshSet = allowlistSet(opts.meshIds);
+  const sourceSet = allowlistSet(opts.sourceIds, validId);
+  const meshSet = allowlistSet(opts.meshIds, validId);
   if (sourceSet === null || meshSet === null) return null;
   const rows = snapshotArray(records, MAX_RECORDS);
-  if (rows === null) return null;
+  if (rows === null || (release && rows.length === 0)) return null;
   const seen = new Set();
   const out = [];
   for (const rec of rows) {
-    const normalized = normalizeRecord(rec, sourceSet, meshSet);
+    const normalized = normalizeRecord(rec, sourceSet, meshSet, validId, validLicense, release);
     if (normalized === null) return null;
     if (seen.has(normalized.id)) return null;
     seen.add(normalized.id);
@@ -170,6 +179,16 @@ export function validateCatalog(records, options = {}) {
   }
   VALIDATED.add(out);
   return deepFreeze(out);
+}
+
+export function validateCatalog(records, options = {}) {
+  return validatedCatalog(records, options, (id) => isSlug(id, 'fixture-'), (id) => isSlug(id, 'fixture-license-'));
+}
+
+// Release records use a separate namespace and a closed license ledger. The
+// catalog brand establishes search integrity, not rights or release approval.
+export function validateStudyCatalog(records, { sourceIds, meshIds, licenseIds }) {
+  return validatedCatalog(records, { sourceIds, meshIds }, isStudyId, (id) => licenseIds.has(id), true);
 }
 
 export function searchStructures(catalog, query, filters = {}) {
