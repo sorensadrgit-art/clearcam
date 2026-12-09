@@ -16,7 +16,7 @@ const MANUAL_RADIUS = .2; // Fraction of the shorter projected source axis, not 
 export function mountDevelopmentFixtureControls(host, options) {
   if (options?.localPreview !== true || host?.getAttribute?.('data-anatomy-controls-fixture') !== '') return null;
   const { canvas, three, viewport, shaderSupported, compact = true } = options;
-  if (canvas?.localName !== 'canvas' || host === canvas || !host.contains(canvas) || owned.has(host) || owned.has(canvas)) return null;
+  if (canvas?.localName !== 'canvas' || host === canvas || !host.contains(canvas)) return null;
   const { width, height, sourceWidth = width, sourceHeight = height, dpr = 1, fit = 'contain', mirrored = false } = viewport ?? {};
   const size = { width, height, sourceWidth, sourceHeight, dpr, fit, mirrored };
   const view = { sourceWidth, sourceHeight, viewportWidth: width, viewportHeight: height, fit, mirrored };
@@ -25,57 +25,137 @@ export function mountDevelopmentFixtureControls(host, options) {
   let status = 'idle';
   let surface = null;
   let appearance = DEFAULT_APPEARANCE;
-  let labels;
+  let labels, revealFallback, panel;
   let destroyed = false;
-  const panel = mountAnatomyControls(host, { onAction, compact });
+  let working = false;
+  let retiring = false;
+  let interrupted = false;
+  let listening = false;
+
+  if (owned.has(host) || owned.has(canvas)) return null;
   owned.add(host);
   owned.add(canvas);
-  canvas.hidden = true;
-  project();
+  try {
+    panel = mountAnatomyControls(host, { onAction, compact });
+    canvas.hidden = true;
+    project();
+  } catch (error) {
+    try { panel?.destroy(); } finally { release(); }
+    throw error;
+  }
   return Object.freeze({ destroy });
 
   function project() {
-    panel.update({ ...appearance, enabled, mode, status, labels,
+    panel.update({ ...appearance, enabled, mode, status, labels, revealFallback,
       appearanceAvailable: status === 'ready', fitResetAvailable: false, fingertipAvailable: false });
   }
 
-  function retire() {
-    canvas.hidden = true;
-    labels = undefined;
-    const previous = surface;
-    surface = null;
-    if (!previous) return;
-    canvas.removeEventListener('webglcontextlost', onContextLost);
-    try { previous.clear(); } catch { /* Hide the canvas even if it cannot clear. */ }
-    finally { previous.dispose(); }
+  function release() {
+    owned.delete(canvas);
+    owned.delete(host);
   }
 
-  function fail(state) {
-    retire();
+  function withCanvas(work) {
+    working = true;
+    interrupted = false;
+    try { work(); } finally {
+      try {
+        // Retirement revokes publication immediately, but a Three call may
+        // still be using the surface (or have yet to return it to us).
+        if (retiring) disposeSurface();
+      } finally {
+        retiring = working = false;
+        if (destroyed) release();
+      }
+    }
+  }
+
+  function disposeSurface() {
+    const previous = surface;
+    surface = null;
+    try {
+      if (listening) {
+        listening = false;
+        canvas.removeEventListener('webglcontextlost', onContextLost);
+      }
+      previous?.clear();
+    } catch { /* Hide and dispose even if the canvas cannot clear. */ }
+    finally { previous?.dispose(); }
+  }
+
+  function hide(state) {
+    canvas.hidden = true;
+    labels = revealFallback = undefined;
     status = state;
     project();
   }
 
-  function onContextLost() { fail('error'); }
+  function retire(state) {
+    retiring = true;
+    hide(state);
+  }
+
+  function onContextLost(event) {
+    if (retiring || destroyed) return;
+    event.preventDefault();
+    // Keep the surface and its native restore listener. Restore does not draw;
+    // a subsequent Retry is the only path back to the last applied settings.
+    if (working) {
+      interrupted = true;
+      hide('error');
+    } else withCanvas(() => hide('error'));
+  }
+
+  function live() { return !destroyed && !retiring && !interrupted; }
+
+  function paintReady(current) {
+    if (!live()) return false;
+    const ready = current.isPaintReady();
+    if (!live()) return false;
+    if (!ready) hide('error'); // The loss event may not have arrived yet.
+    return ready;
+  }
 
   function apply(next) {
     try {
-      if (!surface) {
-        surface = createDevelopmentFixtureSurface({ localPreview: true, canvas, three });
-        if (!surface) return fail('unavailable');
+      if (!listening) {
+        listening = true;
         canvas.addEventListener('webglcontextlost', onContextLost);
-        if (!surface.resize(size)) return fail('error');
+        if (!live()) return;
+      }
+      const acquire = !surface;
+      if (acquire) {
+        surface = createDevelopmentFixtureSurface({ localPreview: true, canvas, three });
+        if (!live()) return;
+        if (!surface) return hide('unavailable');
       }
       const current = surface;
+      if (!paintReady(current)) return;
+      if (acquire) {
+        const resized = current.resize(size);
+        if (!paintReady(current)) return;
+        if (!resized) return retire('error');
+      }
       const manual = next.lensMode === 'manual';
       const point = manual ? next.manualCenter : null;
       const requested = point ? 'lens' : manual && next.revealMode === 'split' ? 'solid' : next.revealMode;
-      const proof = (requested === 'split' || requested === 'lens') && shaderSupported?.({ mode: requested, canvas }) === true;
-      if (surface !== current) return;
+      let proof = false;
+      if (requested === 'split' || requested === 'lens') {
+        proof = shaderSupported?.({ mode: requested, canvas }) === true;
+        if (!paintReady(current)) return;
+      }
       const handle = applyFixtureReveal(current, { three, view, mode: requested, opacity: next.opacity,
         split: next.split, lens: point && { ...point, radius: MANUAL_RADIUS }, shaderSupported: proof });
-      if (!handle || !current.draw()) return fail('error');
-      if (surface !== current) return;
+      if (!live()) {
+        // A late T19 application owns both its material and its mesh resources.
+        handle?.dispose();
+        return;
+      }
+      if (!paintReady(current)) return;
+      if (!handle) return retire('error');
+      const drawn = current.draw();
+      if (!paintReady(current)) return;
+      if (!drawn) return retire('error');
       appearance = { ...next, opacity: handle.opacity };
       const detail = handle.mask?.kind === 'split' ? ` at ${handle.mask.fraction}` :
         handle.mask?.kind === 'lens' ? ` at (${point.x}, ${point.y})` : '';
@@ -84,15 +164,24 @@ export function mountDevelopmentFixtureControls(host, options) {
         `Applied ${REVEAL[handle.mode]}${detail}; alpha ${handle.alpha}${fallback}.`];
       if (manual && !point) labels.push('No point set; the manual lens is not applied.');
       if (handle.alpha === 0 || handle.mask?.fraction === 0) labels.push('No fixture pixels are visible at this setting.');
+      revealFallback = handle.mode === 'solid' && handle.fallback ? requested : undefined;
       status = 'ready';
       canvas.hidden = false;
       project();
     } catch {
-      fail('error');
+      if (live() && (!surface || paintReady(surface))) retire('error');
     }
   }
 
   function onAction(action) {
+    if (destroyed || !panel) return;
+    if (!working) withCanvas(() => accept(action));
+    // Reentrant edits cannot start another writer. Intentional retirement
+    // still revokes the in-flight operation even inside a dependency callback.
+    else if (action.type === 'disable' || (action.type === 'mode' && action.value === 'motion')) accept(action);
+  }
+
+  function accept(action) {
     if (action.type === 'enable') {
       enabled = true;
       project();
@@ -100,11 +189,11 @@ export function mountDevelopmentFixtureControls(host, options) {
       enabled = false;
       mode = 'motion';
       appearance = DEFAULT_APPEARANCE;
-      fail('idle');
+      retire('idle');
     } else if (action.type === 'mode') {
       mode = action.value;
       if (mode === 'anatomy') apply(appearance);
-      else fail('idle');
+      else retire('idle');
     } else if (mode === 'anatomy') {
       if (action.type === 'retry') apply(appearance);
       else if (status === 'ready') {
@@ -118,10 +207,12 @@ export function mountDevelopmentFixtureControls(host, options) {
 
   function destroy() {
     if (destroyed) return;
-    destroyed = true;
-    panel.destroy();
-    retire();
-    owned.delete(canvas);
-    owned.delete(host);
+    function remove() {
+      destroyed = retiring = true;
+      canvas.hidden = true;
+      panel.destroy();
+    }
+    if (working) remove();
+    else withCanvas(remove);
   }
 }

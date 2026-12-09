@@ -158,7 +158,8 @@ function fixtureControlsSetup(shaderSupported = () => true) {
   const canvas = doc.createElement('canvas');
   doc.body.append(host);
   host.append(canvas);
-  const gpu = { requests: 0, noContext: false, drawFailed: false, draws: [], clears: 0, disposals: 0, lost: false };
+  const gpu = { requests: 0, noContext: false, drawFailed: false, draws: [], clears: 0, disposals: 0, lost: false,
+    materials: [], geometries: [] };
   const context = { isContextLost: () => gpu.lost, getContextAttributes: () => ({ alpha: true }) };
   canvas.getContext = () => { gpu.requests++; return gpu.noContext ? null : context; };
   class Object3D {
@@ -170,21 +171,33 @@ function fixtureControlsSetup(shaderSupported = () => true) {
   }
   class Material {
     disposals = 0;
-    setValues(values) { Object.assign(this, values); }
+    setValues(values) {
+      Object.assign(this, values);
+      gpu.materials.push(this);
+      gpu.onMaterial?.();
+    }
     dispose() { this.disposals++; }
   }
   const three = {
     REVISION: '160', FrontSide: 0, Object3D, Group: Object3D, Scene: Object3D,
     OrthographicCamera: class extends Object3D { updateProjectionMatrix() {} },
     MeshBasicMaterial: Material, ShaderMaterial: Material, Color: class {},
+    PlaneGeometry: class {
+      disposals = 0;
+      constructor() { gpu.geometries.push(this); }
+      dispose() { this.disposals++; }
+    },
     Mesh: class extends Object3D { constructor(_, material) { super(); this.material = material; } },
     WebGLRenderer: class {
-      setClearColor() {} setSize() {}
+      constructor() { gpu.onAcquire?.(); }
+      setClearColor() {}
+      setSize() { gpu.onResize?.(); }
       render(scene) {
         if (gpu.drawFailed) throw new Error('Fixture draw failed');
         gpu.draws.push(scene.children[0].children[0].children[0].material);
+        gpu.onDraw?.();
       }
-      clear() { gpu.clears++; }
+      clear() { gpu.clears++; gpu.onClear?.(); }
       dispose() { gpu.disposals++; }
     },
   };
@@ -317,6 +330,7 @@ test('T21 makes unavailable and failed draws non-editable, and retry does not co
   assert.match(status(f.host).textContent, /could not/i);
   assert.ok(f.canvas.hidden && opacity.disabled);
   f.gpu.lost = false;
+  f.canvas.dispatchEvent(new Event('webglcontextrestored'));
   press(retry);
   assert.equal(f.canvas.hidden, false);
   api.destroy();
@@ -343,6 +357,160 @@ test('T21 retires rendering on Motion, OFF and destroy without disturbing host c
   assert.deepEqual(f.host.children, [f.canvas]);
   assert.ok(f.canvas.hidden);
   f.panel().destroy();
+});
+
+// The modeled loss flag is set within the same stack as a trusted-control
+// simulation; the separate event models what the browser delivers later.
+for (const order of ['draw', 'proof']) {
+  test(`T21 round 1: ${order}-time loss fails before notification and Retry restores the last successful edit`, () => {
+    const f = fixtureControlsSetup(() => { f.gpu.lost = true; return true; });
+    const api = f.panel();
+    f.enter();
+    const opacity = f.control('input', 'Opacity');
+    const reveal = f.control('select', 'Reveal mode');
+    const edited = order === 'draw' ? opacity : reveal;
+    if (order === 'draw') f.gpu.onDraw = () => { f.gpu.lost = true; };
+    edited.focus();
+    change(edited, order === 'draw' ? '1' : 'split');
+    f.gpu.onDraw = undefined;
+    const draws = f.gpu.draws.length;
+    const retry = f.button('Retry');
+    assert.equal(f.canvas.hidden, true, 'lost context must be hidden in the edit stack');
+    assert.match(status(f.host).textContent, /could not/i);
+    assert.doesNotMatch(f.host.textContent, /Applied /);
+    assert.equal(f.host.ownerDocument.activeElement, retry);
+    assert.equal(opacity.value, '0.5');
+    assert.equal(reveal.value, 'xray');
+    assert.equal(draws, order === 'draw' ? 2 : 1);
+    const loss = new Event('webglcontextlost', { cancelable: true });
+    f.canvas.dispatchEvent(loss);
+    assert.equal(loss.defaultPrevented, true, 'the real loss notification must still be cancelable');
+    press(retry);
+    assert.equal(f.gpu.draws.length, draws);
+    assert.equal(f.gpu.requests, 1, 'readiness uses the acquired context');
+    f.gpu.lost = false;
+    f.canvas.dispatchEvent(new Event('webglcontextrestored'));
+    assert.equal(f.gpu.draws.length, draws, 'restoration never replays');
+    assert.equal(f.canvas.hidden, true);
+    press(retry);
+    assert.equal(f.gpu.draws.length, draws + 1);
+    assert.equal(f.gpu.draws.at(-1).opacity, .25);
+    assert.equal(f.canvas.hidden, false);
+    api.destroy();
+  });
+}
+
+for (const hook of ['onAcquire', 'onResize', 'onProof', 'onMaterial', 'onDraw', 'onClear']) {
+  test(`T21 round 1: retirement inside ${hook.slice(2)} retains ownership until cleanup unwinds`, () => {
+    const f = fixtureControlsSetup(() => { f.gpu.onProof?.(); return true; });
+    const api = f.panel();
+    let during;
+    f.gpu[hook] = () => {
+      f.gpu[hook] = undefined;
+      api.destroy();
+      during = f.panel();
+    };
+    f.enter();
+    if (hook === 'onClear') f.mode('Motion');
+    if (hook === 'onProof') change(f.control('select', 'Reveal mode'), 'split');
+    assert.equal(f.gpu.disposals, 1, 'the actual renderer must be disposed once');
+    const hadMaterial = ['onProof', 'onMaterial', 'onDraw', 'onClear'].includes(hook) ? 1 : 0;
+    assert.deepEqual(f.gpu.materials.map(material => material.disposals), Array(hadMaterial).fill(1));
+    assert.deepEqual(f.gpu.geometries.map(geometry => geometry.disposals), Array(hadMaterial).fill(1));
+    assert.equal(f.gpu.draws.length, ['onProof', 'onDraw', 'onClear'].includes(hook) ? 1 : 0);
+    assert.equal(during, null, 'another binding must not own the same canvas while the old stack is active');
+    assert.deepEqual(f.host.children, [f.canvas]);
+    assert.ok(f.canvas.hidden);
+    assert.equal(f.gpu.requests, 1);
+    const staleLoss = new Event('webglcontextlost', { cancelable: true });
+    f.canvas.dispatchEvent(staleLoss);
+    assert.equal(staleLoss.defaultPrevented, false, 'no retired loss listener remains');
+    const later = f.panel();
+    assert.ok(later);
+    f.enter();
+    assert.equal(f.canvas.hidden, false);
+    assert.match(status(f.host).textContent, /ready/i);
+    later.destroy();
+  });
+}
+
+for (const throws of [false, true]) {
+  test(`T21 round 1: a retired draw ${throws ? 'throw' : 'return'} cannot overwrite a replacement`, () => {
+    const f = fixtureControlsSetup();
+    const api = f.panel();
+    f.enter();
+    const before = f.gpu.draws.at(-1);
+    let replacement;
+    f.gpu.onDraw = () => {
+      f.gpu.onDraw = undefined;
+      // The real renderer returns false if a loss event changes its status in render().
+      if (!throws) f.canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+      api.destroy();
+      replacement = f.panel();
+      if (replacement) {
+        f.enter();
+        f.control('input', 'Opacity').focus();
+      }
+      if (throws) throw new Error('Old draw failed while unwinding');
+    };
+    change(f.control('input', 'Opacity'), '1');
+    const acceptedDuringDraw = replacement !== null;
+    if (!replacement) {
+      replacement = f.panel();
+      f.enter();
+      f.control('input', 'Opacity').focus();
+    }
+    assert.equal(f.canvas.hidden, false, 'the old completion must not hide a later owner');
+    assert.match(status(f.host).textContent, /ready/i);
+    assert.equal(f.host.ownerDocument.activeElement, f.control('input', 'Opacity'));
+    assert.equal(acceptedDuringDraw, false);
+    assert.equal(before.disposals, 1);
+    assert.equal(f.gpu.disposals, 1);
+    const loss = new Event('webglcontextlost', { cancelable: true });
+    f.gpu.lost = true;
+    f.canvas.dispatchEvent(loss);
+    assert.equal(loss.defaultPrevented, true);
+    assert.equal(f.host.ownerDocument.activeElement, f.button('Retry'), 'only the new owner handles loss and focus');
+    replacement.destroy();
+  });
+}
+
+test('T21 round 1: the live status reports actual fallback transitions without stealing focus or repeating on edits', () => {
+  const f = fixtureControlsSetup(() => false);
+  const api = f.panel();
+  f.enter();
+  const live = status(f.host);
+  const reveal = f.control('select', 'Reveal mode');
+  const lens = f.control('select', 'Lens mode');
+  const x = f.control('input', 'Manual lens horizontal');
+  reveal.focus();
+  change(reveal, 'split');
+  assert.match(live.textContent, /split.*solid/i);
+  assert.equal(f.host.ownerDocument.activeElement, reveal);
+  const writes = live.textWrites;
+  change(f.control('input', 'Split position'), '.75');
+  change(f.control('input', 'Opacity'), '.75');
+  assert.equal(live.textWrites, writes);
+  change(lens, 'manual');
+  assert.doesNotMatch(live.textContent, /solid/i, 'no point is not a failed masked render');
+  x.focus();
+  change(x, '1');
+  assert.match(live.textContent, /manual lens.*solid/i);
+  assert.equal(f.host.ownerDocument.activeElement, x);
+  assert.match(f.host.textContent, /Fingertip tracking is unavailable/);
+  press(f.button('Clear manual lens'));
+  assert.doesNotMatch(live.textContent, /solid/i);
+  change(x, '.8');
+  f.gpu.drawFailed = true;
+  change(x, '.7');
+  assert.match(live.textContent, /could not/i);
+  assert.doesNotMatch(live.textContent, /solid/i);
+  f.gpu.drawFailed = false;
+  press(f.button('Retry'));
+  assert.match(live.textContent, /manual lens.*solid/i);
+  press(f.button('Disable anatomy controls'));
+  assert.doesNotMatch(live.textContent, /solid/i);
+  api.destroy();
 });
 
 function setup(options = {}) {

@@ -15,6 +15,11 @@ const STATUS = {
   error: 'Could not load anatomy reference.',
 };
 
+const FALLBACK_STATUS = {
+  split: 'Split is unavailable; showing Solid instead.',
+  lens: 'Manual lens is unavailable; showing Solid instead.',
+};
+
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const own = (record, key) => isRecord(record) ? Object.getOwnPropertyDescriptor(record, key)?.value : undefined;
 const unit = value => Number.isFinite(value) && value >= 0 && value <= 1;
@@ -35,7 +40,10 @@ function normalize(view) {
   const status = own(view, 'status');
   const revealMode = own(view, 'revealMode');
   const lensMode = own(view, 'lensMode');
+  const fallback = own(view, 'revealFallback');
   return {
+    revealFallback: typeof fallback === 'string' && Object.hasOwn(FALLBACK_STATUS, fallback)
+      ? FALLBACK_STATUS[fallback] : undefined,
     enabled: own(view, 'enabled') === true,
     mode: own(view, 'mode') === 'anatomy' ? 'anatomy' : 'motion',
     status: typeof status === 'string' && Object.hasOwn(STATUS, status) ? status : 'idle',
@@ -208,7 +216,8 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
     options.hidden = !anatomy();
     projectModes();
     setText(selected, state.mode === 'motion' ? 'Current display mode: Motion.' : 'Current display mode: Anatomy.');
-    setText(status, STATUS[state.enabled ? state.status : 'idle']);
+    setText(status, (anatomy() && state.status === 'ready' && state.revealFallback) ||
+      STATUS[state.enabled ? state.status : 'idle']);
     retry.hidden = !canRetry();
     for (const { id, input, reason, project } of layers) {
       input.disabled = !state.availableLayers[id];

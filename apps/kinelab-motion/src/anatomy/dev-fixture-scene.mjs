@@ -54,6 +54,7 @@ export function createDevelopmentFixtureSurface(options = {}) {
 
   const surface = Object.freeze({
     get status() { return disposed ? 'disposed' : renderer.status; },
+    isPaintReady: () => !disposed && renderer.isPaintReady() && !disposed,
     resize: viewport => !disposed && renderer.resize(viewport),
     draw,
     clear: () => !disposed && renderer.clear(),
