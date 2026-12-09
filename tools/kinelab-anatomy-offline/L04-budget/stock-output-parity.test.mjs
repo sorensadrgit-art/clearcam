@@ -21,6 +21,29 @@ function runCliWithExerciseFault(code) {
     { encoding: 'utf8' });
 }
 
+function runCliWithOutputFault(code) {
+  // Keep the real update history intact so a label change does not change the stock measurements or later real cues.
+  const run = runCliWithExerciseFault(`
+    const update = SquatExercise.prototype.update;
+    const stockStates = new WeakMap();
+    let firstArm;
+    SquatExercise.prototype.update = function(state, frame) {
+      firstArm ??= this;
+      const stock = update.call(this, stockStates.get(this) ?? state, frame);
+      stockStates.set(this, stock);
+      const i = frame.timestampMs / 50;
+      ${code}
+      return stock;
+    };
+  `);
+  assert.ifError(run.error);
+  assert.ok(run.stdout, run.stderr);
+  const report = JSON.parse(run.stdout);
+  assert.equal(report.formalAcceptance, false);
+  assert.equal(report.controlsVerified, true);
+  return { exit: run.status, report };
+}
+
 test('same synthetic clip yields real stock angles and two rep transitions with optional work ON', async () => {
   const { off, on, comparison } = await result();
   assert.equal(comparison.status, 'comparable');
@@ -163,10 +186,10 @@ test('cannot seed a steady nonzero count through one unknown initial frame', asy
   const report = compareStockOutputs(rows, rows.toReversed());
   assert.equal(report.status, 'insufficient');
   assert.equal(report.matchedRepCompletions, 0);
-  assert.deepEqual(report.issues.on.invalid, [off.rows[0].sourceFrameId, off.rows[1].sourceFrameId]);
+  assert.deepEqual(report.issues.on.invalid.slice(0, 2), [off.rows[0].sourceFrameId, off.rows[1].sourceFrameId]);
 });
 
-test('requires exactly two completions, not merely at least two', async () => {
+test('does not credit a mirrored third bout pasted into the fixed clip tail', async () => {
   const { off, compareStockOutputs } = await result();
   const rows = off.rows.map((row, index) => {
     if (index < 139) return row;
@@ -175,9 +198,9 @@ test('requires exactly two completions, not merely at least two', async () => {
     return { ...row, angles, phase, status, reps: index === 170 ? 3 : 2 };
   });
   const report = compareStockOutputs(rows, rows.toReversed());
-  assert.equal(report.commonFrames, 173);
-  assert.equal(report.matchedRepCompletions, 3);
   assert.equal(report.status, 'insufficient');
+  assert.equal(report.matchedRepCompletions, 2);
+  for (const arm of ['off', 'on']) assert.ok(report.issues[arm].invalid.includes(off.rows[170].sourceFrameId));
 });
 
 test('preserves independent differences before and after unknown rows in either arm', async () => {
@@ -232,7 +255,7 @@ test('CLI emits a non-qualification receipt from a real run', () => {
   assert.equal(report.on.optional.visibleRigFrames, 171);
 });
 
-test('CLI exits nonzero if both arms have only one verified completion with full coverage and controls', () => {
+test('CLI exits nonzero if both arms have only one verified completion despite both controls', () => {
   const run = runCliWithExerciseFault(`
     const update = SquatExercise.prototype.update;
     SquatExercise.prototype.update = function(state, frame) {
@@ -246,8 +269,10 @@ test('CLI exits nonzero if both arms have only one verified completion with full
   assert.equal(report.formalAcceptance, false);
   assert.equal(report.controlsVerified, true);
   assert.equal(report.comparison.status, 'insufficient');
-  assert.equal(report.comparison.commonFrames, 173);
+  assert.equal(report.comparison.expectedFrames, 173);
+  assert.equal(report.comparison.commonFrames, 133);
   assert.equal(report.comparison.matchedRepCompletions, 1);
+  for (const arm of ['off', 'on']) assert.equal(report.comparison.issues[arm].invalid[0], 't22-synthetic-squat-v1:133');
   assert.deepEqual([report.off.finalReps, report.on.finalReps], [1, 1]);
 });
 
@@ -269,4 +294,62 @@ test('CLI exits nonzero and does not report a phantom completion on explicit los
     assert.deepEqual(report.comparison.issues[arm].invalid, ['t22-synthetic-squat-v1:4']);
     assert.deepEqual(report[arm].repCompletionFrames, ['t22-synthetic-squat-v1:78', 't22-synthetic-squat-v1:133']);
   }
+});
+
+for (const [name, frame, code, matched] of [
+  ['a completion only 50 ms into down', 50, `
+    if (i === 50) return { ...stock, phase: 'ready', status: 'completed', reps: 1 };
+    if (i > 50 && i <= 78) return { ...stock, phase: 'ready',
+      status: stock.lastKneeAngle > 145 ? 'ready' : 'lowering', reps: 1 };
+  `, 1],
+  ['a completion on only one standing sample', 77, `
+    if (i === 77) return { ...stock, phase: 'ready', status: 'completed', reps: 1 };
+    if (i === 78) return { ...stock, status: 'ready' };
+  `, 1],
+  ['down entry on the first standing frame', 0, `
+    if (i < 4) return { ...stock, phase: 'down', status: i === 0 ? 'rise' : 'finishing' };
+  `, 2],
+  ['finishing while both cues are below standing', 50, `
+    if (i === 50) return { ...stock, status: 'finishing' };
+  `, 2],
+  ['rise while both cues indicate standing', 77, `
+    if (i === 77) return { ...stock, status: 'rise' };
+  `, 1],
+  ['lowering on a later standing frame', 6, `
+    if (i === 6) return { ...stock, status: 'lowering' };
+  `, 2],
+]) {
+  test(`CLI rejects mirrored stock contradiction: ${name}`, () => {
+    const { exit, report } = runCliWithOutputFault(code);
+    assert.equal(exit, 1, `CLI returned ${report.comparison.status} with ${report.comparison.matchedRepCompletions} completions`);
+    assert.equal(report.comparison.status, 'insufficient');
+    assert.equal(report.comparison.matchedRepCompletions, matched);
+    assert.deepEqual(report.comparison.mismatches, []);
+    for (const arm of ['off', 'on']) {
+      assert.ok(report.comparison.issues[arm].invalid.includes(`t22-synthetic-squat-v1:${frame}`));
+      assert.ok(report.comparison.coverage[arm].unknown > 0);
+    }
+  });
+}
+
+test('CLI reports one-sided valid knee angle drift as a mismatch, not unknown coverage', () => {
+  const { exit, report } = runCliWithOutputFault(`
+    if (this !== firstArm && i === 23) frame.angles.leftKnee -= 0.01;
+  `);
+  assert.equal(exit, 1);
+  assert.equal(report.comparison.status, 'mismatch');
+  assert.equal(report.comparison.commonFrames, 173);
+  assert.equal(report.comparison.matchedRepCompletions, 2);
+  assert.deepEqual(report.comparison.mismatches, [{ sourceFrameId: 't22-synthetic-squat-v1:23', fields: ['angles'] }]);
+});
+
+test('CLI retains the genuine hip-assisted completion below a 155 degree selected knee', () => {
+  const { exit, report } = runCliWithOutputFault(`
+    if (i === 133 && !(stock.status === 'completed' && stock.lastKneeAngle === 154.74 && stock.depthRatio === 0.990)) {
+      throw new Error('Stock hip-assisted completion missing');
+    }
+  `);
+  assert.equal(exit, 0);
+  assert.equal(report.comparison.matchedRepCompletions, 2);
+  assert.deepEqual(report.on.repCompletionFrames, ['t22-synthetic-squat-v1:78', 't22-synthetic-squat-v1:133']);
 });
