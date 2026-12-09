@@ -1,0 +1,9 @@
+# Rollback handoff — not executed on staging
+
+Separate source recovery from deployment rollback. Stock source reference `4480b94da7a7dbcea053188f4d3674e4540b5989` is used for invariant tests; it is **not** a verified deployment target. Current deployed and known-good deployment IDs, their artifact digests, recovery timing and operator are unverified. Never choose an earlier deploy by timestamp or Git ref alone.
+
+For the local preview simply stop the loopback process and use the ordinary unmarked entry. This does not alter or erase Settings or stock session storage. Preserve the code branch for review; do not modify `main` or NVR. Visual sidecar capture from stock sessions is not enabled in this candidate.
+
+For a separately authorized staging rollback, pin current and known-good artifact/digest/configuration and operator before change. Disable all optional modes and verify v5 Anatomy OFF, Motion mode, visual consent OFF in the actual candidate before switching; merely booting an old settings loader does not fence remembered opt-ins after a later forward return. Record authorized backups of settings/session stores without putting user data into Git or evidence packets. Switch only the named staging target, read it back, verify OFF/camera/settings, legacy session replay/export and the restored headers/artifact. Re-open the forward candidate only in the authorized rollback drill and check that opt-in does not revive. Abort if privacy, exact artifact, stock behavior or authorization is uncertain; do not delete stores as a workaround.
+
+The [development check](DEVELOPMENT-VERIFICATION-REPORT.md) is a settings-only offline witness. It neither tested hosted APIs nor proves a production rollback. Rollback authority and recovery thresholds must be named in the distinct release decision.

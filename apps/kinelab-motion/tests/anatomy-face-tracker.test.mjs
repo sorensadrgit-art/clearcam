@@ -430,7 +430,15 @@ test('one in-flight submission rejects overlapping and reentrant detect without 
   tracker.close();
 });
 
-test('blank, multiple, sparse and invalid authored results are rejected without guessing geometry or jaw', async () => {
+function assertLoss(tracker, submitted, actual, description) {
+  const { sessionToken, frameId, timeMs, width, height } = submitted.body;
+  assert.ok(isCurrentObservation(actual, { sessionToken, nowMs: timeMs }), description);
+  assert.deepEqual(actual, { source: 'face', sessionToken, frameId, timeMs, width, height,
+    quality: 'lost', landmarks: { image: [], world: null } }, description);
+  assert.equal(tracker.poseFor(actual), null, description);
+}
+
+test('blank, multiple, sparse and invalid authored results publish fresh loss without guessing geometry or jaw', async () => {
   const cases = [
     ['blank', r => { r.faceLandmarks.length = 0; r.faceBlendshapes.length = 0; r.facialTransformationMatrixes.length = 0; }],
     ['two coherent faces', r => { for (const values of Object.values(r)) values.push(values[0]); }],
@@ -471,11 +479,13 @@ test('blank, multiple, sparse and invalid authored results are rejected without 
   let calls = 0;
   const tracker = fakeTracker(() => task(() => { calls++; return raw; }));
   assert.equal(await tracker.init(), true);
-  assert.equal(await submit(tracker, packet(0, 0)), null);
+  const first = packet(0, 0);
+  assertLoss(tracker, first, await submit(tracker, first), 'null result');
   for (const [i, [name, mutate]] of cases.entries()) {
     raw = authored();
     mutate(raw);
-    assert.equal(await submit(tracker, packet(i + 1, i + 1)), null, name);
+    const next = packet(i + 1, i + 1);
+    assertLoss(tracker, next, await submit(tracker, next), name);
   }
   raw = authored();
   const observation = await submit(tracker, packet(cases.length + 1, cases.length + 1));
@@ -484,7 +494,7 @@ test('blank, multiple, sparse and invalid authored results are rejected without 
   tracker.close();
 });
 
-test('sync and async detect errors drop results but still consume the submitted token, ID and time', async () => {
+test('sync and async detect errors publish fresh loss only for accepted submissions', async () => {
   const calls = [];
   const tracker = fakeTracker(() => task((_frame, time) => {
     calls.push(time);
@@ -493,10 +503,12 @@ test('sync and async detect errors drop results but still consume the submitted 
     return authored();
   }));
   assert.equal(await tracker.init(), true);
-  assert.equal(await submit(tracker, packet(1, 100)), null);
+  const first = packet(1, 100);
+  const second = packet(2, 101);
+  assertLoss(tracker, first, await submit(tracker, first), 'synchronous failure');
   assert.equal(await submit(tracker, packet(4, 103, { sessionToken: 8 })), null);
   assert.equal(await submit(tracker, packet(1, 100)), null);
-  assert.equal(await submit(tracker, packet(2, 101)), null);
+  assertLoss(tracker, second, await submit(tracker, second), 'asynchronous failure');
   assert.equal(await submit(tracker, packet(2, 102)), null);
   assert.ok(await submit(tracker, packet(3, 102)));
   assert.deepEqual(calls, [100, 101, 102]);
@@ -542,9 +554,12 @@ test('reentrant close while copying a result invalidates the observation and clo
   assert.equal(await tracker.init(), true);
   const first = await submit(tracker, packet(1, 100));
   assert.ok(tracker.poseFor(first));
+  let landmarkReads = 0;
+  Object.defineProperty(raw.faceLandmarks[0][0], 'x', { get() { landmarkReads++; return 0.5; } });
   const matrixes = raw.facialTransformationMatrixes;
   result = { ...raw, get facialTransformationMatrixes() { tracker.close(); return matrixes; } };
   assert.equal(await submit(tracker, packet(2, 101)), null);
+  assert.equal(landmarkReads, 0, 'do not start copying landmarks after reentrant cancellation');
   tracker.close();
   assert.equal(invalidated, null, 'invalidate side metadata before invoking cleanup');
   assert.equal(closes, 1);

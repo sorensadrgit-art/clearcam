@@ -1,0 +1,51 @@
+{
+  "schema": "kinelab.development-evidence/v1",
+  "candidate_runtime_commit": "e331635a181055579f12466028770aefb3f68478",
+  "candidate_runtime_tree": "3c4fca35c3ccfc7182358181184f15598a0657f2",
+  "branch": "feat/kinelab-anatomy-development",
+  "merged_source_base": "d2b17e11a7299322a8c18045f078afc431833280",
+  "five_fix_commit": "b98733877113b80a981c957a10fb36f995132010",
+  "formal_ledger_sha256": "93ca40f0a0c8c5fd950a4ebb5e75dd11a41f114129aa77a8a5331fb7587e17bf",
+  "formal_accepted": 0,
+  "task_count": 36,
+  "implementation_count": 6,
+  "node_development": {
+    "24.23.0": {
+      "exit": 0,
+      "modules": 65,
+      "tests": 855,
+      "pass": 855,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "26.12.1": {
+      "exit": 0,
+      "modules": 65,
+      "tests": 855,
+      "pass": 855,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    }
+  },
+  "fixture_browsers": {
+    "Chrome 158.0.8127.108": 10,
+    "Edge 158.0.4370.61": 10
+  },
+  "source_archive": {
+    "name": "kinelab-motion-dev-e331635a1810.zip",
+    "sha256": "0361c1214c5963ef2c983ad8b582549a05b87696e4fced80847f3901d4d6b122",
+    "bytes": 578869,
+    "files": 187,
+    "marked_http_status": 200,
+    "ordinary_http_status": 200
+  },
+  "frozen_biomechanics_sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+  "asset_admitted_count": 0,
+  "software_fixture_only": true,
+  "full_application_qualification_started": false,
+  "deployed": false,
+  "release_authorized": false,
+  "release_status": "HOLD"
+}

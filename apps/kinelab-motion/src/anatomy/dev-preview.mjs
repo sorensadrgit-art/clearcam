@@ -3,7 +3,8 @@ import { createStudyInterlock } from './dev-study-interlock.mjs';
 
 /** Mount only after the loopback server marks the entry. No settings are persisted here. */
 export function mountDevelopmentPreview({
-  anchor, canvas, video, cameraState, stopLive, onError, onVisualFrame, allowVisualFrame,
+  anchor, canvas, video, cameraState, stopLive, onStudyEntered, onError, onVisualFrame, allowVisualFrame,
+  openTimingTaps,
   makeLiveBridge = createDevelopmentLiveBridge,
   loadStudy = () => import('./dev-study-panel.mjs'),
 } = {}) {
@@ -12,6 +13,9 @@ export function mountDevelopmentPreview({
   let disposed = false;
   let live = { active: false, sessionToken: 0 };
   let liveRevision = 0;
+  let budgetTier = null;
+  let timing = null;
+  let timingRevision = 0;
   let study = null;
   let studyStyle;
 
@@ -66,6 +70,9 @@ export function mountDevelopmentPreview({
   const muscles = labeled(controls, 'input', 'Show illustrative muscle groups');
   muscles.type = 'checkbox';
   muscles.checked = false;
+  const joints = labeled(controls, 'input', 'Show measured joint labels');
+  joints.type = 'checkbox';
+  joints.checked = false;
   const opacity = labeled(controls, 'input', 'Reference opacity');
   Object.assign(opacity, { type: 'range', min: '0', max: '1', step: '.05', value: '.5' });
   const quality = labeled(controls, 'select', 'Reference detail');
@@ -74,9 +81,24 @@ export function mountDevelopmentPreview({
   }
   quality.value = 'auto';
   const liveStatus = status(region, 'Body reference is off.');
+  const resumeReference = button(controls, 'Resume Body reference');
+  resumeReference.hidden = true;
+  let timingButton, timingOutput, timingStatus;
+  if (typeof openTimingTaps === 'function') {
+    const timingControls = add('fieldset', region);
+    add('legend', timingControls, 'Development timing (no media recorded)');
+    timingButton = button(timingControls, 'Start timing sample');
+    timingButton.addEventListener('click', toggleTiming);
+    timingOutput = labeled(timingControls, 'textarea', 'Local timing sample');
+    timingOutput.readOnly = true;
+    timingOutput.parentElement.hidden = true;
+    timingStatus = status(timingControls, 'Optional. Results stay in this tab and do not qualify a device.');
+  }
   const studyButton = button(region, 'Open Study');
   studyButton.setAttribute('aria-haspopup', 'dialog');
   const studyStatus = status(region, 'Study does not use the camera.');
+  studyStatus.id = 'anatomy-development-study-status';
+  studyButton.setAttribute('aria-describedby', studyStatus.id);
 
   const dialog = add('dialog', region);
   dialog.className = 'anatomy-development__dialog';
@@ -91,8 +113,15 @@ export function mountDevelopmentPreview({
       setText(liveStatus, 'The body reference could not be shown. Turn it off and on to retry.');
       diagnose(error);
     }, onVisualFrame, allowVisualFrame,
+    onWork(kind) { timing?.record?.(kind); },
+    onBudgetTier(tier) {
+      if (!workAllowed()) return;
+      budgetTier = tier;
+      if (tier === 'suspended') void updateLive(); // Withdraw immediately; only the operator can restore demand.
+      else describeBudget();
+    },
     readOptions() {
-      return { body: body.checked === true, torso: true, muscles: muscles.checked === true,
+      return { body: body.checked === true, torso: true, muscles: muscles.checked === true, joints: joints.checked === true,
         quality: quality.value, mirrored: video.style.transform === 'scaleX(-1)' };
     },
   });
@@ -103,22 +132,102 @@ export function mountDevelopmentPreview({
     try { void Promise.resolve(onError?.(error)).catch(() => {}); } catch { /* Motion stays available. */ }
   }
 
+  function stageAvailable() {
+    return !interlock.blocksCamera && doc.visibilityState === 'visible';
+  }
+
+  function workAllowed() {
+    return !disposed && live.active && stageAvailable() && body.checked === true &&
+      Number(opacity.value) > 0 && budgetTier !== 'suspended';
+  }
+
+  function describeBudget() {
+    setText(liveStatus, budgetTier === 'low' ? 'Body reference is using reduced detail to protect Motion.' :
+      'The reference appears when body tracking is available.');
+  }
+
+  function updateTimingControl() {
+    if (!timingButton) return;
+    timingButton.disabled = disposed || !live.active || !stageAvailable() || timing?.loading === true;
+    setText(timingButton, timing ? 'Finish timing sample' : 'Start timing sample');
+  }
+
+  function finishTiming(interrupted) {
+    timingRevision++;
+    const sample = timing;
+    if (!sample) return;
+    // Include changes since the last attempt; the sink still owns this window.
+    if (!interrupted) sample.checkIdentity?.();
+    timing = null;
+    doc.defaultView.clearTimeout(sample.timer);
+    sample.release?.();
+    const result = sample.collector?.finish(interrupted);
+    if (result) {
+      timingOutput.value = JSON.stringify(result);
+      timingOutput.parentElement.hidden = false;
+      setText(timingStatus, result.issues.length ? 'Timing sample incomplete; do not use for comparison.' :
+        'Timing sample stopped. Displayed FPS and camera teardown are not measured here.');
+    }
+    updateTimingControl();
+  }
+
+  async function toggleTiming() {
+    if (timingButton.disabled) return;
+    if (timing) { finishTiming(false); return; }
+    const revision = ++timingRevision;
+    timing = { loading: true };
+    timingOutput.value = '';
+    timingOutput.parentElement.hidden = true;
+    updateTimingControl();
+    try {
+      const { createRuntimeTiming, RUNTIME_TIMING_MS } = await import('./dev-runtime-timing.mjs');
+      if (revision !== timingRevision || disposed || !live.active || !stageAvailable()) return;
+      const demand = workAllowed();
+      const sink = openTimingTaps((kind, data) => timing?.record?.(kind, data));
+      if (!sink) throw new Error('No active Motion timing source');
+      timing.release = sink.release;
+      const collector = createRuntimeTiming({ rawIdentity: sink.identity, optionalEnabled: demand });
+      timing = { release: sink.release, checkIdentity: sink.checkIdentity, collector, record: collector.observe, demand,
+        timer: doc.defaultView.setTimeout(() => finishTiming(false), RUNTIME_TIMING_MS - 100) };
+      setText(timingStatus, 'Sampling local Motion timings only. No session or video is recorded by this control.');
+    } catch (error) {
+      if (revision === timingRevision) {
+        finishTiming(true);
+        setText(timingStatus, 'Timing sample could not start.');
+        diagnose(error);
+      }
+    } finally { updateTimingControl(); }
+  }
+
   async function updateLive() {
     if (disposed) return false;
     const revision = ++liveRevision;
     const enabled = body.checked === true;
-    const enabledHere = !interlock.blocksCamera && doc.visibilityState === 'visible';
+    const enabledHere = stageAvailable();
     for (const input of [muscles, opacity, quality]) input.disabled = !enabled;
-    const active = live.active && enabledHere;
-    setText(liveStatus, !enabled ? 'Body reference is off.' : !enabledHere ? 'Body reference is paused.' :
-      !active ? 'Start the camera to see the reference.' : bridge.ready ?
-        'The reference appears when body tracking is available.' : 'Preparing the body reference…');
+    const suspended = enabled && budgetTier === 'suspended';
+    resumeReference.hidden = !suspended;
+    resumeReference.disabled = !live.active || !enabledHere;
+    const active = workAllowed();
+    if (timing) {
+      if (!live.active || !enabledHere) finishTiming(true);
+      else if (!timing.loading && timing.demand !== active) {
+        timing.demand = active;
+        timing.record('options', { enabled: active });
+      }
+    }
+    updateTimingControl();
+    if (active && bridge.ready) describeBudget();
+    else setText(liveStatus, !enabled ? 'Body reference is off.' : suspended ?
+      'Body reference suspended to protect Motion. Resume it manually.' : !enabledHere ? 'Body reference is paused.' :
+      !live.active ? 'Start the camera to see the reference.' : Number(opacity.value) === 0 ?
+        'Body reference is transparent.' : 'Preparing the body reference…');
     try {
       const ready = await bridge.sync({ active, sessionToken: live.sessionToken,
         config: { enabled, mode: enabled ? 'anatomy' : 'motion', opacity: Number(opacity.value) } });
       if (disposed || revision !== liveRevision || !active || !enabled) return false;
-      setText(liveStatus, ready ? 'The reference appears when body tracking is available.' :
-        'The body reference could not be shown. Turn it off and on to retry.');
+      if (ready) describeBudget();
+      else setText(liveStatus, 'The body reference could not be shown. Turn it off and on to retry.');
       return ready;
     } catch (error) {
       if (!disposed && revision === liveRevision) {
@@ -129,7 +238,7 @@ export function mountDevelopmentPreview({
     }
   }
 
-  function restoreMotion(current, restoreFocus = true) {
+  function restoreMotion(current, restoreFocus = true, message = 'Study closed. Start the camera manually to return to live Motion.') {
     if (!current || study !== current) return;
     study = null;
     try {
@@ -140,8 +249,8 @@ export function mountDevelopmentPreview({
       current.lease.release();
       if (dialog.open) dialog.close();
       studyHost.replaceChildren();
+      setText(studyStatus, message);
       if (restoreFocus) studyButton.focus();
-      setText(studyStatus, 'Study closed. Start the camera manually to return to live Motion.');
       void updateLive();
     }
   }
@@ -149,7 +258,7 @@ export function mountDevelopmentPreview({
   async function openStudy() {
     if (disposed || study) return;
     if (typeof dialog.showModal !== 'function') {
-      setText(studyStatus, 'This browser does not support the Study dialog.');
+      setText(studyStatus, 'This browser does not support the Study dialog. Open the local preview in a recent browser.');
       return;
     }
     let current;
@@ -161,6 +270,8 @@ export function mountDevelopmentPreview({
       }
       current = { lease, view: null };
       study = current;
+      // Retire non-camera writers at entry, including when Motion was idle.
+      onStudyEntered?.();
       loading.hidden = false;
       dialog.showModal();
       closeButton.focus();
@@ -177,12 +288,16 @@ export function mountDevelopmentPreview({
       const ready = await current.view.open();
       if (study !== current) return;
       requireIdle();
-      if (ready === false) throw new Error('Study did not open');
+      if (ready === false) {
+        restoreMotion(current, true, current.view.failureMessage ?? 'Study did not open. Reload the local preview to try again.');
+        return;
+      }
       loading.hidden = true;
     } catch (error) {
       if (current && study !== current) return;
-      restoreMotion(current);
-      setText(studyStatus, 'Study did not open. Close any camera prompt and try again.');
+      if (current) restoreMotion(current, true,
+        'Study did not open. The local Study view could not load. Reload the local preview, then select Open Study to retry.');
+      else setText(studyStatus, 'Study did not open. Motion could not stop safely. Return to Motion and stop it before trying again.');
       diagnose(error);
     }
   }
@@ -193,7 +308,18 @@ export function mountDevelopmentPreview({
     if (study) restoreMotion(study, false);
     else void updateLive();
   };
-  for (const input of [body, opacity, quality, muscles]) input.addEventListener('change', visibilityChanged);
+  for (const input of [opacity, quality, muscles]) input.addEventListener('change', visibilityChanged);
+  joints.addEventListener('change', () => { if (!joints.checked) bridge.retireJointLabels?.(); });
+  body.addEventListener('change', () => {
+    if (!body.checked) budgetTier = null;
+    void updateLive();
+  });
+  resumeReference.addEventListener('click', () => {
+    if (resumeReference.disabled || budgetTier !== 'suspended' || !body.checked) return;
+    budgetTier = null;
+    void updateLive();
+    body.focus();
+  });
   studyButton.addEventListener('click', openStudy);
   closeButton.addEventListener('click', () => restoreMotion(study));
   dialog.addEventListener('cancel', event => { event.preventDefault(); restoreMotion(study); });
@@ -203,17 +329,20 @@ export function mountDevelopmentPreview({
   void updateLive();
   return Object.freeze({
     get blocksCamera() { return interlock.blocksCamera; },
-    get ready() { return !disposed && bridge.ready; },
+    get ready() { return workAllowed() && bridge.ready; },
+    get wantsJointLabels() { return joints.checked === true && workAllowed() && bridge.ready; },
     sync(state) {
       if (disposed) return Promise.resolve(false);
       live = { active: state.active === true, sessionToken: state.sessionToken };
       return updateLive();
     },
-    offerBody: bridge.offerBody,
-    render: bridge.render,
+    offerBody(frame) { if (workAllowed()) bridge.offerBody(frame); },
+    retireJointLabels() { bridge.retireJointLabels?.(); },
+    render(nowMs) { if (workAllowed()) bridge.render(nowMs); },
     dispose() {
       if (disposed) return;
       disposed = true;
+      finishTiming(true);
       doc.removeEventListener('visibilitychange', visibilityChanged);
       doc.defaultView?.removeEventListener('pagehide', pageHidden);
       restoreMotion(study, false);

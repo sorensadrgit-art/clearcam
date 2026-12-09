@@ -1,3 +1,7 @@
+/* Paint the translucent reference above coincident Motion marks in this preview. */
+.stage :is(#anatomy-canvas, .anatomy-development__joint-labels):not([hidden]) { z-index: 3; }
+.stage .anatomy-development__joint-labels[hidden] { display: none; }
+
 .anatomy-development {
   padding: 14px 16px;
   border-top: 1px solid #263043;
@@ -21,6 +25,9 @@
   padding: 8px 10px;
 }
 .anatomy-development > fieldset > label { display: inline-flex; max-inline-size: 100%; gap: 8px; align-items: center; }
+.anatomy-development > fieldset :is(button, label)[hidden] { display: none; }
+.anatomy-development > fieldset > label:has(textarea) { display: grid; min-inline-size: 0; }
+.anatomy-development > fieldset textarea { inline-size: min(100%, 24rem); min-block-size: 4em; }
 .anatomy-development > fieldset input[type='range'] { max-inline-size: 110px; }
 .anatomy-development > fieldset input[type='checkbox'] { inline-size: 1.1em; block-size: 1.1em; }
 .anatomy-development__dialog {

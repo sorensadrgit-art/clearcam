@@ -40,15 +40,6 @@ function copyPose(transform, group) {
   return jawOpen === undefined ? null : Object.freeze({ matrix: Object.freeze(matrix), jawOpen });
 }
 
-// Cleanup is detached from init/detect and does not read a promise's public .catch.
-async function retire(task, closeTask) {
-  try {
-    await Reflect.apply(closeTask, task, []);
-  } catch {
-    // Unavailable/closed tasks cannot report SDK errors.
-  }
-}
-
 /** Adapt an injected FaceLandmarker to a single T05 observation generation. */
 export function createFaceTracker(runtime, options = {}) {
   // Bind the option values now, but leave the supplied array's bytes live until init.
@@ -62,6 +53,10 @@ export function createFaceTracker(runtime, options = {}) {
   let closed = false;
   let initPromise = null;
   let resolveInit = null;
+  let initializing = false;
+  let closePromise = null;
+  let resolveClose = null;
+  let closingTask = false;
   let active = null;
   let detecting = false;
   let boundToken = null;
@@ -73,6 +68,25 @@ export function createFaceTracker(runtime, options = {}) {
     const resolve = resolveInit;
     resolveInit = null;
     if (resolve) resolve(ready);
+  }
+
+  function finishClose() {
+    if (initializing || detecting || closingTask) return;
+    const resolve = resolveClose;
+    resolveClose = null;
+    resolve?.();
+  }
+
+  async function retireTask(task, closeTask) {
+    closingTask = true;
+    try {
+      await Reflect.apply(closeTask, task, []);
+    } catch {
+      // The SDK close has settled; its errors do not escape retirement.
+    } finally {
+      closingTask = false;
+      finishClose();
+    }
   }
 
   async function initialize(config) {
@@ -115,7 +129,9 @@ export function createFaceTracker(runtime, options = {}) {
       // Latch unavailable; no SDK errors escape or survive initialization.
     } finally {
       finishInit(active !== null);
-      if (candidate != null && typeof closeTask === 'function') void retire(candidate, closeTask);
+      if (candidate != null && typeof closeTask === 'function') void retireTask(candidate, closeTask);
+      initializing = false;
+      finishClose();
     }
   }
 
@@ -126,6 +142,7 @@ export function createFaceTracker(runtime, options = {}) {
     initPromise = new Promise(resolve => { resolveInit = resolve; });
     const config = bound;
     bound = null;
+    initializing = true;
     void initialize(config);
     return initPromise;
   }
@@ -133,12 +150,17 @@ export function createFaceTracker(runtime, options = {}) {
   function releaseTask() {
     const owned = active;
     active = null;
-    if (owned) void retire(owned.task, owned.closeTask);
+    if (owned) void retireTask(owned.task, owned.closeTask);
+  }
+
+  function lostFace(stamp) {
+    return !closed && stamp ? createObservation({ ...stamp, quality: 'lost' }) : null;
   }
 
   async function detect(input, timestampMs) {
     if (closed || !active || detecting) return null;
     detecting = true;
+    let stamp;
     try {
       const { frame, body } = input ?? {};
       if (!frame || typeof frame !== 'object') return null;
@@ -151,26 +173,28 @@ export function createFaceTracker(runtime, options = {}) {
       lastFrameId = frameId;
       lastTimeMs = timeMs;
 
+      // The body lends a capture stamp only; one face is not a subject match.
+      stamp = { source: 'face', sessionToken, frameId, timeMs, quality, width, height };
       const result = await Reflect.apply(active.detectForVideo, active.task, [frame, timeMs]);
       if (closed) return null;
       const image = single(result?.faceLandmarks);
-      if (!Array.isArray(image) || image.length !== FACE_POINTS) return null;
+      if (closed || !Array.isArray(image) || image.length !== FACE_POINTS) return lostFace(stamp);
       const pose = copyPose(single(result.facialTransformationMatrixes), single(result.faceBlendshapes));
-      if (!pose || closed) return null;
-      const observation = createObservation({
-        source: 'face', sessionToken, frameId, timeMs, quality, width, height, landmarks: { image, world: null },
-      });
-      // T05 allows null placeholders, but a face result must provide every point.
+      if (!pose || closed) return lostFace(stamp);
+      const observation = createObservation({ ...stamp, landmarks: { image, world: null } });
+      // T05 allows null placeholders, but usable face evidence requires every point.
       const points = observation?.landmarks.image;
-      if (closed || points?.length !== FACE_POINTS || points.includes(null)) return null;
+      if (closed || points?.length !== FACE_POINTS || points.includes(null)) return lostFace(stamp);
       poses.set(observation, pose);
       return observation;
     } catch {
-      return null;
+      // The stamp is only assigned after the submission was admitted.
+      return lostFace(stamp);
     } finally {
       detecting = false;
       // T08 must not see this promise settle until the provider releases its borrow.
       if (closed) releaseTask();
+      finishClose();
     }
   }
 
@@ -178,13 +202,17 @@ export function createFaceTracker(runtime, options = {}) {
     return poses?.get(observation) ?? null;
   }
 
+  // Fence immediately; the returned promise covers construction, use and task close.
   function close() {
-    if (closed) return;
+    if (closed) return closePromise;
     closed = true;
+    closePromise = new Promise(resolve => { resolveClose = resolve; });
     poses = null;
     bound = null;
     finishInit(false);
     if (!detecting) releaseTask();
+    finishClose();
+    return closePromise;
   }
 
   return { init, detect, poseFor, close };
