@@ -3,6 +3,8 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createObservation } from '../src/anatomy/observation.mjs';
 import { createHandTracker } from '../src/anatomy/hand-tracker.mjs';
+import { createPoseInputBroker } from '../src/anatomy/pose-input-broker.mjs';
+import { MediaPipeRunner } from '../src/tracking/mediapipe-runner.mjs';
 import { LANDMARKS } from '../src/biomechanics/landmark-indices.mjs';
 import { ANGLE_DEFINITIONS } from '../src/biomechanics/angle-calculations.mjs';
 import { SessionRecorder } from '../src/sessions/session-recorder.mjs';
@@ -10,6 +12,7 @@ import { SessionRecorder } from '../src/sessions/session-recorder.mjs';
 const importAccesses = [];
 const ambient = ['fetch'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
 let createDevelopmentFixtureSurface;
+let applyFixtureReveal;
 let applyFixtureFingertipLens;
 let createHandPoseLease;
 let selectFingertipLens;
@@ -21,6 +24,7 @@ try {
   ({ createDevelopmentFixtureSurface } = await import('../src/anatomy/dev-fixture-scene.mjs'));
   ({ applyFixtureFingertipLens } = await import('../src/anatomy/dev-fixture-fingertip-lens.mjs'));
   ({ createHandPoseLease } = await import('../src/anatomy/dev-hand-pose-lease.mjs'));
+  ({ applyFixtureReveal } = await import('../src/anatomy/dev-fixture-reveal.mjs'));
   ({ selectFingertipLens } = await import('../src/anatomy/fingertip-lens.mjs'));
 } finally {
   for (const [key, descriptor] of ambient) {
@@ -41,6 +45,7 @@ const xy = (x, y) => ({ x, y });
 
 function fixture() {
   const calls = { contexts: 0, constructors: 0, draws: [], clears: 0, disposals: 0, basic: 0, shaders: 0, meshes: 0 };
+  const hooks = {};
   const listeners = new Map();
   let lost = false;
   const context = {
@@ -73,6 +78,7 @@ function fixture() {
       object.parent?.remove(object);
       object.parent = this;
       this.children.push(object);
+      if (object instanceof Mesh) hooks.attach?.(object);
     }
     remove(object) {
       const index = this.children.indexOf(object);
@@ -96,7 +102,8 @@ function fixture() {
     render(scene) {
       const group = scene.children[0];
       const roots = group.visible ? group.children.filter(child => child.visible) : [];
-      calls.draws.push({ roots, material: shadeOf(roots[0]) });
+      const materials = roots[0]?.children.map(child => child.material).filter(Boolean) ?? [];
+      calls.draws.push({ roots, material: shadeOf(roots[0]), materials });
     }
     clear() { calls.clears++; }
     dispose() { calls.disposals++; }
@@ -108,7 +115,10 @@ function fixture() {
   class Material {
     disposals = 0;
     constructor(values) { if (values !== undefined) this.setValues(values); }
-    setValues(values) { Object.assign(this, values); }
+    setValues(values) {
+      Object.assign(this, values);
+      hooks.configureMaterial?.(this);
+    }
     dispose() { this.disposals++; }
   }
   class MeshBasicMaterial extends Material {
@@ -155,7 +165,10 @@ function fixture() {
       dispose() { this.disposals++; }
     },
   };
-  return { canvas, three, calls };
+  return { canvas, three, calls, hooks, loseContext() {
+    lost = true;
+    for (const callback of listeners.get('webglcontextlost') ?? []) callback({ preventDefault() {} });
+  } };
 }
 
 function shadeOf(marker) {
@@ -212,11 +225,11 @@ function rawLease(observation) {
   } };
 }
 
-async function captures(t, frames = [[candidate()]], associate) {
+async function captures(t, frames = [[candidate()]], associate, capture = {}) {
   const tracker = createHandTracker({ load: () => ({
     fileset: {}, module: { HandLandmarker: { createFromOptions: () => ({
-      detectForVideo(_frame, timeMs) {
-        const hands = frames[(timeMs - STAMP.timeMs) / 10];
+      async detectForVideo(_frame, timeMs) {
+        const hands = await frames[(timeMs - STAMP.timeMs) / 10];
         return {
           landmarks: hands.map(hand => hand.observation.landmarks.image),
           handedness: hands.map(hand => [{ categoryName: hand.handedness === 'left' ? 'Left' : 'Right', score: hand.score }]),
@@ -227,14 +240,14 @@ async function captures(t, frames = [[candidate()]], associate) {
   }) }, { modelAssetBuffer: new Uint8Array([1]) });
   t.after(() => tracker.close());
   assert.equal(await tracker.init(), true);
-  const broker = { detectForVideo(_video, timeMs, identity) {
+  const broker = capture.broker ?? { detectForVideo(_video, timeMs, identity) {
     return {
       result: { landmarks: body().observation.landmarks.image },
       lease: { frame: {}, stamp: { ...rawLease(STAMP).stamp, ...identity, timeMs } },
     };
   } };
   const adapter = createHandPoseLease({ broker, tracker, associate });
-  const video = {};
+  const video = capture.video ?? {};
   return async (index = 0) => {
     const lease = await adapter.detectForVideo(video, STAMP.timeMs + 10 * index,
       { sessionToken: STAMP.sessionToken, frameId: STAMP.frameId + index });
@@ -242,12 +255,51 @@ async function captures(t, frames = [[candidate()]], associate) {
   };
 }
 
+function b1Capture(t) {
+  class Video {
+    videoWidth = STAMP.width;
+    videoHeight = STAMP.height;
+    readyState = 2;
+  }
+  class Context {
+    constructor(canvas) { this.canvas = canvas; }
+    isContextLost() { return false; }
+    getContextAttributes() { return { colorSpace: 'srgb', colorType: 'unorm8' }; }
+    drawImage() {}
+    getImageData(_x, _y, width, height) {
+      return { width, height, colorSpace: 'srgb', data: new Uint8ClampedArray(width * height * 4).fill(255) };
+    }
+    putImageData() {}
+  }
+  const document = { createElement: () => new Canvas() };
+  class Canvas {
+    isConnected = false;
+    ownerDocument = document;
+    context = new Context(this);
+    getContext() { return this.context; }
+  }
+  for (const [key, value] of Object.entries({
+    document, HTMLVideoElement: Video, HTMLCanvasElement: Canvas, CanvasRenderingContext2D: Context,
+  })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+    t.after(() => original ? Object.defineProperty(globalThis, key, original) : delete globalThis[key]);
+  }
+  const runner = new MediaPipeRunner({ inferencePreset: 'speed' });
+  const landmarks = body().observation.landmarks.image;
+  runner.landmarker = { detectForVideo: () => ({ landmarks: [landmarks], worldLandmarks: [landmarks] }), close() {} };
+  const broker = createPoseInputBroker({ runner, sessionToken: STAMP.sessionToken });
+  broker.setReady(true);
+  t.after(() => { broker.close(); runner.close(); });
+  return { broker, video: new Video(), landmarks };
+}
+
 function apply(f, surface, { lease, hand, projection = projectionFor(hand),
-  options = { visual: true }, revealMode = 'lens', getUserMedia } = {}) {
+  options = { visual: true }, revealMode = 'lens', shaderSupported = true, getUserMedia } = {}) {
   return applyFixtureFingertipLens({
     lease,
     handObservation: hand?.observation,
-    reveal: { surface, three: f.three, mode: revealMode, shaderSupported: true, getUserMedia },
+    reveal: { surface, three: f.three, mode: revealMode, shaderSupported, getUserMedia },
     projection,
     options,
   });
@@ -334,26 +386,26 @@ test('T16 proof is bound to its outcome, exact observation, side, and source dim
 test('ambiguous, lost and injected associations cannot authorize a fingertip', async t => {
   const rows = [candidate(), candidate({ wristX: 0.28 })];
   const capture = await captures(t, [rows, []]);
-  const ambiguous = await capture(0);
-  const lost = await capture(1);
-  const injected = await (await captures(t, [rows], ({ side, candidates }) =>
-    side === 'left' ? Object.freeze({ side, observation: candidates[0].observation }) : null))();
-  assert.equal(ambiguous.lease.association.left, null);
-  assert.equal(lost.lease.observation.quality, 'lost');
-  assert.ok(injected.lease.association.left);
   const f = fixture();
   const surface = open(f);
   t.after(() => surface.dispose());
-  for (const [label, lease, hand] of [
-    ['ambiguous with filtered caller candidates', ambiguous.lease, ambiguous.hands[0]],
-    ['loss', lost.lease, { observation: lost.lease.observation }],
-    ['injected false positive', injected.lease, injected.hands[0]],
-  ]) {
+  function expectNoMatch(lease, hand) {
     const out = apply(f, surface, { lease, hand });
-    assert.equal(out.source, 'manual', label);
-    assert.equal(out.lens, null, label);
-    assert.equal(out.reveal.mask, null, label);
+    assert.equal(out.source, 'manual');
+    assert.equal(out.lens, null);
+    assert.equal(out.reveal.mask, null);
   }
+  const ambiguous = await capture(0);
+  assert.equal(ambiguous.lease.association.left, null);
+  // Filter out one candidate to show the caller cannot make the current ambiguous outcome eligible.
+  expectNoMatch(ambiguous.lease, ambiguous.hands[0]);
+  const lost = await capture(1);
+  assert.equal(lost.lease.observation.quality, 'lost');
+  expectNoMatch(lost.lease, { observation: lost.lease.observation });
+  const injected = await (await captures(t, [rows], ({ side, candidates }) =>
+    side === 'left' ? Object.freeze({ side, observation: candidates[0].observation }) : null))();
+  assert.ok(injected.lease.association.left);
+  expectNoMatch(injected.lease, injected.hands[0]);
 });
 
 test('an enabled missing lease replaces the previously drawn tracked material with non-lens T19 reveal', async t => {
@@ -422,6 +474,219 @@ test('a newer T16 loss makes the earlier issued winner stale even with its origi
   assert.equal(surface.draw(), true);
   assert.equal(f.calls.draws.at(-1).material, fallback.reveal.material);
 });
+
+function assertNoLens(out) {
+  assert.equal(out.source, 'manual');
+  assert.deepEqual([out.lens, out.center, out.mapped, out.view], [null, null, null, null]);
+}
+
+function drawnMaterials(f, surface) {
+  assert.equal(surface.draw(), true);
+  return f.calls.draws.at(-1).materials;
+}
+
+test('loss via a replacement adapter on the same real B1 broker supersedes the old winner only in that domain', async t => {
+  const shared = b1Capture(t);
+  const capture = await captures(t, [[candidate()]], undefined, shared);
+  const replacement = await captures(t, [[], []], undefined, shared);
+  const { lease, hands: [hand] } = await capture();
+  assert.equal(lease.result.landmarks, shared.landmarks);
+  const other = await (await captures(t))();
+  const f = fixture(), sibling = fixture();
+  const surface = open(f), otherSurface = open(sibling);
+  t.after(() => { surface.dispose(); otherSurface.dispose(); });
+  const tracked = apply(f, surface, { lease, hand });
+  const otherTracked = apply(sibling, otherSurface, { lease: other.lease, hand: other.hands[0] });
+  assert.deepEqual(drawnMaterials(f, surface), [tracked.reveal.material]);
+  const lost = await replacement(1);
+  assert.equal(lost.lease.observation.quality, 'lost');
+  assert.equal(lost.lease.result.landmarks, shared.landmarks);
+  assert.deepEqual(Object.keys(lost.lease), ['result', 'observation', 'association']);
+  const fallback = apply(f, surface, { lease, hand });
+  assertNoLens(fallback);
+  assert.deepEqual(drawnMaterials(f, surface), [fallback.reveal.material]);
+  assert.equal(tracked.reveal.material.disposals, 1);
+  assert.deepEqual(drawnMaterials(sibling, otherSurface), [otherTracked.reveal.material]);
+  assert.equal(otherTracked.reveal.material.disposals, 0);
+  assert.equal(apply(sibling, otherSurface, { lease: other.lease, hand: other.hands[0] }).source, 'fingertip');
+});
+
+test('async overlap supersedes both the last winner and the still-pending association without changing stock outcomes', async t => {
+  const pendingHands = Promise.withResolvers();
+  const capture = await captures(t, [[candidate()], pendingHands.promise, []]);
+  const { lease, hands: [hand] } = await capture();
+  const f = fixture(), surface = open(f);
+  t.after(() => surface.dispose());
+  assert.equal(apply(f, surface, { lease, hand }).source, 'fingertip');
+  const pending = capture(1);
+  try {
+    assertNoLens(apply(f, surface, { lease, hand }));
+    const overlap = await capture(2);
+    assert.equal(overlap.lease.observation, null);
+    assert.equal(overlap.lease.association, null);
+    assert.ok(Array.isArray(overlap.lease.result.landmarks));
+  } finally {
+    pendingHands.resolve([candidate()]);
+  }
+  const settled = await pending;
+  const later = settled.hands[0];
+  assert.equal(settled.lease.association.left.observation, later.observation);
+  const projection = { ...projectionFor(later), body: body({ frameId: STAMP.frameId + 1, timeMs: STAMP.timeMs + 10 }),
+    hand: { side: 'left', candidates: [later], nowMs: STAMP.timeMs + 10 } };
+  assert.equal(selectFingertipLens(later.observation, projection).source, 'fingertip');
+  assertNoLens(apply(f, surface, { lease: settled.lease, hand: later, projection }));
+});
+
+test('revocation during view validation preserves only an explicit manual lens', async t => {
+  const capture = await captures(t, [[candidate()], []]);
+  const { lease, hands: [hand] } = await capture();
+  const f = fixture(), surface = open(f);
+  t.after(() => surface.dispose());
+  let next;
+  const view = new Proxy(VIEW, { has(target, key) {
+    if (key === 'follow') next ??= capture(1);
+    return Reflect.has(target, key);
+  } });
+  const fallback = apply(f, surface, { lease, hand, projection: projectionFor(hand, view),
+    options: { visual: true, manualCenter: MANUAL } });
+  assert.ok(next, 'selector reached the view validation boundary');
+  assert.equal((await next).lease.observation.quality, 'lost');
+  assert.equal(fallback.source, 'manual');
+  assert.equal(fallback.mapped, null);
+  assert.deepEqual(fallback.lens, { ...MANUAL, radius: RADIUS });
+  assert.deepEqual(fallback.reveal.material.uniforms.uLensCenterCss.value, [337.5, 275]);
+  assert.deepEqual(drawnMaterials(f, surface), [fallback.reveal.material]);
+});
+
+test('revocation while reading reveal descriptors is checked before constructing the tracked shader', async t => {
+  const capture = await captures(t, [[candidate()], []]);
+  const { lease, hands: [hand] } = await capture();
+  const f = fixture(), surface = open(f);
+  t.after(() => surface.dispose());
+  let next;
+  const reveal = new Proxy({ surface, three: f.three, shaderSupported: true, mode: 'whole' }, {
+    getOwnPropertyDescriptor(target, key) {
+      if (key === 'shaderSupported') next ??= capture(1);
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  const fallback = applyFixtureFingertipLens({ lease, handObservation: hand.observation, reveal,
+    projection: projectionFor(hand), options: { visual: true } });
+  assert.ok(next);
+  assert.equal((await next).lease.observation.quality, 'lost');
+  assertNoLens(fallback);
+  assert.equal(fallback.reveal.mode, 'whole');
+  assert.equal(f.calls.shaders, 0);
+  assert.deepEqual(drawnMaterials(f, surface), [fallback.reveal.material]);
+});
+
+for (const stage of ['construction', 'attach']) {
+  test(`revocation during tracked ${stage} retires the created shader and fences same-surface reentry`, async t => {
+    const capture = await captures(t, [[candidate()], []]);
+    const { lease, hands: [hand] } = await capture();
+    const f = fixture(), sibling = fixture();
+    const surface = open(f), otherSurface = open(sibling);
+    t.after(() => { surface.dispose(); otherSurface.dispose(); });
+    let next, attempted, nested, independent;
+    const revoke = material => {
+      if (!material.uniforms || next) return;
+      attempted = material;
+      next = capture(1);
+      nested = apply(f, surface, { lease: null, hand, revealMode: 'xray' });
+      independent = apply(sibling, otherSurface, { lease: null, hand, revealMode: 'whole' });
+    };
+    if (stage === 'attach') f.hooks.attach = mesh => revoke(mesh.material);
+    else f.hooks.configureMaterial = revoke;
+    const fallback = apply(f, surface, { lease, hand, revealMode: 'whole' });
+    assert.ok(next);
+    assert.equal((await next).lease.observation.quality, 'lost');
+    assertNoLens(fallback);
+    assert.equal(fallback.reveal?.mode, 'whole');
+    assert.equal(attempted.disposals, 1);
+    assert.equal(nested, null, 'same-surface wrapper must not start a nested T19 transaction');
+    assert.equal(independent.reveal.mode, 'whole');
+    assert.deepEqual(drawnMaterials(f, surface), [fallback.reveal.material]);
+    assert.deepEqual(drawnMaterials(sibling, otherSurface), [independent.reveal.material]);
+  });
+}
+
+for (const stage of ['construction', 'attach']) {
+  test(`failed opt-in fallback ${stage} detaches only the old T20 tracked material`, async t => {
+    const { lease, hands: [hand] } = await (await captures(t))();
+    const f = fixture(), sibling = fixture();
+    const surface = open(f), otherSurface = open(sibling);
+    t.after(() => { surface.dispose(); otherSurface.dispose(); });
+    const tracked = apply(f, surface, { lease, hand });
+    const independent = apply(sibling, otherSurface, { lease, hand });
+    assert.deepEqual(drawnMaterials(f, surface), [tracked.reveal.material]);
+    assert.equal(apply(f, surface, { lease: null, hand, options: { visual: false } }), null);
+    assert.deepEqual(drawnMaterials(f, surface), [tracked.reveal.material]);
+    let failed;
+    const fail = material => { failed = material; throw new Error('fixture fallback refused'); };
+    if (stage === 'attach') f.hooks.attach = mesh => fail(mesh.material);
+    else f.hooks.configureMaterial = fail;
+    const fallback = apply(f, surface, { lease: null, hand,
+      options: stage === 'attach' ? { visual: true, manualCenter: MANUAL } : { visual: true } });
+    assert.equal(fallback.reveal, null);
+    assert.equal(failed.disposals, 1);
+    assert.equal(tracked.reveal.material.disposals, 1, 'failed replacement must still retire the old tracked shader');
+    assert.deepEqual(drawnMaterials(f, surface), []);
+    assertNoLens(fallback);
+    assert.deepEqual(drawnMaterials(sibling, otherSurface), [independent.reveal.material]);
+    assert.equal(independent.reveal.material.disposals, 0);
+  });
+}
+
+test('a failed T20 attach does not remove a newer unrelated T19 application', async t => {
+  const { lease, hands: [hand] } = await (await captures(t))();
+  const f = fixture(), surface = open(f);
+  t.after(() => surface.dispose());
+  const tracked = apply(f, surface, { lease, hand });
+  let newer;
+  f.hooks.attach = () => {
+    delete f.hooks.attach;
+    newer = applyFixtureReveal(surface, { three: f.three, mode: 'xray' });
+    throw new Error('older T20 replacement did not attach');
+  };
+  const fallback = apply(f, surface, { lease: null, hand, revealMode: 'whole' });
+  assertNoLens(fallback);
+  assert.equal(newer.mode, 'xray');
+  assert.equal(tracked.reveal.material.disposals, 1);
+  assert.equal(newer.material.disposals, 0);
+  assert.deepEqual(drawnMaterials(f, surface), [newer.material]);
+});
+
+test('a tracked candidate attached as the fixture loses its context is retired and not reported', async t => {
+  const { lease, hands: [hand] } = await (await captures(t))();
+  const f = fixture(), surface = open(f);
+  t.after(() => surface.dispose());
+  let attempted;
+  f.hooks.attach = mesh => { attempted = mesh.material; f.loseContext(); };
+  const out = apply(f, surface, { lease, hand });
+  assert.equal(surface.status, 'context-lost');
+  assert.equal(surface.draw(), false);
+  assertNoLens(out);
+  assert.equal(out.reveal, null);
+  assert.equal(attempted.disposals, 1);
+});
+
+for (const source of ['fingertip', 'manual']) {
+  test(`a solid shader fallback cannot report unapplied ${source} lens coordinates`, async t => {
+    const { lease, hands: [hand] } = await (await captures(t))();
+    const f = fixture(), surface = open(f);
+    t.after(() => surface.dispose());
+    const tracked = apply(f, surface, { lease, hand });
+    assert.deepEqual(drawnMaterials(f, surface), [tracked.reveal.material]);
+    const fallback = apply(f, surface, { lease: source === 'manual' ? null : lease, hand, shaderSupported: false,
+      options: { visual: true, manualCenter: MANUAL } });
+    assert.equal(fallback.reveal.mode, 'solid');
+    assert.equal(fallback.reveal.fallback, 'shader-unsupported');
+    assert.equal(fallback.reveal.mask, null);
+    assert.deepEqual(drawnMaterials(f, surface), [fallback.reveal.material]);
+    assert.equal(tracked.reveal.material.disposals, 1);
+    assertNoLens(fallback);
+  });
+}
 
 test('the options view overrides projection and maps the same center the material draws', async t => {
   const { lease, hands: [hand] } = await (await captures(t))();
@@ -533,7 +798,7 @@ test('applying the fixture fingertip lens does not start a camera or write measu
 test('dev-fixture-fingertip-lens only composes T16 proof, T19 reveal and the existing selector', () => {
   const source = readFileSync(new URL('../src/anatomy/dev-fixture-fingertip-lens.mjs', import.meta.url), 'utf8');
   assert.deepEqual([...source.matchAll(/\b(?:from|import)\s*['"]([^'"]+)['"]/g)].map(match => match[1]).sort(),
-    ['./dev-fixture-reveal.mjs', './dev-hand-pose-lease.mjs', './fingertip-lens.mjs']);
+    ['./dev-fixture-reveal.mjs', './dev-fixture-scene.mjs', './dev-hand-pose-lease.mjs', './fingertip-lens.mjs']);
   assert.match(source, /applyFixtureReveal/);
   assert.match(source, /selectFingertipLens/);
   assert.doesNotMatch(source, /\bimport\s*(?:\/\*[\s\S]*?\*\/\s*)?\(/);

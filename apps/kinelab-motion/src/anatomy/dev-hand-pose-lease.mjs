@@ -4,6 +4,9 @@ import { associateHand } from './subject-association.mjs';
 
 const NONE = Object.freeze({ result: undefined, observation: null, association: null });
 const issuedOutcomes = new WeakMap();
+// A B1 broker represents one capture session/runner generation. Adapters on
+// that same broker supersede each other, even on a request that ends in loss.
+const currentRequests = new WeakMap();
 
 /** Check a current T16 outcome against a requested side's exact winner. */
 export function isHandPoseLeaseWinner(outcome, side, observation) {
@@ -31,13 +34,13 @@ function closed(result) {
  * and does not throw. Does not start a camera.
  */
 export function createHandPoseLease({ broker, tracker, associate = associateHand } = {}) {
-  let currentRequest;
   async function detectForVideo(video, timeMs, identity) {
-    // A newer request supersedes the prior visual proof even if it publishes loss.
-    if (currentRequest) currentRequest.active = false;
+    if ((broker == null || typeof broker !== 'object') && typeof broker !== 'function') return NONE;
+    const previous = currentRequests.get(broker);
+    if (previous) previous.active = false;
     const request = { active: true };
-    currentRequest = request;
-    if (typeof broker?.detectForVideo !== 'function') return NONE;
+    currentRequests.set(broker, request);
+    if (typeof broker.detectForVideo !== 'function') return NONE;
     const outcome = broker.detectForVideo(video, timeMs, identity);
     const result = own(outcome, 'result');
     let frame;
