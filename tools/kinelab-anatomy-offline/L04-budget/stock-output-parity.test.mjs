@@ -233,15 +233,50 @@ test('detects valid phase and repetition drift after a missed rep on loss', asyn
   ]);
 });
 
-test('keeps low-visibility loss and partial tracking with one measured knee valid', async () => {
+test('matching tracking and knee availability drift cannot qualify the pinned clip', async () => {
   const { off, compareStockOutputs } = await result();
   let rows = replaceAt(off.rows, 1, loss); // Low visibility is not an absent image/world pose.
   rows = replaceAt(rows, 2, { angles: { ...rows[2].angles, leftElbow: 0, rightElbow: 180 } });
   rows = replaceAt(rows, 78, { tracking: 'partial', angles: { ...rows[78].angles, leftKnee: null } });
   const report = compareStockOutputs(rows, rows.toReversed());
-  assert.equal(report.status, 'comparable');
+  assert.equal(report.status, 'insufficient');
+  for (const arm of ['off', 'on']) assert.deepEqual(report.issues[arm].measurementDrift, [rows[1].sourceFrameId, rows[78].sourceFrameId]);
   assert.deepEqual(report.coverage.off, { usable: 170, lost: 3, unusable: 0, unknown: 0 });
   assert.equal(report.matchedRepCompletions, 2);
+});
+
+test('rejects either mirrored extra loss or mirrored missing knee independently', async () => {
+  const { off, compareStockOutputs } = await result();
+  for (const change of [loss, { angles: { ...off.rows[1].angles, leftKnee: null } }]) {
+    const rows = replaceAt(off.rows, 1, change);
+    const report = compareStockOutputs(rows, rows.toReversed());
+    assert.equal(report.status, 'insufficient');
+    assert.deepEqual(report.mismatches, []);
+    assert.equal(report.matchedRepCompletions, 2);
+    for (const arm of ['off', 'on']) {
+      assert.deepEqual(report.issues[arm].measurementDrift, [rows[1].sourceFrameId]);
+      assert.equal(report.coverage[arm].unknown, 0);
+    }
+  }
+});
+
+test('reference replay requires 350 ms even after two standing confirmations', async () => {
+  const { replayStockState } = await import('./stock-output-parity.mjs');
+  const { createSquatState } = await import('../../../apps/kinelab-motion/src/exercises/squat-exercise.mjs');
+  const cue = (knee, span) => ({ tracking: 'good', selectedKnee: knee, leftKnee: knee, rightKnee: knee, span });
+  let state = replayStockState(createSquatState(), cue(170, 1), null, 0);
+  state = replayStockState(state, cue(100, .8), null, 50);
+  state = replayStockState(state, cue(100, .8), null, 100);
+  assert.equal(state.phase, 'down');
+  assert.equal(state.enteredDownAt, 100);
+  state = replayStockState(state, cue(170, 1), null, 400);
+  state = replayStockState(state, cue(170, 1), null, 449);
+  assert.equal(state.upFrames, 2);
+  assert.equal(state.status, 'finishing');
+  assert.equal(state.reps, 0);
+  state = replayStockState(state, cue(170, 1), null, 450);
+  assert.equal(state.status, 'completed');
+  assert.equal(state.reps, 1);
 });
 
 test('CLI emits a non-qualification receipt from a real run', () => {
