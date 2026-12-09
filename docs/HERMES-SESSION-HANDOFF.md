@@ -4,7 +4,8 @@
 
 ## Candidate
 
-- Branch: `feat/kinelab-anatomy-development`
+- Branch: `feat/kinelab-anatomy-development`. Latest examined upstream source `a73f871e6e2bb9da1c3ae6539cf0f016601b4ffb`: GitHub owner merged #44; zero tree change from `a892556`. Hermes did not merge #44 and will not repeat T22.
+- [T01–T36 reconciliation](kinelab-anatomy/ROADMAP-RECONCILIATION.md) lists all dispositions, evidence and queues. Active disjoint lanes: `feat/kinelab-t23-articulated-display` (Body display) and `feat/kinelab-t31-native-replay-view` (native Replay display), from `a73f871`. Await worker reports, verify remote pins, obtain independent per-lane review, then take the next eligible lane. T36 HOLD.
 - Latest verified code checkpoint: [42ab7ca534b54166e1fd6ceb3fa76d1d186f1036](https://github.com/sorensadrgit-art/clearcam/commit/42ab7ca534b54166e1fd6ceb3fa76d1d186f1036). Exact independently reviewed T22 offline repair restored after owner #41; T33 approved budget and owner-merged T34 offline test preserved. The T26 shell correction, dormant T32 files, #37 repair and stock app remain exact. No formal qualification. See the [T01–T36 execution ledger](kinelab-anatomy/IMPLEMENTATION-EXECUTION-LEDGER.md).
 - At `5eff02b0`, 36/36 T22 focused, 98/98 L04 and 1139/1139 serial Motion on Node 24.23.0 and 26.12.1, with frozen stock benchmark byte-identical. All five T22 known CLI false passes still reproduced on the merged tree. Stock two-argument `detectForVideo` and both #37 repaired blobs remain unchanged. This is not formal qualification.
 - Fork: `sorensadrgit-art/clearcam`
