@@ -74,13 +74,13 @@ function readOnlyDb() {
 
 function canvasFixture() {
   const paints = [];
-  let x, lost = false, throws = false, clears = 0, contexts = 0;
+  let x, pixels = null, lost = false, throws = false, clears = 0, contexts = 0;
   const context = {
     save() {}, restore() {}, beginPath() {}, lineTo() {}, moveTo(value) { x = value; },
-    stroke() { if (throws) throw Error('fixture stroke failed'); paints.push(x); },
-    clearRect() { clears++; }, isContextLost: () => lost,
+    stroke() { if (throws) throw Error('fixture stroke failed'); paints.push(x); pixels = x; },
+    clearRect() { clears++; pixels = null; }, isContextLost: () => lost,
   };
-  return { paints, clears: () => clears, contexts: () => contexts,
+  return { paints, pixels: () => pixels, clears: () => clears, contexts: () => contexts,
     lose(value) { lost = value; }, fail(value) { throws = value; },
     canvas: { width: 320, height: 240, hidden: true, getContext() { contexts++; return context; } },
   };
@@ -386,4 +386,134 @@ test('canvas loss, render errors, player changes and native media mismatch fail 
   player.loadSession(structuredClone(player.session));
   await view.tick();
   assert.equal(f.canvas.hidden, true);
+});
+
+// Inject at the actual Canvas2D/stock port boundary, not into the lease or frame.
+function atCall(object, name, callback, { after = false } = {}) {
+  const original = object[name];
+  object[name] = function (...args) {
+    object[name] = original;
+    if (!after) callback();
+    const returned = original.apply(this, args);
+    if (after) callback();
+    return returned;
+  };
+}
+
+for (const action of ['close', 'revoke', 'dispose', 'native invalidation']) {
+  test(`${action} inside a Canvas2D stroke leaves no stale visible pixels`, async t => {
+    const f = await fixture(t), id = await f.seed(), selection = await f.open(id);
+    let hiddenAtRetirement;
+    atCall(f.canvas.getContext('2d'), 'stroke', () => {
+      if (action === 'native invalidation') {
+        f.eventTarget.dispatchEvent(Object.assign(new Event('storage'), {
+          key: `kinelab_session_data_${id}`, storageArea: f.storage,
+        }));
+      } else if (action === 'dispose') f.view.dispose();
+      else f.view[action](selection);
+      hiddenAtRetirement = f.canvas.hidden;
+    });
+    f.player.seek(1); await f.view.tick();
+    assert.equal(hiddenAtRetirement, true);
+    assert.deepEqual([f.canvas.hidden, f.pixels(), f.view.tick()], [true, null, undefined]);
+  });
+}
+
+test('a clock change inside stroke rolls back the old pixels; a fresh 450 ms tick paints', async t => {
+  const f = await fixture(t), id = await f.seed();
+  await f.open(id);
+  atCall(f.canvas.getContext('2d'), 'stroke', () => f.player.seek(3), { after: true });
+  f.player.seek(1); await f.view.tick();
+  assert.deepEqual([f.player.playbackTimeMs, f.canvas.hidden, f.pixels()], [450, true, null]);
+  await f.view.tick();
+  assert.deepEqual([f.canvas.hidden, f.pixels()], [false, 250]);
+});
+
+test('clearRect may synchronously admit a later stock tick without losing its request', async t => {
+  const f = await fixture(t), id = await f.seed();
+  await f.open(id); f.player.seek(1); await f.view.tick();
+  const start = f.indexedDB.reads.length;
+  let latest;
+  t.after(f.player.subscribe(() => { if (f.player.playbackTimeMs === 450) latest = f.view.tick(); }));
+  atCall(f.canvas.getContext('2d'), 'clearRect', () => f.player.seek(3), { after: true });
+  f.player.seek(2);
+  const outer = f.view.tick();
+  assert.equal(outer, latest);
+  await outer;
+  assert.deepEqual([f.player.playbackTimeMs, f.canvas.hidden, f.pixels()], [450, false, 250]);
+  assert.deepEqual(f.indexedDB.reads.slice(start).filter(([name]) => name === PAYLOAD), [[PAYLOAD, f.captureId(id)]]);
+});
+
+test('dispose during prior canvas clear prevents a replacement authority read or listener', async t => {
+  const f = await fixture(t), a = await f.seed(), b = await f.seed();
+  await f.open(a); f.player.seek(1); await f.view.tick();
+  atCall(f.canvas.getContext('2d'), 'clearRect', () => f.view.dispose(), { after: true });
+  const before = f.counts();
+  assert.equal((await f.view.select(b, grant)).status, 'stale');
+  assert.deepEqual(f.counts(), before);
+});
+
+test('a newer selection issued by clearRect wins over the outer replacement', async t => {
+  const f = await fixture(t), a = await f.seed(), b = await f.seed({ offset: 1.6 });
+  await f.open(a); f.player.seek(1); await f.view.tick();
+  let replacement;
+  const before = f.counts();
+  atCall(f.canvas.getContext('2d'), 'clearRect', () => { replacement = f.open(b); }, { after: true });
+  assert.equal((await f.view.select(a, grant)).status, 'stale');
+  await replacement;
+  f.player.seek(1); await f.view.tick();
+  assert.deepEqual([f.canvas.hidden, f.pixels(), f.counts().listeners - before.listeners], [false, 280, 1]);
+});
+
+test('closing during listener registration disposes exactly once without a catalog read', async t => {
+  const f = await fixture(t), id = await f.seed();
+  const events = new EventTarget(), registered = new Set();
+  let adds = 0, removes = 0;
+  const add = events.addEventListener.bind(events), remove = events.removeEventListener.bind(events);
+  events.addEventListener = (name, listener) => { adds++; registered.add(listener); add(name, listener); view.close(); };
+  events.removeEventListener = (name, listener) => { removes++; registered.delete(listener); remove(name, listener); };
+  const view = createDevNativeReplayView({ stock: { cooperatingRealm: true, storage: f.storage,
+    indexedDB: f.indexedDB, locks: { async request(name, { mode }, work) { return work({ name, mode }); } },
+    crypto, eventTarget: events } });
+  t.after(() => view.dispose());
+  const reads = f.indexedDB.reads.length;
+  assert.equal((await view.select(id, grant)).status, 'stale');
+  view.dispose();
+  assert.deepEqual([adds, removes, registered.size, f.indexedDB.reads.length - reads], [1, 1, 0, 0]);
+});
+
+for (const action of ['close', 'dispose']) {
+  test(`${action} during context acquisition does not paint the abandoned surface`, async t => {
+    const f = await fixture(t), id = await f.seed();
+    await f.open(id);
+    atCall(f.canvas, 'getContext', () => f.view[action](), { after: true });
+    f.player.seek(1); await f.view.tick();
+    assert.deepEqual([f.canvas.hidden, f.pixels(), f.paints], [true, null, []]);
+  });
+}
+
+test('rollback after a stroke callback does not clear the winning replacement paint', async t => {
+  const f = await fixture(t), a = await f.seed(), b = await f.seed({ offset: 1.6 });
+  const old = await f.open(a);
+  let replacement;
+  atCall(f.canvas.getContext('2d'), 'stroke', () => { replacement = f.open(b); });
+  f.player.seek(1); await f.view.tick();
+  assert.deepEqual([f.canvas.hidden, f.pixels()], [true, null]);
+  await replacement;
+  f.player.seek(1); await f.view.tick();
+  const clears = f.clears();
+  f.view.close(old); f.view.revoke(old);
+  assert.deepEqual([f.canvas.hidden, f.pixels(), f.clears()], [false, 280, clears]);
+});
+
+test('the first open reserves the selection even with a null player', async t => {
+  const f = await fixture(t), id = await f.seed(), chosen = await f.view.select(id, grant);
+  f.player.loadSession(chosen.baseRecord);
+  const first = f.view.open(chosen, { ...grant, player: null });
+  const second = f.view.open(chosen, { ...grant, player: f.player });
+  assert.deepEqual(await Promise.all([first, second]), ['video-unproven', 'busy']);
+  assert.equal(await f.view.open(chosen, { ...grant, player: f.player }), 'busy');
+  await f.open(id);
+  f.player.seek(1); await f.view.tick();
+  assert.deepEqual([f.canvas.hidden, f.pixels()], [false, 160]);
 });
