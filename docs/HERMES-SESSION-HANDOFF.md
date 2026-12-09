@@ -23,7 +23,7 @@
 ## Next eligible software
 
 - **T15** — `feat/kinelab-t15-fixture-layers`, worktree `anatomy-t15-fixture-layers`, verified remote `af139ee6a709bc3b3930972ab3fde5ddbee8c9ff`. [Draft #34](https://github.com/sorensadrgit-art/clearcam/pull/34). Independent spec/quality PASS. Exact reviewed fixture and test on development at `9a82e42`, inert only; approved assets and app wiring remain out of this checkpoint.
-- **T20** — `feat/kinelab-t20-fixture-lens`, worktree `anatomy-t20-fixture-lens`, verified local/remote round 2 `6cf164b1bae297faf0e952417cae6e1d877a3c64`. [Draft #35 evidence](https://github.com/sorensadrgit-art/clearcam/pull/35#issuecomment-7542238576). Parent confirmed 111/111 focused and unchanged benchmark on Node 24 and 26; implementer confirmed 1084/1084 serial. Independent re-review assigned (`deleg_84afa912`): verify all three findings and determine whether the documented direct T19 writer / mid-attachment draw limitation blocks dormant intake. T20 and its provenance changes are not on development.
+- **T20** — `feat/kinelab-t20-fixture-lens`, worktree `anatomy-t20-fixture-lens`, verified round 2 local/remote `6cf164b1bae297faf0e952417cae6e1d877a3c64`. [Draft #35 review](https://github.com/sorensadrgit-art/clearcam/pull/35#issuecomment-7542379906): spec FAIL / changes requested. Failed replacement ownership passed; draw-time proof and synchronous context readiness did not. Round 3 assigned (`deleg_31108a71`) for a narrow dormant fixture guard and read-only readiness query; verify the published fix and get independent re-review. T20 and its provenance changes remain off development.
 - Do not merge the drafts, wire Pose into `app.mjs`, target `main`, or deploy. **T36 HOLD.**
 
 ## Checks at 64f7c80
