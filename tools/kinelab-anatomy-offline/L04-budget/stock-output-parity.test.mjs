@@ -7,7 +7,19 @@ const result = () => witness ??= import('./stock-output-parity.mjs').then(async 
   ...await api.runStockOutputWitness(), compareStockOutputs: api.compareStockOutputs,
 }));
 const first = rows => rows[0];
-const replaceFirst = (rows, fields) => [{ ...first(rows), ...fields }, ...rows.slice(1)];
+const replaceAt = (rows, index, fields) => rows.with(index, { ...rows[index], ...fields });
+const replaceFirst = (rows, fields) => replaceAt(rows, 0, fields);
+const noKnees = row => ({ ...row.angles, leftKnee: null, rightKnee: null });
+const loss = { tracking: 'lost', phase: 'ready', status: 'tracking-lost' };
+const cliPath = fileURLToPath(new URL('./stock-output-parity.mjs', import.meta.url));
+const exerciseUrl = new URL('../../../apps/kinelab-motion/src/exercises/squat-exercise.mjs', import.meta.url);
+
+function runCliWithExerciseFault(code) {
+  // Perturb only the child's stock exercise; exercise the real CLI exit path without a production fault switch.
+  const preload = `import { SquatExercise } from ${JSON.stringify(exerciseUrl.href)};\n${code}`;
+  return spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(preload)}`, cliPath],
+    { encoding: 'utf8' });
+}
 
 test('same synthetic clip yields real stock angles and two rep transitions with optional work ON', async () => {
   const { off, on, comparison } = await result();
@@ -32,15 +44,13 @@ test('pairs measured outputs by source-frame identity rather than receipt order'
   assert.equal(compareStockOutputs(off.rows, on.rows.toReversed()).status, 'comparable');
 });
 
-test('detects exact angle, per-joint coverage and repetition drift on common source frames', async () => {
+test('detects exact angle, per-joint coverage and tracking drift on common source frames', async () => {
   const { off, on, compareStockOutputs } = await result();
   const row = first(on.rows);
   for (const [field, change] of [
     ['angles', { angles: { ...row.angles, leftKnee: row.angles.leftKnee - 0.01 } }],
     ['angles', { angles: { ...row.angles, leftKnee: null } }],
-    ['reps', { reps: row.reps + 1 }],
-    ['phase', { phase: 'down' }],
-    ['tracking', { tracking: 'lost' }],
+    ['tracking', { tracking: 'partial' }],
   ]) {
     const report = compareStockOutputs(off.rows, replaceFirst(on.rows, change));
     assert.equal(report.status, 'mismatch');
@@ -84,25 +94,179 @@ test('does not count mismatched source metadata or malformed measurements as kno
   }
 });
 
-test('equal rows without a finite angle or without rep completions are insufficient', async () => {
+test('rejects angle-vacuous output even when both arms agree', async () => {
   const { off, compareStockOutputs } = await result();
-  const noAngles = off.rows.map(row => ({ ...row,
+  const noAngles = off.rows.map(row => ({ ...row, reps: 0, phase: 'ready', status: 'tracking-lost',
     angles: Object.fromEntries(Object.keys(row.angles).map(key => [key, null])) }));
-  const angleReport = compareStockOutputs(noAngles, noAngles);
-  assert.equal(angleReport.status, 'insufficient');
-  assert.deepEqual(angleReport.coverage.off, { usable: 0, lost: 2, unusable: 171, unknown: 0 });
-  const noReps = off.rows.map(row => ({ ...row, reps: 0,
-    status: row.status === 'completed' ? 'ready' : row.status }));
-  assert.equal(compareStockOutputs(noReps, noReps).status, 'insufficient');
+  const report = compareStockOutputs(noAngles, noAngles);
+  assert.equal(report.status, 'insufficient');
+  assert.deepEqual(report.coverage.off, { usable: 0, lost: 2, unusable: 171, unknown: 0 });
+});
+
+for (const [name, index, change, matched] of [
+  ['nonzero initial count', 0, () => ({ reps: 1 }), 2],
+  ['phantom initial completion', 0, () => ({ reps: 1, status: 'completed' }), 2],
+  ['completion on source loss', 4, () => ({ reps: 1, status: 'completed' }), 2],
+  ['completion on low visibility', 78, () => ({ tracking: 'lost' }), 1],
+  ['completion with only non-knee angles', 78, row => ({ angles: noKnees(row) }), 1],
+  ['completion without increment', 78, () => ({ reps: 0 }), 1],
+  ['completion with a count jump', 78, () => ({ reps: 2 }), 1],
+  ['count increment without completion', 1, () => ({ reps: 1 }), 2],
+  ['count reset after completion', 79, () => ({ reps: 0 }), 2],
+  ['measured return to ready without completion', 70, () => ({ phase: 'ready', status: 'lowering' }), 2],
+  ['initial finishing without a down phase', 0, () => ({ phase: 'down', status: 'finishing' }), 2],
+  ['unrecognized status', 0, () => ({ status: 'bogus' }), 2],
+  ['pre-update waiting status', 0, () => ({ status: 'waiting' }), 2],
+  ['wrong phase for a known status', 0, () => ({ phase: 'down' }), 2],
+  ['false tracking loss with a measured knee', 0, () => ({ status: 'tracking-lost' }), 2],
+  ['angle above 180', 0, row => ({ angles: { ...row.angles, leftKnee: 180.01 } }), 2],
+  ['negative angle', 0, row => ({ angles: { ...row.angles, leftKnee: -0.01 } }), 2],
+  ['explicit absent pose relabeled as measurable', 4, row => ({ tracking: 'good', status: 'ready',
+    angles: { ...row.angles, leftKnee: 170 } }), 2],
+  ['explicit absent pose relabeled as partial', 5, () => ({ tracking: 'partial' }), 2],
+  ['retained angle on explicit absent pose', 5, row => ({ angles: { ...row.angles, leftElbow: 90 } }), 2],
+]) {
+  test(`rejects matching ${name}`, async () => {
+    const { off, compareStockOutputs } = await result();
+    const rows = replaceAt(off.rows, index, change(off.rows[index]));
+    const report = compareStockOutputs(rows, rows.toReversed());
+    assert.equal(report.status, 'insufficient');
+    assert.equal(report.matchedRepCompletions, matched);
+    assert.deepEqual(report.mismatches, []);
+    for (const arm of ['off', 'on']) {
+      assert.deepEqual(report.issues[arm].invalid, [off.rows[index].sourceFrameId]);
+      assert.equal(report.coverage[arm].unknown, 1);
+    }
+  });
+}
+
+test('does not credit completion through a missing or invalid predecessor', async () => {
+  const { off, compareStockOutputs } = await result();
+  for (const predecessor of ['missing', 'duplicate', 'invalid']) {
+    const rows = predecessor === 'missing' ? off.rows.toSpliced(77, 1)
+      : predecessor === 'duplicate' ? [...off.rows, off.rows[77]]
+      : replaceAt(off.rows, 77, { status: 'bogus' });
+    const report = compareStockOutputs(rows, rows);
+    assert.equal(report.status, 'insufficient');
+    assert.equal(report.matchedRepCompletions, 1);
+    assert.deepEqual(report.issues.off[predecessor], predecessor === 'invalid'
+      ? [off.rows[77].sourceFrameId, off.rows[78].sourceFrameId] : [off.rows[77].sourceFrameId]);
+    assert.equal(report.issues.off.invalid.at(-1), off.rows[78].sourceFrameId);
+    assert.equal(report.coverage.off.unknown, 2);
+  }
+});
+
+test('cannot seed a steady nonzero count through one unknown initial frame', async () => {
+  const { off, compareStockOutputs } = await result();
+  const rows = off.rows.map((row, index) => ({ ...row, reps: 1, phase: 'ready',
+    status: index === 0 ? 'completed' : row.tracking === 'lost' ? 'tracking-lost' : 'ready' }));
+  const report = compareStockOutputs(rows, rows.toReversed());
+  assert.equal(report.status, 'insufficient');
+  assert.equal(report.matchedRepCompletions, 0);
+  assert.deepEqual(report.issues.on.invalid, [off.rows[0].sourceFrameId, off.rows[1].sourceFrameId]);
+});
+
+test('requires exactly two completions, not merely at least two', async () => {
+  const { off, compareStockOutputs } = await result();
+  const rows = off.rows.map((row, index) => {
+    if (index < 139) return row;
+    if (index > 170) return { ...row, reps: 3 };
+    const { angles, phase, status } = off.rows[index - 92];
+    return { ...row, angles, phase, status, reps: index === 170 ? 3 : 2 };
+  });
+  const report = compareStockOutputs(rows, rows.toReversed());
+  assert.equal(report.commonFrames, 173);
+  assert.equal(report.matchedRepCompletions, 3);
+  assert.equal(report.status, 'insufficient');
+});
+
+test('preserves independent differences before and after unknown rows in either arm', async () => {
+  const { off, compareStockOutputs } = await result();
+  const angles = index => ({ angles: { ...off.rows[index].angles, leftKnee: off.rows[index].angles.leftKnee - 0.01 } });
+  const different = replaceAt(replaceAt(off.rows, 6, angles(6)), 79, angles(79));
+  for (const uncertain of [off.rows.toSpliced(78, 1), replaceAt(off.rows, 78, { reps: 2 })]) {
+    for (const [before, after, arm] of [[uncertain, different, 'off'], [different, uncertain, 'on']]) {
+      const report = compareStockOutputs(before, after);
+      assert.equal(report.status, 'mismatch');
+      assert.equal(report.coverage[arm].unknown, 1);
+      assert.deepEqual(report.mismatches, [6, 79].map(index => ({ sourceFrameId: off.rows[index].sourceFrameId,
+        fields: ['angles'] })));
+    }
+  }
+});
+
+test('detects valid phase and repetition drift after a missed rep on loss', async () => {
+  const { off, compareStockOutputs } = await result();
+  const rows = replaceAt(replaceAt(off.rows, 77, loss), 78, loss)
+    .map((row, index) => index < 78 ? row : { ...row, reps: row.reps - 1 });
+  const report = compareStockOutputs(off.rows, rows);
+  assert.equal(report.status, 'mismatch');
+  assert.deepEqual(report.issues.on.invalid, []);
+  assert.equal(report.coverage.on.lost, 4);
+  assert.deepEqual(report.mismatches.slice(0, 3), [
+    { sourceFrameId: off.rows[77].sourceFrameId, fields: ['tracking', 'phase', 'status'] },
+    { sourceFrameId: off.rows[78].sourceFrameId, fields: ['tracking', 'reps', 'status'] },
+    { sourceFrameId: off.rows[79].sourceFrameId, fields: ['reps'] },
+  ]);
+});
+
+test('keeps low-visibility loss and partial tracking with one measured knee valid', async () => {
+  const { off, compareStockOutputs } = await result();
+  let rows = replaceAt(off.rows, 1, loss); // Low visibility is not an absent image/world pose.
+  rows = replaceAt(rows, 2, { angles: { ...rows[2].angles, leftElbow: 0, rightElbow: 180 } });
+  rows = replaceAt(rows, 78, { tracking: 'partial', angles: { ...rows[78].angles, leftKnee: null } });
+  const report = compareStockOutputs(rows, rows.toReversed());
+  assert.equal(report.status, 'comparable');
+  assert.deepEqual(report.coverage.off, { usable: 170, lost: 3, unusable: 0, unknown: 0 });
+  assert.equal(report.matchedRepCompletions, 2);
 });
 
 test('CLI emits a non-qualification receipt from a real run', () => {
-  const path = fileURLToPath(new URL('./stock-output-parity.mjs', import.meta.url));
-  const run = spawnSync(process.execPath, [path], { encoding: 'utf8' });
+  const run = spawnSync(process.execPath, [cliPath], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   const report = JSON.parse(run.stdout);
   assert.equal(report.formalAcceptance, false);
   assert.equal(report.comparison.status, 'comparable');
+  assert.equal(report.comparison.matchedRepCompletions, 2);
   assert.deepEqual([report.off.finalReps, report.on.finalReps], [2, 2]);
   assert.equal(report.on.optional.visibleRigFrames, 171);
+});
+
+test('CLI exits nonzero if both arms have only one verified completion with full coverage and controls', () => {
+  const run = runCliWithExerciseFault(`
+    const update = SquatExercise.prototype.update;
+    SquatExercise.prototype.update = function(state, frame) {
+      // Keep the second squat below the minimum duration using the real update.
+      return update.call(this, state.reps === 1 && state.phase === 'down'
+        ? { ...state, enteredDownAt: frame.timestampMs } : state, frame);
+    };
+  `);
+  assert.equal(run.status, 1, run.stderr || run.stdout);
+  const report = JSON.parse(run.stdout);
+  assert.equal(report.formalAcceptance, false);
+  assert.equal(report.controlsVerified, true);
+  assert.equal(report.comparison.status, 'insufficient');
+  assert.equal(report.comparison.commonFrames, 173);
+  assert.equal(report.comparison.matchedRepCompletions, 1);
+  assert.deepEqual([report.off.finalReps, report.on.finalReps], [1, 1]);
+});
+
+test('CLI exits nonzero and does not report a phantom completion on explicit loss', () => {
+  const run = runCliWithExerciseFault(`
+    const update = SquatExercise.prototype.update;
+    SquatExercise.prototype.update = function(state, frame) {
+      const next = update.call(this, frame.timestampMs === 250 ? { ...state, reps: 0 } : state, frame);
+      return frame.timestampMs === 200 ? { ...next, status: 'completed', reps: 1 } : next;
+    };
+  `);
+  assert.equal(run.status, 1, run.stderr || run.stdout);
+  const report = JSON.parse(run.stdout);
+  assert.equal(report.formalAcceptance, false);
+  assert.equal(report.controlsVerified, true);
+  assert.equal(report.comparison.status, 'insufficient');
+  assert.equal(report.comparison.matchedRepCompletions, 2);
+  for (const arm of ['off', 'on']) {
+    assert.deepEqual(report.comparison.issues[arm].invalid, ['t22-synthetic-squat-v1:4']);
+    assert.deepEqual(report[arm].repCompletionFrames, ['t22-synthetic-squat-v1:78', 't22-synthetic-squat-v1:133']);
+  }
 });
