@@ -374,3 +374,104 @@ test('owned snapshots survive stock reuse/resize and transfer to scheduler dispo
   assert.deepEqual(released, [one, three, two]);
   assert.equal(two.width, 0, 'the last pixels retire when the borrower settles');
 });
+
+test('a substituted draw video cannot inherit the requested capture stamp', t => {
+  const { runner, broker, request, Video, draws, calls, reads } = fixture(t);
+  const a = new Video(640, 480, 24);
+  const b = new Video(640, 480, 91);
+  const stockScale = runner._getScaledSource;
+  runner._getScaledSource = function (video) {
+    assert.equal(video, a);
+    return stockScale.call(this, b);
+  };
+  broker.setReady(true);
+  const { lease, result } = request(a, 3.25, 3);
+  assert.equal(lease, null);
+  assert.equal(draws[0].source, b);
+  assert.equal(calls[0].value, 91);
+  assert.equal(calls[0].argc, 2);
+  assert.equal(result.landmarks, landmarks);
+  assert.deepEqual(reads, [], 'source mismatch is rejected before readback');
+});
+
+test('a live track without a trusted capture owner fails closed', t => {
+  const { broker, request, Video, calls, reads } = fixture(t);
+  const video = new Video(640, 480, 24);
+  const track = { kind: 'video', readyState: 'live' };
+  video.srcObject = { getVideoTracks: () => [track] };
+  broker.setReady(true);
+  const { lease, result } = request(video, 3, 1);
+  assert.equal(lease, null);
+  assert.equal(calls[0].value, 24);
+  assert.equal(calls[0].argc, 2);
+  assert.equal(result.landmarks, landmarks);
+  assert.deepEqual(reads, [], 'untrusted tracks are rejected before readback');
+});
+
+test('a capture-owner epoch binds the live track and denies replacement', t => {
+  const { runner, Video, calls, reads } = fixture(t);
+  const video = new Video(640, 480, 24);
+  const oldTrack = { kind: 'video', readyState: 'live' };
+  const newTrack = { kind: 'video', readyState: 'live' };
+  const stream = { getVideoTracks: () => [oldTrack] };
+  video.srcObject = stream;
+  const broker = createPoseInputBroker({
+    runner, sessionToken: SESSION,
+    captureOwner: Object.freeze({ video, stream, track: oldTrack, epoch: 1 }),
+  });
+  broker.setReady(true);
+  const first = broker.detectForVideo(video, 3, stamp(1));
+  assert.ok(first.lease, 'the trusted owner may lease the current track');
+  t.after(() => disposePoseInputFrame(first.lease.frame));
+  const admittedReads = reads.length;
+  assert.ok(admittedReads > 0);
+  stream.getVideoTracks = () => [newTrack];
+  video.value = 91;
+  const second = broker.detectForVideo(video, 4, stamp(2));
+  assert.equal(second.lease, null, 'a replacement track cannot inherit the capture token');
+  assert.equal(second.result.landmarks, landmarks);
+  assert.equal(calls[1].value, 91);
+  assert.equal(calls[1].argc, 2);
+  assert.equal(reads.length, admittedReads, 'track mismatch is rejected before readback');
+  const otherStream = { getVideoTracks: () => [oldTrack] };
+  stream.getVideoTracks = () => [oldTrack];
+  video.srcObject = otherStream;
+  video.value = 24;
+  const third = broker.detectForVideo(video, 5, stamp(3));
+  assert.equal(third.lease, null, 'a replacement stream cannot inherit the capture token');
+  assert.equal(calls[2].argc, 2);
+  assert.equal(reads.length, admittedReads);
+});
+
+test('replacing the capture track during Pose denies the unpublished lease', t => {
+  const { runner, Video, flags, allocations, calls } = fixture(t);
+  const video = new Video();
+  const track = { kind: 'video', readyState: 'live' };
+  const next = { kind: 'video', readyState: 'live' };
+  const stream = { getVideoTracks: () => [track] };
+  video.srcObject = stream;
+  const broker = createPoseInputBroker({
+    runner, sessionToken: SESSION,
+    captureOwner: Object.freeze({ video, stream, track, epoch: 1 }),
+  });
+  broker.setReady(true);
+  flags.sdk = () => {
+    stream.getVideoTracks = () => [next];
+    return { landmarks: [landmarks], worldLandmarks: [worldLandmarks] };
+  };
+  assert.equal(broker.detectForVideo(video, 12.75, stamp(1)).lease, null);
+  assert.equal(calls[0].argc, 2);
+  assert.deepEqual([allocations.at(-1).width, allocations.at(-1).height], [0, 0]);
+});
+
+test('extracted landmark fields that are not arrays deny the lease', t => {
+  const { broker, request, flags, calls } = fixture(t);
+  const malformed = {};
+  flags.sdk = () => ({ landmarks: [malformed], worldLandmarks: [42] });
+  broker.setReady(true);
+  const { lease, result } = request();
+  assert.equal(lease, null);
+  assert.equal(result.landmarks, malformed);
+  assert.equal(result.worldLandmarks, 42);
+  assert.equal(calls[0].argc, 2);
+});

@@ -6,6 +6,42 @@ const requests = new WeakMap();
 const owned = new WeakMap();
 const integer = value => Number.isSafeInteger(value) && value >= 0;
 const dimension = value => integer(value) && value > 0;
+const extractedArray = value => value == null || Array.isArray(value);
+
+function uniqueLiveCapture(video) {
+  try {
+    if (!(video instanceof HTMLVideoElement)) return null;
+    const stream = video.srcObject;
+    if (stream == null) return { stream: null, track: null };
+    if (typeof stream.getVideoTracks !== 'function') return null;
+    const tracks = stream.getVideoTracks();
+    if (!Array.isArray(tracks) || tracks.length !== 1) return null;
+    const track = tracks[0];
+    if (track == null || typeof track !== 'object') return null;
+    const kind = Object.getOwnPropertyDescriptor(track, 'kind')?.value ?? track.kind;
+    const readyState = Object.getOwnPropertyDescriptor(track, 'readyState')?.value ?? track.readyState;
+    return kind === 'video' && readyState === 'live' ? { stream, track } : null;
+  } catch { return null; }
+}
+
+function freezeCaptureOwner(owner) {
+  if (owner == null) return null;
+  try {
+    const video = Object.getOwnPropertyDescriptor(owner, 'video')?.value;
+    const stream = Object.getOwnPropertyDescriptor(owner, 'stream')?.value;
+    const track = Object.getOwnPropertyDescriptor(owner, 'track')?.value;
+    const epoch = Object.getOwnPropertyDescriptor(owner, 'epoch')?.value;
+    if (!(video instanceof HTMLVideoElement) || stream == null || track == null || !integer(epoch)) return null;
+    return Object.freeze({ video, stream, track, epoch });
+  } catch { return null; }
+}
+
+function captureAdmitted(video, owner) {
+  const snap = uniqueLiveCapture(video);
+  if (!snap) return false;
+  if (owner) return owner.video === video && owner.stream === snap.stream && owner.track === snap.track;
+  return snap.stream == null && snap.track == null;
+}
 
 /** T08's disposeFrame hook. Ignores stock and foreign canvases, even on repeat. */
 export function disposePoseInputFrame(frame) {
@@ -17,11 +53,11 @@ export function disposePoseInputFrame(frame) {
 }
 
 // Runner-only handshake: an opaque request can be consumed by one invocation.
-export function takePoseInputRequest(ticket, runner, timeMs) {
+export function takePoseInputRequest(ticket, runner, timeMs, video) {
   const claim = requests.get(ticket);
   if (!claim) return null;
   requests.delete(ticket);
-  return claim.runner === runner && claim.timeMs === timeMs && claim.live() ? claim : null;
+  return claim.runner === runner && claim.timeMs === timeMs && claim.video === video && claim.live() ? claim : null;
 }
 
 export function canReadPoseVideo(video, width, height) {
@@ -89,7 +125,9 @@ export function confirmPoseInput(claim, raw, result) {
   try {
     if (!claim.live() || hasUnsafeThen(raw) ||
         !Array.isArray(Object.getOwnPropertyDescriptor(raw, 'landmarks')?.value) ||
-        !Array.isArray(Object.getOwnPropertyDescriptor(raw, 'worldLandmarks')?.value)) return;
+        !Array.isArray(Object.getOwnPropertyDescriptor(raw, 'worldLandmarks')?.value) ||
+        !extractedArray(Object.getOwnPropertyDescriptor(result, 'landmarks')?.value) ||
+        !extractedArray(Object.getOwnPropertyDescriptor(result, 'worldLandmarks')?.value)) return;
     const { canvas, context, width, height } = claim.scaled;
     // Reentry is fenced by the runner; also deny an observable source change.
     if (claim.runner.offscreenCanvas === canvas && exactContext(canvas, context, width, height) &&
@@ -105,8 +143,9 @@ export function confirmPoseInput(claim, raw, result) {
  * disposePoseInputFrame. T08 remains responsible for pending/running disposal.
  * The stamp proves input provenance, not subject identity or detection quality.
  */
-export function createPoseInputBroker({ runner, sessionToken }) {
+export function createPoseInputBroker({ runner, sessionToken, captureOwner = null }) {
   const poseGeneration = runner.generation;
+  const owner = freezeCaptureOwner(captureOwner);
   let readyPhase = null, closed = false, active = null;
   let lastFrameId = -1, lastTimeMs = -1;
 
@@ -119,7 +158,7 @@ export function createPoseInputBroker({ runner, sessionToken }) {
     }
     if (!phase || !integer(sessionToken) || !integer(poseGeneration) || !Number.isFinite(timeMs) || timeMs < 0) return stock();
 
-    const claim = active = { runner, sessionToken, poseGeneration, timeMs, invalid: false };
+    const claim = active = { runner, sessionToken, poseGeneration, timeMs, video, invalid: false };
     let ticket;
     try {
       try {
@@ -129,7 +168,8 @@ export function createPoseInputBroker({ runner, sessionToken }) {
         claim.live = () => {
           try {
             return active === claim && !claim.invalid && readyPhase === phase && runner.generation === poseGeneration &&
-              !runner.isInitializing && task != null && runner.landmarker === task;
+              !runner.isInitializing && task != null && runner.landmarker === task &&
+              claim.video === video && captureAdmitted(claim.video, owner);
           } catch { return false; }
         };
         if (token === sessionToken && integer(frameId) && frameId > lastFrameId && timeMs > lastTimeMs && claim.live()) {

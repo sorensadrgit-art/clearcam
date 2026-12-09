@@ -160,6 +160,7 @@ export class MediaPipeRunner {
     if (claim) {
       if (claim.selected) claim.invalid = true;
       claim.selected = true;
+      if (claim.video !== video) claim.invalid = true;
     }
     if (this.inferencePreset === 'direct' || typeof document === 'undefined') {
       return video;
@@ -192,7 +193,7 @@ export class MediaPipeRunner {
       this.offscreenCanvas.height = th;
     }
 
-    const eligible = claim && !claim.invalid && canReadPoseVideo(video, sourceWidth, sourceHeight);
+    const eligible = claim && !claim.invalid && claim.video === video && canReadPoseVideo(video, sourceWidth, sourceHeight);
     let context, canvas;
     try {
       context = this.offscreenCtx;
@@ -220,7 +221,7 @@ export class MediaPipeRunner {
     this.#detecting = true;
     try {
       if (!this.landmarker) return { landmarks: null, worldLandmarks: null };
-      const claim = !nested && inputRequest !== undefined ? takePoseInputRequest(inputRequest, this, timestampMs) : null;
+      const claim = !nested && inputRequest !== undefined ? takePoseInputRequest(inputRequest, this, timestampMs, video) : null;
       if (claim) this.#inputClaim = claim;
       const source = this._getScaledSource(video);
       if (claim && source !== video) preparePoseInput(claim, source);
