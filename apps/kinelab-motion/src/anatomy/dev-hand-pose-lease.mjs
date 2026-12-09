@@ -35,7 +35,6 @@ function closed(result) {
  */
 export function createHandPoseLease({ broker, tracker, associate = associateHand } = {}) {
   async function detectForVideo(video, timeMs, identity) {
-    if (typeof broker?.detectForVideo !== 'function') return NONE;
     if ((broker == null || typeof broker !== 'object') && typeof broker !== 'function') return NONE;
     const previous = currentRequests.get(broker);
     if (previous) previous.active = false;
@@ -79,11 +78,6 @@ export function createHandPoseLease({ broker, tracker, associate = associateHand
       const bodyRequest = { observation: body, subjectCount: 1 };
       const left = associate({ side: 'left', candidates, nowMs }, bodyRequest);
       const right = associate({ side: 'right', candidates, nowMs }, bodyRequest);
-      return Object.freeze({
-        result,
-        observation,
-        association: Object.freeze({ left, right }),
-      });
       const associated = Object.freeze({ left, right });
       const published = Object.freeze({ result, observation, association: associated });
       // An injected association is useful to the adapter's callers, but cannot issue proof.

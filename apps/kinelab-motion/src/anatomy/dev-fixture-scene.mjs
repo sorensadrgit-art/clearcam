@@ -58,11 +58,6 @@ export function createDevelopmentFixtureSurface(options = {}) {
         if (status !== 'context-lost') return;
         if (fixtureLifecycle?.withLossCleanup) fixtureLifecycle.withLossCleanup(retireLostApplication);
         else retireLostApplication();
-        if (status === 'context-lost') {
-          marker.visible = false;
-          lease?.application?.dispose();
-          retireApplication();
-        }
       },
     });
     if (!renderer) return null;
@@ -78,19 +73,6 @@ export function createDevelopmentFixtureSurface(options = {}) {
   }
 
   const surface = Object.freeze({
-    get status() { return disposed ? 'disposed' : renderer.status; },
-    resize: viewport => !disposed && renderer.resize(viewport),
-    draw,
-    clear: () => !disposed && renderer.clear(),
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      try { retireApplication(); } finally { renderer.dispose(); }
-    },
-  });
-  lease = { marker, three: options.three, renderer, application: null, beginLensUpdate };
-  leases.set(surface, lease);
-  return surface;
     get status() { return disposed ? 'disposed' : renderer.status; },
     isPaintReady: () => !disposed && renderer.isPaintReady() && !disposed,
     resize: viewport => !disposed && renderer.resize(viewport),
