@@ -5,8 +5,8 @@
 ## Candidate
 
 - Branch: `feat/kinelab-anatomy-development`
-- Latest verified code checkpoint: `10b9cd6af2495d8331733bdc135ca8b34c05bfaf` (dormant T16/T17 added); preceding reviewed sources and evidence are indexed in the [T01–T36 execution ledger](kinelab-anatomy/IMPLEMENTATION-EXECUTION-LEDGER.md).
-- Latest observed remote tip before this docs checkpoint: `adc24db0cc9204ebb967ba45f6428ec0e1b7a8b5`. This handoff and the ledger are docs only.
+- Latest verified code checkpoint: `9a82e420c2185e44165257d3b88dfaaa43b7d497` (exact reviewed, inert T15 fixture and test); preceding work is indexed in the [T01–T36 execution ledger](kinelab-anatomy/IMPLEMENTATION-EXECUTION-LEDGER.md).
+- Candidate verification at that checkpoint: 1064/1064 serial Motion on Node 24.23.0 and 26.12.1; frozen stock benchmark matched on both. Stock two-argument `detectForVideo` unchanged. The previous remote tip was `246ecb561f83a7fed43bfea65b896fe8a2c277b9`.
 - Fork: `sorensadrgit-art/clearcam`
 - Production `main`: **moved** to `565a8c3e9f30e9aceffc7be13b63bb1fd4d1259a` when GitHub user `sorensadrgit-art` merged draft PR **#19** at 2026-12-09T02:54:22Z. Hermes did not merge, force-push, or deploy. Do not treat that merge as a release. T36 remains HOLD. Formal acceptances remain 0/36. Do not open further PRs against `main`.
 - Formal acceptance: 0/36. Strict software gate still **6/36**. Isolated sources on the candidate are not a finished product.
@@ -22,9 +22,9 @@
 
 ## Next eligible software
 
-- **T15** — `feat/kinelab-t15-fixture-layers`, worktree `anatomy-t15-fixture-layers`, verified local/remote round 1 `af139ee6a709bc3b3930972ab3fde5ddbee8c9ff`. [Draft #34](https://github.com/sorensadrgit-art/clearcam/pull/34). Fixture no longer inspects caller input. Parent: 28/28 focused on Node 24.23.0 and 26.12.1. Prior quality hold is pending independent re-review of the fix.
-- **T20** — `feat/kinelab-t20-fixture-lens`, worktree `anatomy-t20-fixture-lens`, verified local/remote round 1 `2dc28c2f1be20c3d9ec3df2237b770ae3179d597`. [Draft #35](https://github.com/sorensadrgit-art/clearcam/pull/35). Fix covers exact T16 association, stale-mask replacement, and consistent projection. Parent: 81/81 focused on both Nodes. Prior spec and quality holds are pending independent re-review of the fix.
-- Independent scoped re-reviews dispatched (`deleg_9b0538d0`). Frozen benchmark reverified on both branches and both Nodes. Next: record each verdict and consider only approved changes for dormant candidate intake. Neither task is integrated. Do not merge the drafts, wire Pose into `app.mjs`, target `main`, or deploy. **T36 HOLD.**
+- **T15** — `feat/kinelab-t15-fixture-layers`, worktree `anatomy-t15-fixture-layers`, verified remote `af139ee6a709bc3b3930972ab3fde5ddbee8c9ff`. [Draft #34](https://github.com/sorensadrgit-art/clearcam/pull/34). Independent spec/quality PASS. Exact reviewed fixture and test on development at `9a82e42`, inert only; approved assets and app wiring remain out of this checkpoint.
+- **T20** — `feat/kinelab-t20-fixture-lens`, worktree `anatomy-t20-fixture-lens`, last verified remote `2dc28c2f1be20c3d9ec3df2237b770ae3179d597`. [Draft #35 review](https://github.com/sorensadrgit-art/clearcam/pull/35#issuecomment-7541973739). Round 1 spec FAIL / changes requested; tests passed but review reproduced stale proof, stale material and incorrect applied metadata. Round 2 assigned (`deleg_813b35b4`); verify the next published SHA and get independent re-review before any dormant intake. T20 and its T16 provenance changes are not on development.
+- Do not merge the drafts, wire Pose into `app.mjs`, target `main`, or deploy. **T36 HOLD.**
 
 ## Checks at 64f7c80
 
