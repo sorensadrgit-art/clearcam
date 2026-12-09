@@ -90,6 +90,23 @@ test('alias search treats visible whitespace consistently without normalizing th
   assert.equal((await open(manifest)).kind, 'unavailable');
 });
 
+test('alias search treats a word joiner as display-equivalent without changing authored text or pin', async () => {
+  const value = pack();
+  const alias = 'sky\u2060 pivot';
+  value.structures[1].aliases = [alias];
+  const text = JSON.stringify(value);
+  const manifest = pin(encoded(text));
+  const { kind, content } = await open(manifest);
+  assert.equal(kind, 'admitted');
+  for (const query of ['SKY PIVOT', 'sky pivot', 'sky\u2060 pivot']) {
+    const [match] = searchStructures(content.catalog, query);
+    assert.equal(match?.id, 'study-indigo', JSON.stringify(query));
+    assert.deepEqual(match.aliases, [alias], 'display text stays authored');
+  }
+  manifest.entries[0].bytes = encoded(text.replace(alias, 'sky pivot'));
+  assert.equal((await open(manifest)).kind, 'unavailable');
+});
+
 test('a tall asymmetric practical target retains admission and has a ring-safe visual cue', async () => {
   const { kind, content } = await open(pin(encoded(challengeStudyText('tall'))));
   assert.equal(kind, 'admitted', 'a valid linked, attributed target must not fail the entire pack at the atlas lens');
@@ -141,6 +158,7 @@ const rejects = [
   ['duplicate alias', (value) => { value.structures[0].aliases.push('WARM CONNECTOR'); }],
   ['canonically duplicate alias', (value) => { value.structures[0].aliases.push('Caf\u00e9', 'CAFE\u0301'); }],
   ['display-whitespace duplicate alias', (value) => { value.structures[0].aliases.push('warm   connector'); }],
+  ['word-joiner duplicate alias', (value) => { value.structures[1].aliases.push('sky\u2060 pivot'); }],
   ['uncited structure', (value) => { value.structures[0].sourceRefs = []; }],
   ['wrong source ID', (value) => { value.structures[0].sourceRefs = ['study-missing']; }],
   ['wrong structure license', (value) => { value.structures[0].license = 'unapproved'; }],
@@ -167,6 +185,9 @@ const rejects = [
   }],
   ['display-whitespace duplicate choices with different answer IDs', (value) => {
     value.structures[1].name = 'Copper  spindle';
+  }],
+  ['word-joiner duplicate choices with different answer IDs', (value) => {
+    value.structures[1].name = 'Copper spindle\u2060';
   }],
   ['missing choice structure', (value) => { value.questions[0].choices[0] = 'study-missing'; }],
   ['wrong key for visual target', (value) => { value.questions[0].correctChoiceId = 'study-copper'; }],

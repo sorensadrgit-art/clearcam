@@ -64,6 +64,15 @@ function buildStudio(doc, prefix, release) {
     return node;
   }
 
+  function presentedVisualCue(figure) {
+    if (!figure || figure.hidden) return false;
+    const view = figure.ownerDocument?.defaultView;
+    const compute = typeof view?.getComputedStyle === 'function' ? view.getComputedStyle.bind(view)
+      : typeof globalThis.getComputedStyle === 'function' ? globalThis.getComputedStyle : null;
+    const display = compute?.(figure)?.display;
+    return display != null && display !== 'none';
+  }
+
   function startAttempt() {
     practical.reset();
     atlas.hidden = true;
@@ -159,7 +168,9 @@ function buildStudio(doc, prefix, release) {
         const { item: itemCredit, note: noteCredit, geometry: geometryCredit } = result.attribution;
         attribution.append(studyAttribution(doc, 'Practical item sources and license', itemCredit));
         if (noteCredit) attribution.append(studyAttribution(doc, 'Learning note sources and license', noteCredit));
-        if (scene && geometryCredit) attribution.append(studyAttribution(doc, 'Visual cue geometry sources and license', geometryCredit));
+        if (presentedVisualCue(currentFigure) && geometryCredit) {
+          attribution.append(studyAttribution(doc, 'Visual cue geometry sources and license', geometryCredit));
+        }
         attribution.hidden = false;
       }
       fieldset.disabled = true;

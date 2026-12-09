@@ -6,9 +6,11 @@ export const isStudyText = (value, limit = 2000) => typeof value === 'string'
   && value.length <= limit && value.trim() === value && value.length > 0
   && !value.includes('://') && !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(value);
 
-// Fold whitespace for labels displayed on a single logical line and for
-// searches. This comparison never rewrites authored strings, IDs, or pins.
-export const studyLabelKey = (text) => text.trim().replace(/\s+/gu, ' ').normalize('NFC').toLowerCase().normalize('NFC');
+// Fold whitespace and non-rendering format characters for labels displayed
+// on a single logical line and for searches. This comparison never rewrites
+// authored strings, IDs, or pins.
+export const studyLabelKey = (text) => text.trim().replace(/\s+/gu, ' ')
+  .replace(/\p{Default_Ignorable_Code_Point}/gu, '').normalize('NFC').toLowerCase().normalize('NFC');
 
 export function studyDataField(object, key) {
   if (!object || typeof object !== 'object') return undefined;

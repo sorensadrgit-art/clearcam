@@ -652,3 +652,93 @@ test('a browser that allocates SVG but cannot paint facets offers focusable text
   dispatch(form, 'submit');
   assert.match(doc.activeElement.textContent, /Correct answer:/);
 });
+
+test('a stylesheet or narrow fallback does not credit unpresented visual geometry', async (t) => {
+  const { host } = fixture();
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, releaseInventory: createStudyReleaseInventory(syntheticStudyManifest()) });
+  t.after(() => panel.dispose());
+  assert.equal(await panel.open(), true);
+  dispatch(button(host, 'Start practical'), 'click');
+  const formOf = () => visible(host, 'form')[0];
+  const describedBy = visible(formOf(), 'fieldset')[0].getAttribute('aria-describedby');
+  const firstCue = visible(formOf(), 'p').find((node) => node.id === describedBy)?.textContent;
+  if (firstCue !== 'Text cue: Which solid sits at the upper right of the invented bench?') {
+    const radio = visible(formOf(), 'input').find((input) => input.parentNode.textContent === 'Copper spindle');
+    radio.checked = true;
+    dispatch(formOf(), 'submit');
+    dispatch(button(host, 'Next question'), 'click');
+  }
+  const [form] = visible(host, 'form');
+  const radio = visible(form, 'input').find((input) => input.parentNode.textContent === 'Indigo block');
+  radio.checked = true;
+  dispatch(form, 'submit');
+  assert.match(form.textContent, /Practical item sources and license/);
+  assert.doesNotMatch(form.textContent, /Visual cue geometry sources and license/);
+});
+
+test('text-only retry credits the presented cue without visual geometry or answer leak', async (t) => {
+  const { doc, host } = fixture();
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, releaseInventory: createStudyReleaseInventory(syntheticStudyManifest()) });
+  t.after(() => panel.dispose());
+  assert.equal(await panel.open(), true);
+  dispatch(button(host, 'Start practical'), 'click');
+  const [textOnly] = visible(host, 'input').filter(({ type }) => type === 'checkbox');
+  textOnly.checked = true;
+  dispatch(textOnly, 'change');
+  for (let n = 0; n < 2; n += 1) {
+    const [form] = visible(host, 'form');
+    const describedBy = visible(form, 'fieldset')[0].getAttribute('aria-describedby');
+    const cue = visible(form, 'p').find((node) => node.id === describedBy);
+    const guess = {
+      'Text cue: Which solid sits at the upper right of the invented bench?':
+        { label: 'Indigo block', note: false },
+      'Text cue: Which station connects two points in the invented model?':
+        { label: 'Copper spindle', note: true },
+    }[cue?.textContent];
+    assert.ok(guess, `wrong practical cue: ${cue?.textContent}`);
+    assert.equal(visible(form, 'svg').length, 0);
+    assert.doesNotMatch(form.textContent, /Correct answer:|Visual cue geometry sources and license/);
+    const radio = visible(form, 'input').find((input) => input.parentNode.textContent === guess.label);
+    radio.checked = true;
+    dispatch(radio, 'change');
+    dispatch(form, 'submit');
+    assert.match(doc.activeElement.textContent, new RegExp(`Correct answer: ${guess.label}\\.`));
+    assert.match(form.textContent, /Practical item sources and license/);
+    if (guess.note) assert.match(form.textContent, /Learning note sources and license/);
+    else assert.doesNotMatch(form.textContent, /Learning note sources and license/);
+    assert.doesNotMatch(form.textContent, /Visual cue geometry sources and license/);
+    assert.equal(visible(form, 'svg').length, 0);
+    dispatch(button(host, n === 0 ? 'Next question' : 'See results'), 'click');
+  }
+  assert.match(host.textContent, /2 of 2 correct\./);
+  dispatch(button(host, 'Retry same questions'), 'click');
+  const [retry] = visible(host, 'form');
+  assert.equal(visible(retry, 'svg').length, 0);
+  assert.doesNotMatch(retry.textContent, /Correct answer:|Visual cue geometry sources and license/);
+});
+
+test('a presented visual cue credits geometry after submit', async (t) => {
+  globalThis.getComputedStyle = (node) => ({ display: node.hidden ? 'none' : 'grid' });
+  t.after(() => { delete globalThis.getComputedStyle; });
+  const { host } = fixture();
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, releaseInventory: createStudyReleaseInventory(syntheticStudyManifest()) });
+  t.after(() => panel.dispose());
+  assert.equal(await panel.open(), true);
+  dispatch(button(host, 'Start practical'), 'click');
+  const formOf = () => visible(host, 'form')[0];
+  const describedBy = visible(formOf(), 'fieldset')[0].getAttribute('aria-describedby');
+  const firstCue = visible(formOf(), 'p').find((node) => node.id === describedBy)?.textContent;
+  if (firstCue !== 'Text cue: Which solid sits at the upper right of the invented bench?') {
+    const radio = visible(formOf(), 'input').find((input) => input.parentNode.textContent === 'Copper spindle');
+    radio.checked = true;
+    dispatch(formOf(), 'submit');
+    dispatch(button(host, 'Next question'), 'click');
+  }
+  const [form] = visible(host, 'form');
+  assert.ok(visible(form, 'svg').length);
+  const radio = visible(form, 'input').find((input) => input.parentNode.textContent === 'Indigo block');
+  radio.checked = true;
+  dispatch(form, 'submit');
+  assert.match(form.textContent, /Visual cue geometry sources and license/);
+  assert.match(form.textContent, /Practical item sources and license/);
+});
