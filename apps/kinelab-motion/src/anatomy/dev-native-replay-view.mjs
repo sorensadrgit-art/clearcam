@@ -15,27 +15,52 @@ const result = status => ({ status });
  * Tick after stock clock/session/media updates; close on exit or consent loss.
  * Use the exact selection to scope asynchronous close/revoke handlers. An
  * argumentless close/revoke cancels even an in-flight selection. No tick before
- * a lease is ready is remembered, and re-entry requires a fresh selection.
+ * a lease is ready is remembered. The exact selection is single-attempt, even
+ * on admission failure; use close/revoke to withdraw a view or pending open.
  *
  * This owns a detached stock replay bridge, never the active recording bridge.
  * Pass its same-context stock read ports (especially the same VideoStore), not
  * a recorder, raw media, a substitute runtime, or a caller-created sidecar.
  */
 export function createDevNativeReplayView({ canvas, stock } = {}) {
-  let current, surface, disposed = false;
+  let current, surface, painting = false, disposed = false;
   if (canvas) canvas.hidden = true;
 
+  function hide() {
+    if (canvas && !canvas.hidden) canvas.hidden = true;
+  }
+
   function clear() {
-    try { surface?.clear(); } catch { /* The optional surface hides before clearing pixels. */ }
+    hide();
+    // A synchronous callback inside stroke may retire the view before the
+    // actual stroke executes. Do not consume the renderer's occupied flag
+    // mid-draw; the paint transaction will scrub on unwind, still hidden.
+    if (painting || !surface) return;
+    const prior = surface;
+    if (disposed) surface = null;
+    try { disposed ? prior.dispose() : prior.clear(); } catch { /* Already hidden. */ }
+  }
+
+  function release(runtime) {
+    try { runtime?.dispose(); } catch { /* The private bridge is already detached. */ }
+  }
+
+  function detach(owner) {
+    const runtime = owner.runtime;
+    owner.runtime = null;
+    release(runtime);
+  }
+
+  function replace(next) {
+    const prior = current;
+    current = next;
+    if (!prior) return;
+    try { clear(); }
+    finally { detach(prior); }
   }
 
   function retire(owner) {
-    if (!owner || current !== owner) return;
-    current = null;
-    clear();
-    // Disposal revokes this private bridge's lease (including a pending open)
-    // and removes its listeners, without revoking any recording bridge.
-    try { owner.runtime?.dispose(); } catch { /* The view is already retired. */ }
+    if (owner && current === owner) replace(null);
   }
 
   function close(...args) {
@@ -44,16 +69,26 @@ export function createDevNativeReplayView({ canvas, stock } = {}) {
 
   async function select(id, options) {
     if (disposed) return result('stale');
-    retire(current);
-    if (!allowed(options)) return result('skipped');
-    if (!validBaseId(id)) return result('unbound');
-    const owner = { selection: null, player: null, lease: null, wanted: null, work: null, time: undefined };
-    current = owner;
+    const owner = { selection: null, attempted: false, player: null, lease: null,
+      runtime: null, wanted: null, work: null, time: undefined };
     try {
+      // Claim the replacement before clear/dispose callbacks can run, so a
+      // nested select or terminal close can supersede it before construction.
+      replace(owner);
+      if (current !== owner) return result('stale');
+      const admission = !allowed(options) ? 'skipped' : !validBaseId(id) ? 'unbound' : null;
+      if (current !== owner) return result('stale');
+      if (admission) { retire(owner); return result(admission); }
       const { cooperatingRealm, coordinatingMedia, storage, indexedDB, locks, crypto, videoStore, eventTarget } = stock;
-      owner.runtime = createDevStockVisualReplay({ localPreview: true, cooperatingRealm, coordinatingMedia,
-        storage, indexedDB, locks, crypto, videoStore, eventTarget, onInvalidate: () => retire(owner) });
-      const selection = await owner.runtime.select(id);
+      if (current !== owner) return result('stale');
+      const runtime = createDevStockVisualReplay({ localPreview: true, cooperatingRealm, coordinatingMedia,
+        storage, indexedDB, locks, crypto, videoStore, eventTarget,
+        onInvalidate: () => { if (owner.runtime) retire(owner); } });
+      // Registration can synchronously close this owner before it receives
+      // the handle. The constructor's caller owns disposal in that window.
+      if (current !== owner) { release(runtime); return result('stale'); }
+      owner.runtime = runtime;
+      const selection = await runtime.select(id);
       if (current !== owner) return result('stale');
       if (selection.status === 'selected') owner.selection = Object.freeze(selection);
       else retire(owner);
@@ -72,26 +107,60 @@ export function createDevNativeReplayView({ canvas, stock } = {}) {
     if (disposed) return 'stale';
     const owner = current;
     if (!owner?.selection || owner.selection !== selection) return 'unbound';
-    if (!allowed(options) || ownValue(options, 'telemetryOnly') !== true) {
-      retire(owner);
-      return 'skipped';
-    }
-    if (owner.player) return 'busy'; // One open attempt per selected generation in this view.
-    owner.player = ownValue(options, 'player');
+    if (owner.attempted) return 'busy';
+    owner.attempted = true; // Failed admission also spends the selection.
     try {
+      const permitted = allowed(options) && ownValue(options, 'telemetryOnly') === true;
+      if (current !== owner) return 'stale';
+      if (!permitted) { detach(owner); return 'skipped'; }
+      owner.player = ownValue(options, 'player');
+      if (current !== owner) return 'stale';
       const outcome = await owner.runtime.open({ consent: true, telemetryOnly: true, baseRecord: selection.baseRecord,
         player: owner.player });
       if (current !== owner) return 'stale';
-      if (outcome.status !== 'loaded' || !paired(owner)) {
-        retire(owner);
+      const matched = outcome.status === 'loaded' && paired(owner);
+      if (current !== owner) return 'stale';
+      if (!matched) {
+        detach(owner);
         return outcome.status === 'loaded' ? 'stale' : outcome.status;
       }
       owner.lease = outcome.lease;
       return 'loaded';
     } catch {
       if (current !== owner) return 'stale';
-      retire(owner);
+      detach(owner);
       return 'unavailable';
+    }
+  }
+
+  function paint(owner, request, frame) {
+    const lease = owner.lease;
+    const ownsPaint = () => current === owner && owner.wanted === request && owner.lease === lease;
+    const fresh = () => ownsPaint() && paired(owner) && owner.player.playbackTimeMs === request.time && ownsPaint();
+    let published = false;
+    painting = true;
+    try {
+      // Keep the shared renderer's visibility flag local. The real canvas is
+      // hidden for the entire synchronous draw and revealed only on commit.
+      hide();
+      if (!fresh()) return;
+      if (!surface) {
+        const acquired = createReplayReferenceSurface({
+          getContext: kind => canvas.getContext(kind),
+          get width() { return canvas.width; },
+          get height() { return canvas.height; },
+        });
+        if (!fresh()) { acquired.dispose(); return; }
+        surface = acquired;
+      }
+      if (!surface.draw(frame) || !fresh()) return;
+      canvas.hidden = false;
+      published = fresh();
+    } finally {
+      painting = false;
+      // A replacement drain cannot draw until this synchronous paint and
+      // rollback unwind. Clear the abandoned pixels before yielding to it.
+      if (!published) clear();
     }
   }
 
@@ -103,12 +172,9 @@ export function createDevNativeReplayView({ canvas, stock } = {}) {
           const frame = await owner.runtime.seek(owner.lease, request.time);
           if (current !== owner) return;
           if (!paired(owner)) { retire(owner); return; }
-          if (owner.wanted !== request) continue;
-          if (frame && owner.player.playbackTimeMs === request.time && canvas) {
-            surface ??= createReplayReferenceSurface(canvas);
-            if (surface.draw(frame)) continue;
-          }
-          clear();
+          if (current !== owner || owner.wanted !== request) continue;
+          if (frame && canvas) paint(owner, request, frame);
+          else clear();
         } catch {
           if (current === owner && owner.wanted === request) clear();
         } finally {
@@ -123,17 +189,21 @@ export function createDevNativeReplayView({ canvas, stock } = {}) {
     if (!owner?.lease) return;
     if (!paired(owner)) { retire(owner); return; }
     const time = owner.player.playbackTimeMs;
+    if (current !== owner) return;
     if (!validTime(time)) {
       owner.wanted = null;
       owner.time = undefined;
       clear();
       return owner.work;
     }
-    if (owner.time !== time) clear();
+    const changed = owner.time !== time;
     owner.time = time;
     if (owner.wanted?.time !== time) owner.wanted = { time };
-    // One read at a time per lease; intervening ticks replace one wanted slot.
-    return owner.work ??= Promise.resolve().then(() => drain(owner));
+    // Claim the latest intent and its drain before clearRect can notify a
+    // nested stock seek. Nothing on this stack may overwrite that newer slot.
+    const work = owner.work ??= Promise.resolve().then(() => drain(owner));
+    if (changed) clear();
+    return work;
   }
 
   return Object.freeze({
@@ -141,9 +211,8 @@ export function createDevNativeReplayView({ canvas, stock } = {}) {
     dispose() {
       if (disposed) return;
       disposed = true;
-      retire(current);
-      try { surface?.dispose(); } catch { /* Optional display only. */ }
-      surface = null;
+      if (current) retire(current);
+      else clear();
     },
   });
 }
