@@ -46,20 +46,25 @@ function schematic(sample, ownership, projection) {
 
 /** Detached, synchronous fixture sink. The caller owns a dedicated transparent
  * canvas, its backing dimensions, visibility and ticks. Use one sink per source
- * session and dispose on retirement (or provide its AbortSignal). There is no
- * app registration, budget scheduling or replay output. */
+ * session and dispose on retirement (or supply a native source AbortSignal).
+ * Signal-based retirement requires AbortSignal.any; construction returns null
+ * without it or for an already-aborted source. No app registration, budget
+ * scheduling or replay output. */
 export function createDevelopmentBodyChainDisplay({ canvas, sessionToken, developmentFixture, signal } = {}) {
-  if (developmentFixture !== true || !Number.isSafeInteger(sessionToken) || sessionToken < 0 ||
-      signal?.aborted || typeof canvas?.getContext !== 'function') return null;
+  if (developmentFixture !== true || !Number.isSafeInteger(sessionToken) || sessionToken < 0) return null;
+  // A shared source's abort event can be stopped or dispatched synthetically.
+  // Native dependency tracks abort state; only this sink listens on its signal.
+  let retirement = signal == null ? null : globalThis.AbortSignal?.any?.([signal]);
+  if ((signal != null && (!retirement || retirement.aborted)) || typeof canvas?.getContext !== 'function') return null;
   const context = canvas.getContext('2d', { alpha: true });
-  if (!context || context.getContextAttributes?.()?.alpha === false || signal?.aborted) return null;
+  if (!context || context.getContextAttributes?.()?.alpha === false || retirement?.aborted) return null;
 
   let lastFrameId = -1, lastTimeMs = -1, lastTickMs = -1;
   let lastSample = new WeakSet(); // Bind an equal stamp without retaining landmarks.
   let painted = false, disposed = false, epoch = 0;
 
   function owns(turn) {
-    if (!disposed && signal?.aborted) dispose();
+    if (!disposed && retirement?.aborted) dispose();
     return !disposed && turn === epoch;
   }
 
@@ -94,7 +99,8 @@ export function createDevelopmentBodyChainDisplay({ canvas, sessionToken, develo
     if (disposed) return;
     disposed = true;
     const turn = ++epoch;
-    signal?.removeEventListener('abort', dispose);
+    retirement?.removeEventListener('abort', dispose);
+    retirement = null;
     clearPixels(turn);
   }
 
@@ -187,6 +193,6 @@ export function createDevelopmentBodyChainDisplay({ canvas, sessionToken, develo
     return owns(turn);
   }
 
-  signal?.addEventListener('abort', dispose, { once: true });
+  retirement?.addEventListener('abort', dispose, { once: true });
   return Object.freeze({ draw, clear, dispose });
 }
