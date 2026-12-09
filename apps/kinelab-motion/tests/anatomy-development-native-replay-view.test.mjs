@@ -73,16 +73,27 @@ function readOnlyDb() {
 }
 
 function canvasFixture() {
-  const paints = [];
+  const paints = [], bitmap = new Set();
   let x, pixels = null, lost = false, throws = false, clears = 0, contexts = 0;
   const context = {
     save() {}, restore() {}, beginPath() {}, lineTo() {}, moveTo(value) { x = value; },
-    stroke() { if (throws) throw Error('fixture stroke failed'); paints.push(x); pixels = x; },
-    clearRect() { clears++; pixels = null; }, isContextLost: () => lost,
+    stroke() { if (throws) throw Error('fixture stroke failed'); paints.push(x); pixels = x; bitmap.add(x); },
+    clearRect(x, y, width, height) {
+      clears++;
+      if (lost || x !== 0 || y !== 0 || width !== canvas.width || height !== canvas.height) return;
+      pixels = null;
+      bitmap.clear();
+    },
+    getImageData(x, y, width, height) {
+      const data = new Uint8ClampedArray(width * height * 4);
+      for (const mark of bitmap) data[(Math.round(mark) - x) * 4 + 3] = 255;
+      return { data };
+    },
+    isContextLost: () => lost,
   };
-  return { paints, pixels: () => pixels, clears: () => clears, contexts: () => contexts,
+  const canvas = { width: 320, height: 240, hidden: true, getContext() { contexts++; return context; } };
+  return { canvas, paints, marks: () => [...bitmap], pixels: () => pixels, clears: () => clears, contexts: () => contexts,
     lose(value) { lost = value; }, fail(value) { throws = value; },
-    canvas: { width: 320, height: 240, hidden: true, getContext() { contexts++; return context; } },
   };
 }
 
@@ -516,4 +527,69 @@ test('the first open reserves the selection even with a null player', async t =>
   await f.open(id);
   f.player.seek(1); await f.view.tick();
   assert.deepEqual([f.canvas.hidden, f.pixels()], [false, 160]);
+});
+
+for (const failure of ['one-shot', 'permanent', 'unavailable', 'silent no-op']) {
+  test(`${failure} rollback failure never reveals revoked A when exact B opens`, async t => {
+    const f = await fixture(t), a = await f.seed(), b = await f.seed({ offset: 1.6 });
+    const old = await f.open(a), ctx = f.canvas.getContext('2d');
+    const revealed = [];
+    let hidden = f.canvas.hidden, replacement, failures = 0;
+    Object.defineProperty(f.canvas, 'hidden', { get: () => hidden, set(value) {
+      hidden = value;
+      if (!value) revealed.push(f.marks());
+    } });
+    const clearRect = ctx.clearRect;
+    atCall(ctx, 'stroke', () => {
+      f.view.revoke(old);
+      replacement = f.open(b);
+      ctx.clearRect = function () {
+        failures++;
+        if (failure === 'one-shot') ctx.clearRect = clearRect;
+        if (failure === 'unavailable') ctx.clearRect = undefined;
+        if (failure !== 'silent no-op') throw Error('injected Canvas2D clear failure');
+      };
+    });
+    f.player.seek(1); await f.view.tick();
+    assert.deepEqual([f.canvas.hidden, f.marks(), failures, revealed], [true, [160], 1, []]);
+    const chosen = await replacement;
+    assert.equal(chosen.baseRecord.id, b);
+    const start = f.indexedDB.reads.length;
+    f.player.seek(1); await f.view.tick();
+    if (failure !== 'one-shot') {
+      assert.deepEqual([f.canvas.hidden, f.marks(), revealed], [true, [160], []]);
+      ctx.clearRect = clearRect;
+      await f.view.tick(); // The same current B lease remains viable once clearing recovers.
+    }
+    assert.deepEqual([f.canvas.hidden, f.marks(), revealed], [false, [280], [[280]]]);
+    assert.equal(f.indexedDB.reads.slice(start).filter(([name]) => name === PAYLOAD).length,
+      failure === 'one-shot' ? 1 : 2);
+    const clears = f.clears();
+    f.view.revoke(old);
+    assert.deepEqual([f.canvas.hidden, f.marks(), f.clears()], [false, [280], clears]);
+  });
+}
+
+test('initial preexisting pixels stay hidden until a full scrub and a current paint', async t => {
+  const f = await fixture(t), b = await f.seed({ offset: 1.6 });
+  const ctx = f.canvas.getContext('2d');
+  ctx.moveTo(25); ctx.stroke();
+  await f.open(b);
+  atCall(ctx, 'clearRect', () => { throw Error('initial clear failed'); });
+  f.player.seek(1); await f.view.tick();
+  assert.deepEqual([f.canvas.hidden, f.marks()], [true, [25]]);
+  await f.view.tick();
+  assert.deepEqual([f.canvas.hidden, f.marks()], [false, [280]]);
+});
+
+test('initial unavailable Canvas2D can recover on the same exact lease', async t => {
+  const f = await fixture(t), b = await f.seed({ offset: 1.6 });
+  await f.open(b);
+  const getContext = f.canvas.getContext;
+  f.canvas.getContext = () => null;
+  f.player.seek(1); await f.view.tick();
+  assert.deepEqual([f.canvas.hidden, f.marks()], [true, []]);
+  f.canvas.getContext = getContext;
+  await f.view.tick();
+  assert.deepEqual([f.canvas.hidden, f.marks()], [false, [280]]);
 });
