@@ -1,0 +1,20 @@
+# KineLab Motion — Cloudflare Pages configuration (PROPOSED, not pushed)
+# Prepared 2026-12-09 from Phase 1 evidence (evidence/kinelab-audit-build.md).
+# Deployment is pending Soren's approvals (Cloudflare auth + execution
+# approval). Production migration is a separate approval.
+#
+# KineLab is a pure static site: no build step, no env vars, no secrets.
+# Place this file at the repository root of the clearcam checkout on the
+# migrate/cloudflare-preview branch (or pass --project-name on the CLI
+# and skip the file; Pages does not require wrangler.toml).
+
+name = "kinelab-motion-preview"
+compatibility_date = "2026-12-09"
+
+# Pages settings. pages_build_output_dir is relative to this file's
+# location (repo root), matching render.yaml's publish path.
+pages_build_output_dir = "apps/kinelab-motion"
+
+# No [vars], no secrets: the app references no environment variables.
+# _headers lives in the output dir (apps/kinelab-motion/_headers).
+# No _redirects: single-page app with no client-side router.
