@@ -23,7 +23,7 @@
 ## Next eligible software
 
 - **T15** — `feat/kinelab-t15-fixture-layers`, worktree `anatomy-t15-fixture-layers`, verified remote `af139ee6a709bc3b3930972ab3fde5ddbee8c9ff`. [Draft #34](https://github.com/sorensadrgit-art/clearcam/pull/34). Independent spec/quality PASS. Exact reviewed fixture and test on development at `9a82e42`, inert only; approved assets and app wiring remain out of this checkpoint.
-- **T20** — `feat/kinelab-t20-fixture-lens`, worktree `anatomy-t20-fixture-lens`, verified round 2 local/remote `6cf164b1bae297faf0e952417cae6e1d877a3c64`. [Draft #35 review](https://github.com/sorensadrgit-art/clearcam/pull/35#issuecomment-7542379906): spec FAIL / changes requested. Failed replacement ownership passed; draw-time proof and synchronous context readiness did not. Round 3 assigned (`deleg_31108a71`) for a narrow dormant fixture guard and read-only readiness query; verify the published fix and get independent re-review. T20 and its provenance changes remain off development.
+- **T20** — `feat/kinelab-t20-fixture-lens`, worktree `anatomy-t20-fixture-lens`, verified round 3 local/remote `12807792066b7f0cc36e434f5685d4c26e5506a0`. [Draft #35](https://github.com/sorensadrgit-art/clearcam/pull/35). Focused 243/243 and frozen benchmark verified on Node 24 and 26; implementer serial 1092/1092. Independent re-review (`deleg_2892b7f0`) is checking the fixture draw/ownership guard and context-readiness query. No live WebGL or camera verification; direct mixed nested T19 writing remains unqualified. T20 and its provenance changes remain off development pending verdict.
 - Do not merge the drafts, wire Pose into `app.mjs`, target `main`, or deploy. **T36 HOLD.**
 
 ## Checks at 64f7c80
