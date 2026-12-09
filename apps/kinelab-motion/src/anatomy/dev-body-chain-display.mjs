@@ -56,37 +56,59 @@ export function createDevelopmentBodyChainDisplay({ canvas, sessionToken, develo
 
   let lastFrameId = -1, lastTimeMs = -1, lastTickMs = -1;
   let lastSample = new WeakSet(); // Bind an equal stamp without retaining landmarks.
-  let painted = false, disposed = false;
+  let painted = false, disposed = false, epoch = 0;
 
-  function clear() {
-    if (!painted) return false;
-    painted = false;
-    if (context.isContextLost?.()) return false;
+  function owns(turn) {
+    if (!disposed && signal?.aborted) dispose();
+    return !disposed && turn === epoch;
+  }
+
+  function clearPixels(turn, viewport) {
+    if (turn !== epoch || !painted) return false;
+    const { width, height } = viewport ?? canvas;
+    const contextLost = context.isContextLost?.();
+    // A width/height accessor can submit a newer frame before we touch pixels.
+    if (turn !== epoch) return false;
+    if (contextLost) {
+      painted = false;
+      return false;
+    }
     context.save();
     try {
       context.setTransform(1, 0, 0, 1, 0, 0);
-      context.clearRect(0, 0, canvas.width, canvas.height);
+      if (turn === epoch) {
+        context.clearRect(0, 0, width, height);
+        if (turn === epoch) painted = false;
+      }
     } finally {
       context.restore();
     }
     return false;
   }
 
+  function clear() {
+    return disposed ? false : clearPixels(++epoch);
+  }
+
   function dispose() {
     if (disposed) return;
     disposed = true;
+    const turn = ++epoch;
     signal?.removeEventListener('abort', dispose);
-    clear();
+    clearPixels(turn);
   }
 
   function draw(packet) {
-    if (disposed) return false;
-    if (signal?.aborted) { dispose(); return false; }
-    const { observations, nowMs, config, mirrored = false } = packet ?? {};
+    let turn = epoch;
+    if (!owns(turn)) return false;
+    const input = packet ?? {};
+    const { observations, nowMs } = input;
+    if (!owns(turn)) return false;
     if (!Number.isFinite(nowMs) || nowMs < 0 || nowMs < lastTickMs) return clear();
     lastTickMs = nowMs;
     const ownership = { sessionToken, nowMs };
     const sample = currentBody(observations, ownership);
+    if (!owns(turn)) return false;
     if (!sample || sample.frameId < lastFrameId || sample.timeMs < lastTimeMs ||
         (sample.frameId === lastFrameId) !== (sample.timeMs === lastTimeMs)) return clear();
     if (sample.frameId === lastFrameId) {
@@ -96,52 +118,73 @@ export function createDevelopmentBodyChainDisplay({ canvas, sessionToken, develo
       lastTimeMs = sample.timeMs;
       lastSample = new WeakSet([sample]);
     }
-    if (sample.quality === 'lost' || config?.enabled !== true || config.mode !== 'anatomy' ||
-        context.isContextLost?.()) return clear();
-    const opacity = Number.isFinite(config.opacity) && config.opacity >= 0 && config.opacity <= 1 ? config.opacity : 0.5;
-    if (opacity === 0) return clear();
+    // Claim the accepted tick before reading options. A nested loss must advance
+    // the watermark, not merely veto the outer paint. Explicit clears also fence it.
+    turn = ++epoch;
+    if (sample.quality === 'lost') return clearPixels(turn);
+    const config = input.config;
+    if (!owns(turn)) return false;
+    const enabled = config?.enabled === true;
+    if (!owns(turn)) return false;
+    const mode = enabled ? config.mode : undefined;
+    if (!owns(turn)) return false;
+    if (mode !== 'anatomy') return clearPixels(turn);
+    const requestedOpacity = config.opacity;
+    if (!owns(turn)) return false;
+    const opacity = Number.isFinite(requestedOpacity) && requestedOpacity >= 0 && requestedOpacity <= 1
+      ? requestedOpacity : 0.5;
+    if (opacity === 0) return clearPixels(turn);
 
+    const { mirrored = false } = input;
     const { width, height } = canvas;
+    const contextLost = context.isContextLost?.();
+    if (!owns(turn)) return false;
+    const viewport = { width, height };
+    if (contextLost) return clearPixels(turn, viewport);
     const projection = createProjection({ sourceWidth: sample.width, sourceHeight: sample.height,
       viewportWidth: width, viewportHeight: height, mirrored });
-    if (!projection) return clear();
+    if (!projection) return clearPixels(turn, viewport);
     const paths = schematic(sample, ownership, projection);
-    if (!Object.values(paths).some(lines => lines.length)) return clear();
+    if (!Object.values(paths).some(lines => lines.length)) return clearPixels(turn, viewport);
 
     const a = projection.imageToDisplay({ x: mirrored ? 1 : 0, y: 0 });
     const b = projection.imageToDisplay({ x: mirrored ? 0 : 1, y: 1 });
-    clear();
-    context.save();
-    painted = true;
+    clearPixels(turn, viewport);
+    if (!owns(turn)) return false;
+    // The commit below uses only captured values and synchronous native Canvas2D
+    // commands. Never clear a superseding turn in a late error handler.
     try {
-      context.setTransform(1, 0, 0, 1, 0, 0);
-      context.globalCompositeOperation = 'source-over';
-      context.globalAlpha = opacity;
-      context.lineCap = 'round';
-      context.beginPath();
-      context.rect(a.x, a.y, b.x - a.x, b.y - a.y);
-      context.clip();
-      for (const [side, lines] of Object.entries(paths)) {
-        if (!lines.length) continue;
+      context.save();
+      try {
+        context.setTransform(1, 0, 0, 1, 0, 0);
+        context.globalCompositeOperation = 'source-over';
+        context.globalAlpha = opacity;
+        context.lineCap = 'round';
         context.beginPath();
-        context.strokeStyle = STROKES[side];
-        context.lineWidth = side === 'core' ? 1.75 : 2.5;
-        for (const { from, to } of lines) {
-          context.moveTo(from.x, from.y);
-          context.lineTo(to.x, to.y);
+        context.rect(a.x, a.y, b.x - a.x, b.y - a.y);
+        context.clip();
+        for (const [side, lines] of Object.entries(paths)) {
+          if (!lines.length) continue;
+          context.beginPath();
+          context.strokeStyle = STROKES[side];
+          context.lineWidth = side === 'core' ? 1.75 : 2.5;
+          for (const { from, to } of lines) {
+            context.moveTo(from.x, from.y);
+            context.lineTo(to.x, to.y);
+          }
+          if (turn !== epoch) return false;
+          painted = true;
+          context.stroke();
         }
-        context.stroke();
+      } finally {
+        context.restore();
+        if (turn === epoch) context.beginPath();
       }
     } catch (error) {
-      // Restore the unclipped context before clearing any partially painted frame.
-      context.restore();
-      context.beginPath();
-      clear();
+      clearPixels(turn, viewport);
       throw error;
     }
-    context.restore();
-    context.beginPath();
-    return true;
+    return owns(turn);
   }
 
   signal?.addEventListener('abort', dispose, { once: true });

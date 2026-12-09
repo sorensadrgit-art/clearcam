@@ -179,6 +179,116 @@ test('ungated, unowned, and retired fixture draws cannot paint', () => {
   assert.equal(f.pixels.clears.length, 1);
 });
 
+for (const [action, retire] of [
+  ['AbortSignal', (_display, controller) => controller.abort()],
+  ['dispose', display => display.dispose()],
+]) {
+  test(`${action} from a config getter clears synchronously and prevents any later stroke`, () => {
+    const controller = new AbortController();
+    const f = fixture({ signal: controller.signal });
+    assert.equal(f.draw([pose()]), true);
+    assert.ok(f.pixels.lines.length > 0);
+    const result = f.draw([pose(side, { frameId: 2, timeMs: 120 })], { nowMs: 120,
+      config: { ...config, get mode() {
+        retire(f.display, controller);
+        assert.deepEqual(f.pixels.lines, [], 'retirement clears inside the callback');
+        return 'anatomy';
+      } },
+    });
+    assert.deepEqual({ result, lines: f.pixels.lines.length }, { result: false, lines: 0 });
+    assert.equal(f.draw([pose(oblique, { frameId: 3, timeMs: 130 })], { nowMs: 130 }), false);
+    f.display.dispose();
+    assert.deepEqual(f.pixels.lines, []);
+    assert.equal(f.pixels.clears.length, 1);
+  });
+}
+
+test('a nested accepted loss leaves no pixels from the older in-flight draw and keeps its watermark', () => {
+  const f = fixture();
+  const outer = pose(side, { frameId: 2, timeMs: 120 });
+  const lost = pose(front, { frameId: 3, timeMs: 130, quality: 'lost' });
+  assert.equal(f.draw([pose()]), true);
+  const result = f.draw([outer], { nowMs: 120, config: { ...config, get mode() {
+    assert.equal(f.draw([lost], { nowMs: 130 }), false);
+    assert.deepEqual(f.pixels.lines, [], 'the nested loss cleared the previous frame');
+    return 'anatomy';
+  } } });
+  assert.deepEqual({ result, lines: f.pixels.lines.length }, { result: false, lines: 0 });
+  assert.equal(f.draw([outer], { nowMs: 131 }), false);
+  assert.equal(f.draw([pose(front, { frameId: 3, timeMs: 130 })], { nowMs: 131 }), false);
+  assert.deepEqual(f.pixels.lines, []);
+  assert.equal(f.draw([pose(oblique, { frameId: 4, timeMs: 140 })], { nowMs: 140 }), true);
+});
+
+for (const mode of ['anatomy', 'off']) {
+  test(`a nested valid draw owns the pixels even when the old config resolves to ${mode}`, () => {
+    const f = fixture();
+    const newer = pose(oblique, { frameId: 3, timeMs: 130 });
+    assert.equal(f.draw([pose()]), true);
+    let nestedLines;
+    const result = f.draw([pose(side, { frameId: 2, timeMs: 120 })], { nowMs: 120,
+      config: { ...config, get mode() {
+        assert.equal(f.draw([newer], { nowMs: 130 }), true);
+        nestedLines = f.pixels.lines;
+        assert.ok(nestedLines.some(line => edgeKeys([line])[0] === edgeKeys(edges(oblique, [[0, 2]]))[0]));
+        return mode;
+      } },
+    });
+    assert.deepEqual({ result, lines: f.pixels.lines }, { result: false, lines: nestedLines });
+    assert.equal(f.pixels.clears.length, 1, 'only the nested replacement cleared the original frame');
+  });
+}
+
+test('explicit clear supersedes the in-flight draw without retiring the sink', () => {
+  const f = fixture();
+  const sample = pose();
+  assert.equal(f.draw([sample]), true);
+  const result = f.draw([sample], { config: { ...config, get opacity() {
+    f.display.clear();
+    return 0.75;
+  } } });
+  assert.deepEqual({ result, lines: f.pixels.lines.length }, { result: false, lines: 0 });
+  assert.equal(f.draw([sample]), true, 'the next explicit tick can draw the same owned sample');
+});
+
+test('a packet getter cannot overwrite the clock or clear a newer draw', () => {
+  const f = fixture();
+  assert.equal(f.draw([pose()]), true);
+  const outer = pose(side, { frameId: 2, timeMs: 120 });
+  let nestedLines;
+  const result = f.display.draw({ observations: [outer], config, get nowMs() {
+    assert.equal(f.draw([pose(oblique, { frameId: 3, timeMs: 130 })], { nowMs: 130 }), true);
+    nestedLines = f.pixels.lines;
+    return 120;
+  } });
+  assert.deepEqual({ result, lines: f.pixels.lines }, { result: false, lines: nestedLines });
+});
+
+test('draw snapshots opacity once instead of reentering the same accessor', () => {
+  const f = fixture();
+  let reads = 0;
+  assert.equal(f.draw([pose()], { config: { ...config, get opacity() { reads++; return 0.75; } } }), true);
+  assert.equal(reads, 1);
+  assert.equal(f.pixels.strokes.length, 3);
+});
+
+test('a backing-size accessor during clear cannot erase a newer nested draw', () => {
+  const pixels = recordingCanvas();
+  const f = fixture({ canvas: pixels.canvas });
+  const draw = (sample, nowMs) => f.draw([sample], { nowMs });
+  assert.equal(draw(pose(), 100), true);
+  let nestedLines;
+  Object.defineProperty(pixels.canvas, 'width', { configurable: true, get() {
+    Object.defineProperty(pixels.canvas, 'width', { configurable: true, value: 320 });
+    assert.equal(draw(pose(oblique, { frameId: 3, timeMs: 130 }), 130), true);
+    nestedLines = pixels.lines;
+    return 320;
+  } });
+  assert.equal(f.display.clear(), false);
+  assert.ok(nestedLines.length > 0);
+  assert.deepEqual(pixels.lines, nestedLines);
+});
+
 test('stock Body keeps its default eight lines and byte-identical v1 recording shape', () => {
   const pixels = recordingCanvas();
   const frames = [];
