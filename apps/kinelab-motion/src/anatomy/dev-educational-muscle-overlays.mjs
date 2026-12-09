@@ -20,6 +20,7 @@ function onDisplay(observation, segment, projection) {
   const image = readBodyImageSegment(observation, segment);
   if (!image) return null;
   const [from, to] = image.map(projection.imageToDisplay);
+  // Projection returns null for non-finite points, including joint anchors.
   if (!from || !to) return null;
   const span = Math.hypot(from.x - to.x, from.y - to.y);
   return Number.isFinite(span) && span >= 1 ? { from, to } : null;
@@ -50,6 +51,8 @@ function muscleGroups(observation, parents, projection, mirrored) {
     const guide = buildEducationalOverlay({ id, ...geometry }, { id, visible: true });
     if (!guide) continue;
     const { name, base, tip, sideA, sideB } = guide;
+    // Finite endpoints do not prevent overflow in the shape's offset math.
+    if (![base, tip, sideA, sideB].every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y))) continue;
     groups.push({ id, parentId: parent, side: sideOf(id), guide: { name, base, tip,
       sideA: mirrored ? sideB : sideA, sideB: mirrored ? sideA : sideB } });
   }

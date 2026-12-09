@@ -166,6 +166,36 @@ test('mirroring reflects the shape and joint anchors without exchanging anatomic
   }
 });
 
+for (const mirrored of [false, true]) {
+  test(`published controls and joint anchors are finite even at an extreme viewport (mirrored=${mirrored})`, () => {
+    const sample = pose();
+    const readings = measurement(sample, {
+      leftShoulder: '19°', rightShoulder: '36°', leftHip: '15°', rightHip: '28°', leftKnee: '97°', rightKnee: '121°',
+    });
+    const extreme = Number.MAX_VALUE / 2;
+    for (const [width, height, isExtreme] of [[320, 320, false], [1920, 1080, false], [extreme, extreme, true]]) {
+      const scene = frame(sample, { config: jointConfig, measurement: readings, mirrored,
+        viewportWidth: width, viewportHeight: height });
+      assert.ok(scene, 'a finite projection with safe content should still yield a scene');
+      for (const { id, guide } of scene.groups) {
+        for (const key of ['base', 'tip', 'sideA', 'sideB']) {
+          assert.ok(Number.isFinite(guide[key].x) && Number.isFinite(guide[key].y), `${id}.${key} must be finite`);
+        }
+      }
+      assert.equal(scene.joints.length, 6);
+      for (const { anchor, parentId } of scene.joints) {
+        assert.ok(Number.isFinite(anchor.x) && Number.isFinite(anchor.y), `${parentId} joint anchor must be finite`);
+      }
+      if (isExtreme) {
+        assert.ok(groups(scene).includes('left-hip-region'), 'keep independently valid shapes');
+        assert.ok(!groups(scene).includes('trunk-centerline'), 'omit the entire overflowing guide');
+      } else {
+        assert.equal(scene.groups.length, 7);
+      }
+    }
+  });
+}
+
 test('optional joints require same-frame formatted readings and valid chain anchors', () => {
   const sample = pose({ edit: image => { image[27] = null; } });
   const labels = { leftKnee: '97°', rightKnee: '121°', leftHip: 90, leftShoulder: '181°',
