@@ -15,6 +15,7 @@ Branch: `feat/kinelab-anatomy-development` at `7c85aa527a8a30f2502e745817e0cba30
 - **T11/T23 sources on candidate via owner merges of #22/#23, not wired.** Independent reviews PASS/Approve. Isolated branches `df83fb75` / `d572d25c`. No `app.mjs` import.
 - **T18/T19 dormant on candidate, not wired.** Independent reviews PASS/Approve. Exact blobs applied as `7c85aa527a8a30f2502e745817e0cba304647578`. Motion **1023/1023** Node 24 and 26. Isolated `3d21e068` / `b5f46d47`. Draft PRs **#24** and **#25**: do not merge.
 - **T14/T30 dormant on candidate, not wired.** Independent reviews PASS/Approve. Exact blobs applied. Isolated `051b79c6` / `ef529cbe`. Motion **1029/1029** Node 24 and 26. Frozen bench SHA-256 `145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e`. Draft PRs **#26** and **#27**: do not merge. No `app.mjs`.
+- **T13/T32 isolated, not installed.** `feat/kinelab-t13-fixture-placement` `2a35d879ac88f26cd9f75e0b27e6dcda57e0a4bb` (Motion 1034/1034). `feat/kinelab-t32-privacy` `a1ff2183058476f2fd9505cbf53f8248af17ce84` (Motion 1034/1034). Draft PRs **#28** and **#29**. Independent review running. Do not merge. No `app.mjs`.
 
 Implementation completion: **6/36 (16.7%)**. Denominator is all original task IDs, equally weighted. Only `IMPLEMENTED_DEV_VERIFIED` or `IMPLEMENTED_QUALIFICATION_PENDING` counts; partial, externally blocked and held rows do not. No percentage estimates for partial work.
 
