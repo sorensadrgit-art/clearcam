@@ -56,6 +56,21 @@ test('demand without authored bindings hides every Head layer without throwing',
   assert.equal(fetch.calls.length, 0);
 });
 
+test('the dormant fixture does not call input accessors', () => {
+  let accessorCalls = 0;
+  assertHidden(applyFixtureHeadLayers({
+    get demand() { accessorCalls += 1; return DEMAND; },
+  }));
+  assert.equal(accessorCalls, 0, 'demand-only input must not call its getter');
+
+  assertHidden(applyFixtureHeadLayers({
+    get demand() { accessorCalls += 1; return DEMAND; },
+    get bindings() { accessorCalls += 1; return BINDINGS; },
+    get reviewedAssets() { accessorCalls += 1; return [{ id: 'brain' }, { id: 'facial_muscles' }]; },
+  }));
+  assert.equal(accessorCalls, 0, 'matching input must not call any getters');
+});
+
 test('unreviewed bound assets hide every Head layer without throwing', () => {
   const fetch = countingFetch();
   const previous = globalThis.fetch;
@@ -83,13 +98,15 @@ test('unreviewed bound assets hide every Head layer without throwing', () => {
   assert.equal(fetch.calls.length, 0);
 });
 
-test('applying fixture Head layers does not use the network', () => {
+test('matching asset IDs still hide every Head layer without using the network', () => {
   const fetch = countingFetch();
   const previous = globalThis.fetch;
   globalThis.fetch = fetch;
   try {
     assertHidden(applyFixtureHeadLayers({
-      demand: DEMAND, bindings: BINDINGS, reviewedAssets: UNREVIEWED,
+      demand: DEMAND,
+      bindings: BINDINGS,
+      reviewedAssets: [{ id: 'brain' }, { id: 'facial_muscles' }],
     }));
   } finally {
     globalThis.fetch = previous;
@@ -125,22 +142,7 @@ test('applying fixture Head layers does not mutate observation, ANGLE_DEFINITION
   assert.equal(recorder.isRecording, true);
 });
 
-test('dev-fixture-head-layers wraps createHeadLayers without assets or app wiring', () => {
+test('the dormant fixture has no dependencies or app wiring', () => {
   const source = readFileSync(new URL('../src/anatomy/dev-fixture-head-layers.mjs', import.meta.url), 'utf8');
-  assert.match(source, /createHeadLayers/);
-  assert.ok(source.includes("from './head-layers.mjs'"));
-  assert.equal(/app\.mjs|\bPose\b|\.glb|fetch|manifest/i.test(source), false);
-  const imports = [];
-  const marker = "from '";
-  let cursor = 0;
-  while (cursor < source.length) {
-    const start = source.indexOf(marker, cursor);
-    if (start < 0) break;
-    const pathStart = start + marker.length;
-    const pathEnd = source.indexOf("'", pathStart);
-    if (pathEnd < 0) break;
-    imports.push(source.slice(pathStart, pathEnd));
-    cursor = pathEnd + 1;
-  }
-  assert.deepEqual(imports, ['./head-layers.mjs']);
+  assert.doesNotMatch(source, /\bimport\b|\bfrom\s*['"]|app\.mjs|\bPose\b|\.glb|fetch|manifest/i);
 });
