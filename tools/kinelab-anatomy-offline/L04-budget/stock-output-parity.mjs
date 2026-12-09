@@ -37,13 +37,6 @@ function readStockRow(raw, timeMs) {
   return { ...row, angles };
 }
 
-export function replayStockState(previous, cue, row, timeMs) {
-  if ((row?.tracking ?? cue.tracking) === 'lost') return advanceSquat(previous, null, timeMs);
-  // Only measurement availability can change the reference inputs. Numeric angle drift is
-  // compared across arms, not used to turn a reference status prediction into unknown coverage.
-  let knee = cue.selectedKnee;
-  if (row?.angles.leftKnee === null) knee = row.angles.rightKnee === null ? null : cue.rightKnee;
-  else if (row?.angles.rightKnee === null) knee = cue.leftKnee;
 function agreesWithMeasurement(row, cue) {
   // Availability and tracking are fixture facts. In-range numeric drift is still pairwise evidence.
   return row.tracking === cue.tracking && ANGLE_KEYS.every((key, i) => (row.angles[key] !== null) === cue.available[i]);
@@ -85,20 +78,6 @@ function inspectArm(rows, cues) {
     const present = seen.has(id);
     const row = present && !repeated ? readStockRow(seen.get(id), timeMs) : null;
     const cue = cues.get(id);
-    // A structurally valid row may still disagree with the independent fixture.
-    // Keep it joinable for one-sided parity diagnostics, but never qualify
-    // matched tracking or knee-availability drift as a comparable receipt.
-    if (row && (row.tracking !== cue.tracking ||
-        (row.angles.leftKnee === null) !== (cue.leftKnee === null) ||
-        (row.angles.rightKnee === null) !== (cue.rightKnee === null))) {
-      (issues.measurementDrift ??= []).push(id);
-    }
-    const next = row && replayStockState(reference, cue, row, timeMs);
-    if (repeated) issues.duplicate.push(id);
-    else if (!present) issues.missing.push(id);
-    else if (next && row.phase === next.phase && row.status === next.status && row.reps === next.reps &&
-        (row.status !== 'completed' || (previous?.phase === 'down' && row.reps === previous.reps + 1))) {
-      known.set(id, row);
     // Independently advance even through a gap, but never credit a completion through it.
     reference = replayStockState(reference, cue, timeMs);
     const measurementConflict = row !== null && !agreesWithMeasurement(row, cue);
@@ -143,8 +122,7 @@ export function compareStockOutputs(offRows, onRows) {
     if (fields.length) mismatches.push({ sourceFrameId, fields });
     else if (verified && before.row.status === 'completed') matchedRepCompletions++;
   }
-  const incomplete = [off, on].some(({ coverage, issues }) =>
-    coverage.unknown || issues.unexpectedRows || issues.measurementDrift?.length);
+  const incomplete = [off, on].some(({ coverage, issues }) => coverage.unknown || issues.unexpectedRows);
   // With full parity these are exactly the completions in each arm, not just a minimum.
   const status = mismatches.length ? 'mismatch'
     : incomplete || !commonUsableFrames || matchedRepCompletions !== CLIP.reps ? 'insufficient' : 'comparable';
