@@ -78,20 +78,17 @@ export function createDevelopmentFixtureSurface(options = {}) {
   }
 
   const surface = Object.freeze({
-    get status() { return renderer.status; },
-    resize: viewport => renderer.resize(viewport),
-    draw() {
-      if (renderer.status !== 'ready') return false;
-      applyIdentity(marker);
-      return renderer.draw();
-    },
-    clear: () => renderer.clear(),
+    get status() { return disposed ? 'disposed' : renderer.status; },
+    resize: viewport => !disposed && renderer.resize(viewport),
+    draw,
+    clear: () => !disposed && renderer.clear(),
     dispose() {
-      try { lease?.application?.dispose(); } catch { /* Shade retirement must not skip renderer dispose. */ }
-      renderer.dispose();
+      if (disposed) return;
+      disposed = true;
+      try { retireApplication(); } finally { renderer.dispose(); }
     },
   });
-  lease = { marker, three: options.three, renderer, application: null };
+  lease = { marker, three: options.three, renderer, application: null, beginLensUpdate };
   leases.set(surface, lease);
   return surface;
     get status() { return disposed ? 'disposed' : renderer.status; },
