@@ -778,6 +778,40 @@ test('exact-pair erase during a queued base save still cuts off visual without o
   assert.equal(app.read(baseId).status, 'loaded');
 });
 
+test('queued erase cannot acknowledge a replacement for the verified unlinked base row', async t => {
+  clock(t);
+  const memory = memoryBoundary();
+  const visual = visualBoundary();
+  const readStorage = memory.storage.getItem;
+  let substituted = false;
+  memory.storage.getItem = k => {
+    const raw = readStorage(k);
+    const envelope = JSON.parse(raw);
+    const row = envelope?.rows[0];
+    if (row && !substituted) {
+      assert.equal(row.visualMayExist, false);
+      substituted = true;
+      row.base.frames[0].angles.leftKnee = 42; // Keep the exact IDs, version and negative hint.
+      memory.bytes.set(k, JSON.stringify(envelope));
+    }
+    return raw; // The original row was read back; the next read sees the replacement.
+  };
+  const app = make(memory, visual);
+  const { receipt, startTimeMs } = await reserve(app, true);
+  assert.equal(app.recordFrame(receipt, frame(startTimeMs + 300)), 'accepted');
+  assert.equal(app.offerVisual(receipt, 100, () => good(100)), 'accepted');
+  const lock = memory.hold();
+  await lock.entered;
+  const saving = app.finalize(receipt);
+  const erasing = app.erase(receipt);
+  lock.release();
+  const [saved, erased] = await Promise.all([saving, erasing]);
+  assert.equal(substituted, true);
+  assert.deepEqual([saved.status, saved.visualStatus], ['unverified', 'stale']);
+  assert.equal(erased, 'unavailable');
+  assert.deepEqual(visual.opens, []);
+});
+
 test('status of a foreign or mixed identity does not leak the other capture', async t => {
   const setClock = clock(t);
   const memory = memoryBoundary();

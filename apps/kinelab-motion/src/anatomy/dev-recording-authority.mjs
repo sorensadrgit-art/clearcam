@@ -466,10 +466,12 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
         privacy.markErased(record); // No visual persistence can have started.
         return 'removed';
       }
+      let saved;
       if (state) {
         // Abort what is still pending, but do not acknowledge erasure until
         // any winning commit (or leftover staging) is removed separately.
-        await Promise.resolve().then(() => state.finishing);
+        const completed = await Promise.resolve().then(() => state.finishing);
+        saved = completed?.[0];
         if (record.erased) return 'missing';
       }
       const loaded = read(record.baseId);
@@ -477,12 +479,18 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
       const row = matched(loaded.baseRecord);
       if (!row) return 'unbound';
       if (!sameCapture(row.binding, record)) return 'mismatch';
-      if (state && !row.disk.visualMayExist) {
-        privacy.markErased(record); // Base commit ran after the lease was dropped.
-        return 'removed';
+      const baseRecord = state ? saved?.baseRecord : loaded.baseRecord;
+      if (state) {
+        // The fresh read proves what is current, not what this capture saved.
+        // Only the verified save's exact row can attest that no lease existed at insert.
+        if (saved?.status !== 'saved' || brands.get(baseRecord) !== row) return 'unavailable';
+        if (!row.disk.visualMayExist) {
+          privacy.markErased(record);
+          return 'removed';
+        }
       }
       let cleanup;
-      try { cleanup = await replay.delete({ ...GRANT, confirmed: true, baseRecord: loaded.baseRecord }); }
+      try { cleanup = await replay.delete({ ...GRANT, confirmed: true, baseRecord }); }
       catch { return 'unavailable'; }
       if (cleanup === 'removed') {
         privacy.markErased(record);

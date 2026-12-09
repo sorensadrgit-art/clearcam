@@ -534,17 +534,16 @@ test('read revalidates the persisted schema and never replays an old base versio
 
 // Real reviewed base authority, with only its platform ports replaced. The only
 // inputs to this proof are synthetic recorder-clock times and literal transforms.
-function previewFixture(db) {
-  let raw = null;
+function previewFixture(db, envelope = { raw: null }) {
   let tail = Promise.resolve();
   const storage = {
     getItem(key) {
       assert.equal(key, 'kinelab_motion_dev_recordings_v1');
-      return raw;
+      return envelope.raw;
     },
     setItem(key, value) {
       assert.equal(key, 'kinelab_motion_dev_recordings_v1');
-      raw = value;
+      envelope.raw = value;
     },
   };
   const lockManager = {
@@ -627,6 +626,77 @@ for (const [action, boundary, selector, failErase] of [
     assert.deepEqual(payloads(), []);
     assert.deepEqual(exportBytes(writer.read(baseId).baseRecord), before);
     assert.equal((await open(writer.replay, saved.baseRecord)).status, 'missing');
+  });
+}
+
+for (const selector of ['pair', 'receipt']) {
+  test(`finishing ${selector} erase cannot acknowledge a substituted negative visual hint`, async t => {
+    let clock = 1893456000123;
+    t.mock.method(Date, 'now', () => clock);
+    const db = indexedDbBoundary();
+    const envelope = { raw: null };
+    const writer = previewFixture(db, envelope)();
+    const { receipt, startTimeMs } = await writer.reserve({ ...grant, visualReplay: true });
+    const { baseId: ownedBaseId, captureId } = writer.status(receipt);
+    const pair = { baseId: ownedBaseId, captureId };
+    const { stock, storage, bytes } = stockFixture([300]);
+    assert.equal(writer.recordFrame(receipt, telemetry(startTimeMs + 300)), 'accepted');
+    assert.equal(writer.offerVisual(receipt, 100, () => good(100)), 'accepted');
+
+    clock++;
+    const sibling = await writer.reserve({ ...grant, visualReplay: true });
+    assert.equal(writer.recordFrame(sibling.receipt, telemetry(sibling.startTimeMs + 300)), 'accepted');
+    assert.equal(writer.offerVisual(sibling.receipt, 150, () => good(150)), 'accepted');
+    const siblingSaved = await writer.finalize(sibling.receipt);
+    assert.equal(siblingSaved.visualStatus, 'saved');
+    const siblingExports = exportBytes(siblingSaved.baseRecord);
+
+    const payloads = id => db.copies().filter(row => row.baseId === id && Object.hasOwn(row, 'framesJson'));
+    const stage = db.hold('after-commit', 'readwrite');
+    const finishing = writer.finalize(receipt);
+    assert.equal(await Promise.race([stage.entered.then(() => true), finishing.then(() => false)]), true);
+    const confirmation = db.hold('after-commit', 'readwrite');
+    stage.release();
+    assert.equal(await Promise.race([confirmation.entered.then(() => true), finishing.then(() => false)]), true);
+
+    const genuine = envelope.raw;
+    const replacement = JSON.parse(genuine);
+    const row = replacement.rows.find(item => item.base.id === ownedBaseId);
+    const originalBase = writer.read(ownedBaseId).baseRecord;
+    assert.equal(storage.saveSession({ ...stock, recordedAt: originalBase.recordedAt }), true);
+    const stockBytes = [...bytes];
+    const stockExports = exportBytes(storage.getSession(ownedBaseId));
+    assert.deepEqual(exportBytes(originalBase), stockExports);
+    assert.equal(row.visualMayExist, true);
+    assert.deepEqual(payloads(ownedBaseId).map(item => item.state), ['confirmed']);
+
+    const selectorToErase = selector === 'pair' ? pair : receipt;
+    const retrySelector = selector === 'pair' ? receipt : pair;
+    let outcome;
+    const erasing = writer.erase(selectorToErase).then(status => { outcome = status; return status; });
+    await new Promise(resolve => setImmediate(resolve));
+    const beforeCompletion = outcome;
+    row.visualMayExist = false; // Canonical replacement: same base, capture and base version.
+    envelope.raw = JSON.stringify(replacement);
+    confirmation.release();
+    const [saved, erased] = await Promise.all([finishing, erasing]);
+
+    assert.equal(beforeCompletion, undefined);
+    assert.deepEqual([saved.status, saved.visualStatus], ['unverified', 'saved']);
+    assert.equal(erased, 'unavailable', 'must not latch erasure while a confirmed payload remains');
+    assert.deepEqual(payloads(ownedBaseId).map(item => item.state), ['confirmed']);
+    envelope.raw = genuine;
+    const restored = writer.read(ownedBaseId).baseRecord;
+    assert.equal((await open(writer.replay, restored)).status, 'loaded');
+    assert.equal(await writer.erase(retrySelector), 'removed');
+    assert.deepEqual(payloads(ownedBaseId), []);
+    assert.equal((await open(writer.replay, restored)).status, 'missing');
+    const siblingBase = writer.read(siblingSaved.baseRecord.id).baseRecord;
+    assert.equal((await open(writer.replay, siblingBase)).status, 'loaded');
+    assert.deepEqual(exportBytes(siblingBase), siblingExports);
+    assert.deepEqual(exportBytes(writer.read(ownedBaseId).baseRecord), stockExports);
+    assert.deepEqual(exportBytes(storage.getSession(ownedBaseId)), stockExports);
+    assert.deepEqual([...bytes], stockBytes);
   });
 }
 
