@@ -440,3 +440,117 @@ test('post-stroke path failure still restores Canvas state and clears the incomp
   });
   display.dispose();
 });
+
+for (const end of ['loss', 'dispose']) {
+  test(`an erase fault during reconciliation cannot strand pixels after ${end}`, async () => {
+    const rig = hookedCanvas();
+    const display = await warmCanvas(rig, BRAIN);
+    let faults = 0;
+    rig.hooks.beforeStroke = () => {
+      if (end === 'dispose') display.dispose();
+      else display.draw(null);
+      rig.hooks.beforeClear = () => { faults++; throw Error('one-shot unwind clear'); };
+    };
+    const returned = display.draw(frame(BRAIN));
+    const immediate = rig.marks();
+    await nextTurn();
+    assert.equal(display.draw(null), false);
+    display.dispose();
+    assert.deepEqual({ returned, faults, immediate, settled: rig.marks(), lifecycle: rig.lifecycle }, {
+      returned: false, faults: 1, immediate: [], settled: [], lifecycle: [['old', 'acquire', B], ['old', 'release', B]],
+    });
+  });
+}
+
+for (const fault of ['erase', 'path']) {
+  test(`one-shot ${fault} failure during reconciliation preserves all of the accepted replacement`, async () => {
+    const rig = hookedCanvas();
+    const old = await warmCanvas(rig, BRAIN);
+    const replacement = rig.create('new');
+    const input = frame(BOTH, { follow: { translateX: 78 } });
+    replacement.draw(input);
+    await nextTurn();
+    let nested, expected, faults = 0;
+    const fail = () => { faults++; throw Error(`one-shot unwind ${fault}`); };
+    rig.hooks.beforeClear = () => {
+      nested = replacement.draw(input);
+      expected = rig.snapshot();
+      if (fault === 'erase') rig.hooks.beforeClear = fail;
+      else rig.hooks.afterStroke = () => { rig.hooks.beforeBegin = fail; };
+    };
+    const outer = old.draw(frame(BRAIN));
+    const pixels = rig.snapshot();
+    old.dispose();
+    await nextTurn();
+    assert.deepEqual({ outer, nested, faults, pixels, settled: rig.snapshot(), alpha: rig.ctx.globalAlpha,
+      saves: rig.stack.length, marks: rig.marks(), lifecycle: rig.lifecycle }, {
+      outer: false, nested: true, faults: 1, pixels: expected, settled: expected, alpha: 0.4, saves: 0, marks: [B, M],
+      lifecycle: [['old', 'acquire', B], ['new', 'acquire', B], ['new', 'acquire', M], ['old', 'release', B]],
+    });
+    assert.equal(replacement.draw(input), true, 'reconciliation may not retire the replacement leases');
+    replacement.dispose();
+  });
+}
+
+test('recurring pass-through clears have a fixed caller budget and safely blank without retiring leases', async () => {
+  const rig = hookedCanvas();
+  const display = await warmCanvas(rig, BOTH);
+  const erase = rig.ctx.clearRect;
+  const watchdog = 48; // Only prevents the known RED from hanging; GREEN must finish far earlier.
+  let requests = 0, calls = 0, inside = false;
+  rig.ctx.clearRect = function (...args) {
+    calls++;
+    if (!inside && requests < watchdog) {
+      inside = true;
+      try { display.draw(frame(BOTH, { follow: { translateX: ++requests } })); }
+      finally { inside = false; }
+    }
+    return erase.apply(this, args);
+  };
+  assert.equal(display.draw(frame(BOTH)), false);
+  rig.ctx.clearRect = erase;
+  assert.ok(requests <= 5 && calls <= 9, `renderer exceeded its own budget: ${requests} hooks, ${calls} clears`);
+  assert.deepEqual(rig.marks(), []);
+  await nextTurn();
+  assert.deepEqual(rig.marks(), []);
+  assert.deepEqual(rig.lifecycle, [['old', 'acquire', B], ['old', 'acquire', M]]);
+  assert.equal(display.draw(frame(BOTH)), true, 'next explicit tick uses the prewarmed leases');
+  assert.deepEqual(rig.marks(), [B, M]);
+  display.dispose();
+});
+
+for (const recovery of ['loss', 'dispose', 'replacement']) {
+  test(`an unknown bitmap after repeated erase faults requires a proven clean before ${recovery}`, async () => {
+    const rig = hookedCanvas();
+    const display = await warmCanvas(rig, BRAIN);
+    const erase = rig.ctx.clearRect;
+    rig.hooks.beforeStroke = () => {
+      display.draw(null);
+      rig.ctx.clearRect = () => { throw Error('clear unavailable'); };
+    };
+    assert.equal(display.draw(frame(BRAIN)), false);
+    assert.equal(display.draw(null), false);
+    if (recovery === 'replacement') {
+      const replacement = rig.create('new');
+      const input = frame(MUSCLE);
+      assert.equal(replacement.draw(input), false);
+      await nextTurn();
+      assert.equal(replacement.draw(input), false, 'a new owner cannot report success on an unknown bitmap');
+      assert.ok(!rig.marks().includes(M));
+      rig.ctx.clearRect = erase;
+      replacement.draw(input);
+      await nextTurn();
+      assert.equal(replacement.draw(input), true);
+      assert.deepEqual(rig.marks(), [M]);
+      display.dispose();
+      assert.deepEqual(rig.marks(), [M], 'old teardown cannot erase a healthy new owner');
+      replacement.dispose();
+    } else {
+      rig.ctx.clearRect = erase;
+      if (recovery === 'loss') assert.equal(display.draw(null), false);
+      else display.dispose();
+      assert.deepEqual(rig.lifecycle, [['old', 'acquire', B], ['old', 'release', B]]);
+    }
+    assert.deepEqual(rig.marks(), []);
+  });
+}

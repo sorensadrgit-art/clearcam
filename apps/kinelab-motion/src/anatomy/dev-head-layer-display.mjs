@@ -30,6 +30,8 @@ const marks = {
   ] }),
 };
 
+// Private Canvas cleanup protocol, also preserved by sinks that forward clear unchanged.
+const canvasClears = new WeakMap();
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 function ownData(record, key) {
   if (!isRecord(record)) return undefined;
@@ -81,7 +83,9 @@ function locate(input) {
 export function createDevHeadLayerDisplay(options) {
   if (ownData(options, 'enabled') !== true) return null;
   const sink = ownData(options, 'sink');
-  if (typeof sink?.acquire !== 'function' || typeof sink?.clear !== 'function') return null;
+  const clearSink = sink?.clear;
+  if (typeof sink?.acquire !== 'function' || typeof clearSink !== 'function') return null;
+  const canvas = canvasClears.get(clearSink);
   const leases = new Map();
   const layers = createHeadLayers({ loader: {
     loadPack(id) {
@@ -100,7 +104,7 @@ export function createDevHeadLayerDisplay(options) {
   let revision = 0;
 
   function clear(tick) {
-    if (!painted) return true;
+    if (!painted && !canvas?.needsCleanup()) return true;
     try {
       if (sink.clear() === false) return false;
     } catch { return false; }
@@ -118,6 +122,12 @@ export function createDevHeadLayerDisplay(options) {
       if (selection) pose = locate(input);
     } catch { /* A malformed fixture may only hide the display. */ }
     if (!current()) return false;
+    if (canvas?.blanking()) {
+      // The final erase owns the bitmap. Honor loss, but drop a recursive valid presentation
+      // without acquiring or retiring leases just because the surface reached its limit.
+      if (!pose) layers.sync(null);
+      return false;
+    }
     const cleared = clear(tick);
     if (!current()) return false;
     layers.sync(cleared && pose ? selection : null);
@@ -151,54 +161,78 @@ export function createDevHeadLayerDisplay(options) {
 }
 
 const canvasSurfaces = new WeakMap();
+const MAX_RECONCILIATION_PASSES = 3;
 
 function canvasSurface(canvas) {
   let surface = canvasSurfaces.get(canvas);
   if (surface) return surface;
   let latest = { owner: null, strokes: [] };
   let nesting = 0;
-  let dirty = false;
+  let unknown = false;
+  let blanking = false;
+
+  function reconcile() {
+    // Retry a whole latest frame, never just its unfinished suffix. Hooks may supersede
+    // it again or a native operation may throw after already touching pixels.
+    nesting++;
+    try {
+      for (let attempt = 0; attempt < MAX_RECONCILIATION_PASSES; attempt++) {
+        unknown = true;
+        const frame = latest;
+        const current = () => latest === frame;
+        try {
+          frame.erase(current);
+          for (const stroke of frame.strokes) {
+            if (!current()) break;
+            stroke(current);
+          }
+          if (current()) { unknown = false; return; }
+        } catch { /* The bitmap is still unknown. Reconcile the latest intent again. */ }
+      }
+
+      // Fail closed: drop the commands, not the selection/leases. This clear cannot
+      // accept another recursive presentation. A failed erase leaves cleanup owed
+      // to the current owner; the next explicit caller may retry, never a timer.
+      const { owner, erase } = latest;
+      latest = { owner, erase, strokes: [] };
+      unknown = true;
+      blanking = true;
+      try { erase(() => true); unknown = false; }
+      catch { /* A broken context cannot guarantee a blank bitmap. */ }
+      finally { blanking = false; }
+    } finally { nesting--; }
+  }
 
   function write(frame, apply) {
     latest = frame;
+    const current = () => latest === frame;
     nesting++;
+    let complete = false;
     try {
-      apply(() => latest === frame);
+      apply(current);
+      complete = true;
     } finally {
-      if (latest !== frame) dirty = true;
-      if (--nesting === 0 && dirty) {
-        // Native hooks can call a newer draw *before* the old clearRect/stroke
-        // touches pixels. Reconcile at synchronous unwind, never on a later tick.
-        // Replay only the latest commands, not its input or resource operations.
-        nesting++;
-        try {
-          while (dirty) {
-            dirty = false;
-            const frame = latest;
-            const current = () => latest === frame;
-            frame.erase(current);
-            for (const stroke of frame.strokes) {
-              if (!current()) break;
-              stroke(current);
-            }
-            if (!current()) dirty = true;
-          }
-        } finally { nesting--; }
-      }
+      const superseded = !current();
+      unknown = superseded || !complete;
+      if (--nesting === 0 && superseded) reconcile();
     }
-    return latest === frame;
+    return current();
   }
 
   surface = {
+    isBlanking: () => blanking,
+    needsCleanup: owner => unknown && latest.owner === owner,
     clear(owner, erase) {
+      if (blanking) return false;
       if (latest.owner !== null && latest.owner !== owner) return true; // Do not erase a replacement.
       return write({ owner, erase, strokes: [] }, erase);
     },
     draw(owner, erase, stroke) {
-      const replacing = latest.owner !== null && latest.owner !== owner;
-      const strokes = replacing ? [stroke] : [...latest.strokes, stroke];
+      if (blanking) return false;
+      const reset = unknown || latest.owner !== null && latest.owner !== owner;
+      const strokes = reset ? [stroke] : [...latest.strokes, stroke];
       return write({ owner, erase, strokes }, current => {
-        if (replacing) erase(current);
+        if (reset) erase(current);
         if (current()) stroke(current);
       });
     },
@@ -219,6 +253,9 @@ export function createDevHeadLayerCanvasSink(context) {
       if (current()) context.clearRect(0, 0, context.canvas.width, context.canvas.height);
     } finally { context.restore(); }
   }
+
+  const clear = () => surface.clear(owner, erase);
+  canvasClears.set(clear, { blanking: surface.isBlanking, needsCleanup: () => surface.needsCleanup(owner) });
 
   return {
     acquire(mark) {
@@ -260,6 +297,6 @@ export function createDevHeadLayerCanvasSink(context) {
         release() { paths = null; },
       };
     },
-    clear() { return surface.clear(owner, erase); },
+    clear,
   };
 }
