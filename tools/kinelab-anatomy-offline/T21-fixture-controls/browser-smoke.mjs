@@ -27,11 +27,14 @@ const canvas = host.querySelector('canvas');
 const variant = new URLSearchParams(location.search).get('variant');
 const viewport = { width: 201, height: 101 };
 const view = { sourceWidth: 201, sourceHeight: 101, viewportWidth: 201, viewportHeight: 101 };
-const state = window.fixture = { requests: 0, painted: [], proofs: [], unavailable: variant === 'unavailable', failDraw: false };
+const state = window.fixture = { requests: 0, painted: [], proofs: [], disposals: [0, 0, 0],
+  unavailable: variant === 'unavailable', failDraw: false };
 const getContext = canvas.getContext.bind(canvas);
 canvas.getContext = (...args) => {
   state.requests++;
-  return state.unavailable ? null : getContext(...args);
+  const gl = state.unavailable ? null : getContext(...args);
+  if (gl && variant === 'acquire-context' && !state.lossGL) loseContext(gl);
+  return gl;
 };
 let renderer, render, proved;
 function alpha() {
@@ -45,13 +48,22 @@ const three = { ...Three, WebGLRenderer: class extends Three.WebGLRenderer {
   constructor(options) {
     super(options);
     renderer = this;
+    const dispose = this.dispose.bind(this);
+    this.dispose = () => {
+      state.disposals[0]++;
+      if (state.loseAt === 'dispose') loseContext(this.getContext());
+      dispose();
+    };
+    if (variant === 'acquire-constructor' && !state.lossGL) loseContext(this.getContext());
     proved = new Set();
     render = this.render.bind(this);
     this.debug.onShaderError = () => { throw new Error('T19 shader compilation failed'); };
     this.render = (scene, camera) => {
       if (state.failDraw) throw new Error('Injected draw failure');
       render(scene, camera);
-      const { material } = scene.children[0].children[0].children[0];
+      const { material, geometry } = scene.children[0].children[0].children[0];
+      material.addEventListener('dispose', () => { state.disposals[1]++; state.onMaterialDispose?.(); });
+      geometry.addEventListener('dispose', () => { state.disposals[2]++; });
       state.painted.push({ alpha: alpha(), opacity: material.opacity, mask: material.uniforms?.uMask.value ?? null });
       if (state.loseAt === 'draw') loseContext();
     };
@@ -87,13 +99,23 @@ function shaderSupported({ mode }) {
     result.material.dispose();
   }
 }
-const binding = mountDevelopmentFixtureControls(host, { localPreview: variant !== 'off', canvas, three, viewport, shaderSupported });
+const mount = () => mountDevelopmentFixtureControls(host, { localPreview: variant !== 'off', canvas, three, viewport, shaderSupported });
+let binding = mount();
+state.remount = () => {
+  const next = mount();
+  if (next) binding = next;
+  return next !== null;
+};
 state.destroy = () => binding?.destroy();
-state.isLost = () => renderer.getContext().isContextLost();
+state.isLost = () => (state.lossGL ?? renderer.getContext()).isContextLost();
+state.sameContext = () => renderer.getContext() === state.lossGL;
 state.loseContext = loseContext;
-function loseContext() {
+function loseContext(gl = renderer.getContext()) {
   state.loseAt = null;
-  const extension = renderer.getContext().getExtension('WEBGL_lose_context');
+  state.lossGL = gl;
+  state.lossEvent = null;
+  state.restored = false;
+  const extension = gl.getExtension('WEBGL_lose_context');
   if (!extension) return false;
   canvas.addEventListener('webglcontextlost', event => { state.lossEvent = event; }, { once: true });
   canvas.addEventListener('webglcontextrestored', () => { state.restored = true; }, { once: true });
@@ -377,26 +399,145 @@ try {
   await finish(error);
   console.log('PASS unavailable context, injected draw error and WebGL loss/restoration: explicit Retry restores last accepted state');
 
-  for (const action of ['disable', 'destroy']) {
-    const closed = await open('ready');
-    await button(closed, 'Enable anatomy controls').press('Enter');
-    await radio(closed, 'Motion').press('ArrowRight');
-    assert.equal(await closed.evaluate(() => window.fixture.loseContext()), true);
-    await closed.waitForFunction(() => window.fixture.lossEvent?.defaultPrevented === true);
-    if (action === 'disable') await button(closed, 'Disable anatomy controls').press('Enter');
-    else await closed.evaluate(() => window.fixture.destroy());
-    await closed.evaluate(() => window.fixture.restoreContext());
-    await closed.waitForFunction(() => window.fixture.restored);
-    assert.deepEqual(await closed.evaluate(() => [window.fixture.painted.length, window.fixture.requests]), [1, 1]);
-    assert.equal(await closed.locator('canvas').isVisible(), false);
-    if (action === 'disable') {
-      await button(closed, 'Enable anatomy controls').press('Enter');
-      await radio(closed, 'Motion').press('ArrowRight');
-      assert.equal((await pixel(closed)).alpha, 64);
-    } else assert.equal(await closed.locator('.anatomy-ui').count(), 0);
-    await finish(closed);
+  async function round2(name, variant, check) {
+    const page = await open(variant);
+    try {
+      await button(page, 'Enable anatomy controls').press('Enter');
+      if (!variant.startsWith('acquire-')) await radio(page, 'Motion').press('ArrowRight');
+      await check(page);
+      console.log('PASS round 2 ' + name);
+    } catch (error) {
+      console.error('FAIL round 2 ' + name + ': ' + error.message);
+      regressions.push(error);
+    } finally {
+      await finish(page);
+    }
   }
-  console.log('PASS intentional disable/destroy while context is lost: no restore-time replay');
+  const loss = page => page.evaluate(() => ({
+    trusted: window.fixture.lossEvent.isTrusted, canceled: window.fixture.lossEvent.defaultPrevented,
+  }));
+  async function restore(page, draws, requests) {
+    await page.evaluate(() => window.fixture.restoreContext());
+    await page.waitForFunction(() => window.fixture.restored, null, { timeout: 5000 });
+    assert.equal(await page.locator('canvas').isVisible(), false);
+    assert.deepEqual(await page.evaluate(() => [window.fixture.painted.length, window.fixture.requests]), [draws, requests]);
+  }
+
+  for (const action of ['disable', 'motion', 'destroy']) for (const when of ['before', 'after']) {
+    await round2(action + '-' + when, 'ready', async page => {
+      await disclosure(page).press('Enter');
+      await slide(page, 'Opacity').press('End');
+      assert.equal((await pixel(page)).alpha, 128);
+      if (when === 'after') {
+        assert.equal(await page.evaluate(() => window.fixture.loseContext()), true);
+        await page.waitForFunction(() => window.fixture.lossEvent);
+      }
+      if (action === 'destroy') {
+        await page.evaluate(when => {
+          const f = window.fixture;
+          if (when === 'before') f.loseContext();
+          f.retireStack = { trusted: null, lost: f.isLost(), notified: !!f.lossEvent };
+          f.destroy();
+          f.replacement = f.remount(); // New default-OFF panel must not be needed to cancel.
+        }, when);
+      } else {
+        const control = action === 'motion' ? radio(page, 'Motion') : button(page, 'Disable anatomy controls');
+        await control.evaluate((node, when) => node.addEventListener('click', event => {
+          const f = window.fixture;
+          if (when === 'before') f.loseContext();
+          f.retireStack = { trusted: event.isTrusted, lost: f.isLost(), notified: !!f.lossEvent };
+        }, { capture: true, once: true }), when);
+        await control.click();
+      }
+      await page.waitForFunction(() => window.fixture.lossEvent);
+      const retired = await page.evaluate(() => ({ ...window.fixture.retireStack,
+        disposals: window.fixture.disposals, replacement: window.fixture.replacement ?? null }));
+      const native = await loss(page);
+      console.log(action + '-' + when, JSON.stringify({ ...retired, native }));
+      assert.deepEqual(retired, { trusted: action === 'destroy' ? null : true, lost: true,
+        notified: when === 'after', disposals: [1, 2, 2], replacement: action === 'destroy' ? true : null });
+      assert.deepEqual(native, { trusted: true, canceled: true });
+      assert.equal(await page.locator('canvas').isVisible(), false);
+      assert.equal(await page.locator('.anatomy-ui__labels > span').count(), 0);
+      assert.match(await page.locator('[role=status]').textContent(), /idle/);
+      await restore(page, 2, 1);
+      if (action !== 'motion') await button(page, 'Enable anatomy controls').press('Enter');
+      await radio(page, 'Anatomy').click();
+      assert.equal(await page.locator('canvas').isVisible(), true);
+      const alpha = action === 'motion' ? 128 : 64;
+      assert.equal((await pixel(page)).alpha, alpha);
+      assert.equal(await page.evaluate(() => window.fixture.sameContext()), true);
+      assert.deepEqual(await page.evaluate(() => [window.fixture.painted.length, window.fixture.requests]), [3, 2]);
+      console.log('explicit re-entry alpha', alpha);
+    });
+  }
+
+  for (const variant of ['acquire-context', 'acquire-constructor', 'dispose']) {
+    await round2(variant + ' with immediate remount', variant, async page => {
+      const disposing = variant === 'dispose';
+      if (disposing) {
+        assert.equal(await page.evaluate(() => {
+          const f = window.fixture;
+          f.loseAt = 'dispose';
+          f.destroy();
+          return f.remount();
+        }), true);
+      } else {
+        const anatomy = radio(page, 'Anatomy');
+        await anatomy.evaluate(node => node.addEventListener('change', event => {
+          const f = window.fixture;
+          f.rejected = { trusted: event.isTrusted, lost: f.isLost(), notified: !!f.lossEvent,
+            hidden: document.querySelector('canvas').hidden };
+          f.destroy();
+          f.replacement = f.remount();
+        }, { once: true }));
+        await anatomy.click();
+        assert.deepEqual(await page.evaluate(() => ({ ...window.fixture.rejected, replacement: window.fixture.replacement })),
+          { trusted: true, lost: true, notified: false, hidden: true, replacement: true });
+      }
+      await page.waitForFunction(() => window.fixture.lossEvent);
+      assert.deepEqual(await loss(page), { trusted: true, canceled: true });
+      assert.deepEqual(await page.evaluate(() => window.fixture.disposals),
+        disposing ? [1, 1, 1] : [variant === 'acquire-context' ? 0 : 1, 0, 0]);
+      await restore(page, disposing ? 1 : 0, 1);
+      await button(page, 'Enable anatomy controls').press('Enter');
+      await radio(page, 'Motion').press('ArrowRight');
+      assert.equal((await pixel(page)).alpha, 64);
+    });
+  }
+
+  for (const hook of ['focus', 'material']) {
+    await round2('native loss ' + hook + ' remount fence', 'ready', async page => {
+      await disclosure(page).press('Enter');
+      await slide(page, 'Opacity').focus();
+      assert.equal(await page.evaluate(hook => {
+        const f = window.fixture;
+        const callback = () => {
+          f.onMaterialDispose = undefined;
+          f.destroy();
+          f.remountInside = f.remount();
+          f.geometryAtAttempt = f.disposals[2];
+        };
+        if (hook === 'material') f.onMaterialDispose = callback;
+        else [...document.querySelectorAll('button')].find(node => node.textContent === 'Retry')
+          .addEventListener('focus', callback, { once: true });
+        return f.loseContext();
+      }, hook), true);
+      await page.waitForFunction(() => window.fixture.lossEvent);
+      const snapshot = await page.evaluate(() => ({ remountInside: window.fixture.remountInside,
+        geometryAtAttempt: window.fixture.geometryAtAttempt, disposals: window.fixture.disposals }));
+      console.log(hook + ' cleanup', JSON.stringify(snapshot));
+      assert.deepEqual(await loss(page), { trusted: true, canceled: true });
+      assert.deepEqual(snapshot, { remountInside: false, geometryAtAttempt: 0, disposals: [1, 1, 1] });
+      assert.equal(await page.locator('.anatomy-ui').count(), 0);
+      assert.equal(await page.evaluate(() => window.fixture.remount()), true);
+      await restore(page, 1, 1);
+      await button(page, 'Enable anatomy controls').press('Enter');
+      await radio(page, 'Motion').press('ArrowRight');
+      assert.equal((await pixel(page)).alpha, 64);
+    });
+  }
+  assert.equal(regressions.length, 0, 'T21 round 2 browser regressions');
   assert.deepEqual(errors, []);
   assert.deepEqual(offOrigin, []);
   console.log('PASS no console/page errors, off-origin requests, or media attempts');

@@ -7,6 +7,14 @@ const DEFAULT_APPEARANCE = Object.freeze({ opacity: .5, revealMode: 'xray', spli
 const REVEAL = Object.freeze({ xray: 'X-ray', solid: 'Solid', split: 'Split', lens: 'Manual lens' });
 const MANUAL_RADIUS = .2; // Fraction of the shorter projected source axis, not a fit adjustment.
 
+// No closure over a writer or panel: this only finishes a pending native
+// notification on this canvas. A synthetic event must not consume it.
+function cancelPendingLoss(event) {
+  if (!event.isTrusted || event.target !== event.currentTarget) return;
+  event.preventDefault();
+  event.currentTarget.removeEventListener('webglcontextlost', cancelPendingLoss);
+}
+
 /**
  * Dormant, camera-free binding for a dedicated canvas inside a marked fixture host.
  * The caller may prove each requested masked shader on this canvas's current
@@ -31,6 +39,15 @@ export function mountDevelopmentFixtureControls(host, options) {
   let retiring = false;
   let interrupted = false;
   let listening = false;
+  let context;
+  let lossNotified = false;
+  const fixtureLifecycle = {
+    observeContext(acquired) { context = acquired; },
+    withLossCleanup(cleanup) {
+      if (working) cleanup();
+      else withCanvas(cleanup);
+    },
+  };
 
   if (owned.has(host) || owned.has(canvas)) return null;
   owned.add(host);
@@ -73,14 +90,25 @@ export function mountDevelopmentFixtureControls(host, options) {
   function disposeSurface() {
     const previous = surface;
     surface = null;
+    try { previous?.clear(); } catch { /* Hide and dispose even if the canvas cannot clear. */ }
+    finally {
+      // A disposer can itself lose the context, synchronously notifying us
+      // or leaving the notification pending. Decide the handoff after it runs.
+      try { previous?.dispose(); } finally { detachContextListeners(); }
+    }
+  }
+
+  function detachContextListeners() {
+    if (!listening) return;
+    listening = false;
     try {
-      if (listening) {
-        listening = false;
-        canvas.removeEventListener('webglcontextlost', onContextLost);
-      }
-      previous?.clear();
-    } catch { /* Hide and dispose even if the canvas cannot clear. */ }
-    finally { previous?.dispose(); }
+      if (context?.isContextLost() && !lossNotified) canvas.addEventListener('webglcontextlost', cancelPendingLoss);
+    } finally {
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      context = undefined;
+      lossNotified = false;
+    }
   }
 
   function hide(state) {
@@ -95,9 +123,16 @@ export function mountDevelopmentFixtureControls(host, options) {
     hide(state);
   }
 
+  function onContextRestored(event) {
+    if (event.isTrusted && event.target === canvas) lossNotified = false;
+  }
+
   function onContextLost(event) {
-    if (retiring || destroyed) return;
+    if (event.target !== canvas) return;
+    if (event.isTrusted) lossNotified = true;
+    else if (retiring || destroyed) return;
     event.preventDefault();
+    if (retiring || destroyed) return;
     // Keep the surface and its native restore listener. Restore does not draw;
     // a subsequent Retry is the only path back to the last applied settings.
     if (working) {
@@ -122,10 +157,12 @@ export function mountDevelopmentFixtureControls(host, options) {
         listening = true;
         canvas.addEventListener('webglcontextlost', onContextLost);
         if (!live()) return;
+        canvas.addEventListener('webglcontextrestored', onContextRestored);
+        if (!live()) return;
       }
       const acquire = !surface;
       if (acquire) {
-        surface = createDevelopmentFixtureSurface({ localPreview: true, canvas, three });
+        surface = createDevelopmentFixtureSurface({ localPreview: true, canvas, three, fixtureLifecycle });
         if (!live()) return;
         if (!surface) return hide('unavailable');
       }

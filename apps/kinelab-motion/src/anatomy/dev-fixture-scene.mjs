@@ -4,6 +4,28 @@ import { createAnatomyRenderer } from './renderer.mjs';
 const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 const leases = new WeakMap();
 
+// The fixture can observe the renderer's existing acquisition even if it
+// rejects a lost context. Three still receives the actual canvas and context.
+function observeAcquisition(canvas, three, observeContext) {
+  if (!observeContext || typeof three?.WebGLRenderer !== 'function') return { canvas, three };
+  return {
+    canvas: {
+      getContext(...args) {
+        const context = canvas.getContext(...args);
+        if (context) observeContext(context);
+        return context;
+      },
+      addEventListener: (...args) => canvas.addEventListener(...args),
+      removeEventListener: (...args) => canvas.removeEventListener(...args),
+    },
+    three: Object.create(three, {
+      WebGLRenderer: { value: function FixtureRenderer(options) {
+        return new three.WebGLRenderer({ ...options, canvas });
+      } },
+    }),
+  };
+}
+
 function applyIdentity(marker) {
   marker.matrixAutoUpdate = false;
   marker.visible = true;
@@ -28,16 +50,14 @@ export function createDevelopmentFixtureSurface(options = {}) {
   let lifecycle = Symbol();
   try {
     if (options == null || options.localPreview !== true) return null;
-    const { canvas, three } = options;
+    const { canvas, three, fixtureLifecycle } = options;
     if (hasUnsafeThen(canvas) || hasUnsafeThen(three)) return null;
     renderer = createAnatomyRenderer({
-      canvas,
-      three,
+      ...observeAcquisition(canvas, three, fixtureLifecycle?.observeContext),
       onStatus(status) {
-        if (status === 'context-lost') {
-          marker.visible = false;
-          retireApplication();
-        }
+        if (status !== 'context-lost') return;
+        if (fixtureLifecycle?.withLossCleanup) fixtureLifecycle.withLossCleanup(retireLostApplication);
+        else retireLostApplication();
       },
     });
     if (!renderer) return null;
@@ -78,6 +98,11 @@ export function createDevelopmentFixtureSurface(options = {}) {
     if (!current || current.application !== application) return;
     tracked = null;
     application.dispose();
+  }
+
+  function retireLostApplication() {
+    marker.visible = false;
+    retireApplication();
   }
 
   function retireApplication() {
