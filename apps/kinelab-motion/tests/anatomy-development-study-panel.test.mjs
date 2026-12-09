@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { mountDevelopmentStudy } from '../src/anatomy/dev-study-panel.mjs';
+import { createStudyReleaseInventory } from '../src/anatomy/study-release.mjs';
+import { challengeStudyText, edgeStudyText, syntheticStudyManifest } from './fixtures/study-release-fixture.mjs';
 
 // Narrow DOM fixture: no native focus traversal, layout, media, rendering, or AT claims.
 class Element extends EventTarget {
@@ -177,6 +180,233 @@ test('disposing during stop fences later completion without a return callback', 
   await turn();
   assert.equal(doc.svgAllocations, 0);
   assert.equal(host.children.length, 0);
+});
+
+test('an untrusted release value fails closed before any Study content can render', async (t) => {
+  const { doc, host } = fixture();
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, releaseInventory: { activeId: null, entries: [] } });
+  t.after(() => panel.dispose());
+  assert.equal(await panel.open(), false);
+  assert.match(status(host), /Study unavailable.*reference/i);
+  assert.equal(doc.svgAllocations, 0);
+  assert.equal(button(host, 'Start practical'), undefined);
+  assert.ok(button(host, 'Return to Motion'));
+});
+
+test('a pinned synthetic release drives the actual atlas selection, geometry, and text-only stations', async (t) => {
+  const { host } = fixture();
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, releaseInventory: createStudyReleaseInventory(syntheticStudyManifest()) });
+  t.after(() => panel.dispose());
+  assert.equal(await panel.open(), true);
+  assert.match(host.textContent, /Invented solids atlas/);
+  assert.match(host.textContent, /synthetic test.*not human anatomy/i);
+  assert.doesNotMatch(host.textContent, /Crown junction|West gate/);
+  assert.match(host.textContent, /Copper spindle → Indigo block → Paper marker/);
+  assert.match(host.textContent, /The final station is text only\./);
+
+  const [scene] = visible(host, 'svg');
+  const search = visible(host, 'input').find(({ type }) => type === 'search');
+  const [isolation] = visible(host, 'select');
+  assert.equal(visible(scene, 'g').length, 2, 'render the two admitted solids, not seven demo stations');
+  assert.equal(visible(scene, 'line').length, 1, 'do not draw across the text-only station');
+  search.value = '  SKY PIVOT ';
+  dispatch(search, 'input');
+  const indigo = button(host, 'Indigo block');
+  assert.equal(button(host, 'Copper spindle'), undefined);
+  dispatch(indigo, 'click');
+  assert.equal(indigo.getAttribute('aria-pressed'), 'true');
+  assert.match(host.textContent, /Test bench description/);
+  assert.match(host.textContent, /original geometry for tests only/i);
+  const mark = () => visible(scene, 'circle')[0];
+  assert.ok(Number(mark().getAttribute('cx')) > 280);
+  assert.ok(Number(mark().getAttribute('cy')) < 210);
+
+  isolation.value = 'layer:Connectors';
+  dispatch(isolation, 'change');
+  assert.equal(mark(), undefined);
+  assert.equal(indigo.getAttribute('aria-pressed'), 'true', 'changing the visible layer must not reset selected ID');
+  isolation.value = 'selection';
+  dispatch(isolation, 'change');
+  assert.equal(visible(scene, 'g').length, 1);
+  assert.equal(mark().getAttribute('cx'), '280.00');
+  const points = () => visible(scene, 'polygon').map((node) => node.getAttribute('points'));
+  const before = points();
+  assert.ok(before.length > 0);
+  assert.equal(dispatch(scene, 'keydown', { key: 'ArrowRight' }).defaultPrevented, true);
+  assert.notDeepEqual(points(), before);
+  dispatch(scene, 'keydown', { key: 'Home' });
+  assert.deepEqual(points(), before);
+
+  search.value = 'paper cue';
+  dispatch(search, 'input');
+  dispatch(button(host, 'Paper marker'), 'click');
+  assert.equal(visible(scene, 'g').length, 0);
+  assert.match(status(host), /Paper marker.*text only/i);
+  assert.match(host.textContent, /A text-only station not drawn in the scene\./);
+});
+
+test('off-origin admitted geometry fits on open and reset without overriding orbit, zoom, or layer isolation', async (t) => {
+  const { host } = fixture();
+  const manifest = syntheticStudyManifest(edgeStudyText());
+  const [pin] = manifest.entries;
+  pin.byteLength = pin.bytes.byteLength;
+  pin.sha256 = createHash('sha256').update(pin.bytes).digest('hex');
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, releaseInventory: createStudyReleaseInventory(manifest) });
+  t.after(() => panel.dispose());
+  assert.equal(await panel.open(), true);
+  const [scene] = visible(host, 'svg');
+  const faces = () => visible(scene, 'polygon').map((node) => node.getAttribute('points'));
+  const facePoints = () => faces().flatMap((face) => face.split(' ').map((point) => point.split(',').map(Number)));
+  const fits = ([x, y]) => x > 1 && x < 559 && y > 1 && y < 419;
+  const route = () => visible(scene, 'line').flatMap((line) => ['1', '2'].map((end) =>
+    ['x', 'y'].map((axis) => Number(line.getAttribute(`${axis}${end}`)))));
+  assert.equal(visible(scene, 'g').length, 2);
+  assert.ok(facePoints().length > 0);
+  assert.equal(route().length, 2);
+  assert.ok([...facePoints(), ...route()].every(fits), 'both off-origin solids and their route must fit at home');
+  const home = faces();
+
+  dispatch(scene, 'keydown', { key: 'ArrowRight' });
+  assert.notDeepEqual(faces(), home, 'orbit still changes projected facets');
+  const beforeZoom = facePoints();
+  const spreadX = (points) => Math.max(...points.map(([x]) => x)) - Math.min(...points.map(([x]) => x));
+  for (let step = 0; step < 8; step += 1) dispatch(scene, 'keydown', { key: '+' });
+  assert.ok(spreadX(facePoints()) > 2.9 * spreadX(beforeZoom), 'user zoom magnifies the fitted scene');
+  assert.ok(facePoints().some((point) => !fits(point)), 'deliberate zoom is not silently fit again');
+  dispatch(button(host, 'Reset view'), 'click');
+  assert.deepEqual(faces(), home);
+
+  const indigo = button(host, 'Indigo block');
+  dispatch(indigo, 'click');
+  const [isolation] = visible(host, 'select');
+  isolation.value = 'layer:Connectors';
+  dispatch(isolation, 'change');
+  const isolated = faces();
+  dispatch(scene, 'keydown', { key: 'ArrowLeft' });
+  dispatch(scene, 'keydown', { key: 'Home' });
+  assert.equal(isolation.value, 'layer:Connectors');
+  assert.equal(indigo.getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(faces(), isolated, 'keyboard reset preserves the layer and restores the fitted view');
+  assert.ok(isolated.every((face) => home.includes(face)), 'layer isolation preserves the atlas frame');
+});
+
+test('Home keeps the off-center asymmetric selected marker in bounds without moving the atlas facets', async (t) => {
+  const { host } = fixture();
+  const manifest = syntheticStudyManifest(challengeStudyText('asymmetric-atlas'));
+  const [pin] = manifest.entries;
+  pin.byteLength = pin.bytes.byteLength;
+  pin.sha256 = createHash('sha256').update(pin.bytes).digest('hex');
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, releaseInventory: createStudyReleaseInventory(manifest) });
+  t.after(() => panel.dispose());
+  assert.equal(await panel.open(), true);
+  const [scene] = visible(host, 'svg');
+  const facets = () => visible(scene, 'polygon').map((node) => node.getAttribute('points'));
+  const home = facets();
+  assert.ok(home.length);
+  const selection = button(host, 'Copper spindle');
+  dispatch(selection, 'click');
+  dispatch(scene, 'keydown', { key: 'ArrowRight' });
+  assert.notDeepEqual(facets(), home);
+  dispatch(scene, 'keydown', { key: 'Home' });
+  assert.deepEqual(facets(), home);
+  assert.equal(selection.getAttribute('aria-pressed'), 'true');
+  assert.equal(visible(host, 'select')[0].value, 'all');
+  const mark = all(scene).find((node) => node.getAttribute('class') === 'dev-study__mark');
+  assert.ok(mark, 'the selection is still marked');
+  const num = (key) => Number(mark.getAttribute(key));
+  const [left, top, right, bottom] = mark.localName === 'circle'
+    ? [num('cx') - num('r'), num('cy') - num('r'), num('cx') + num('r'), num('cy') + num('r')]
+    : [num('x'), num('y'), num('x') + num('width'), num('y') + num('height')];
+  assert.ok(left > 2 && top > 2 && right < 558 && bottom < 418,
+    `selection outline clips at home: ${[left, top, right, bottom]}`);
+  for (const points of home) {
+    assert.ok(points.split(' ').every((pair) => {
+      const [x, y] = pair.split(',').map(Number);
+      return x > left && x < right && y > top && y < bottom;
+    }), 'the marker encloses the unchanged facets');
+  }
+});
+
+test('the admitted practical scores visual and text-only cues without leaking feedback or double counting', async (t) => {
+  const { doc, host } = fixture();
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, releaseInventory: createStudyReleaseInventory(syntheticStudyManifest()) });
+  t.after(() => panel.dispose());
+  assert.equal(await panel.open(), true);
+  dispatch(button(host, 'Start practical'), 'click');
+  const cues = [];
+  for (let n = 0; n < 2; n += 1) {
+    const [form] = visible(host, 'form');
+    const [fieldset] = visible(form, 'fieldset');
+    const [legend] = visible(form, 'legend');
+    assert.equal(button(host, 'Indigo block'), undefined, 'named atlas is hidden while answering');
+    const describedBy = fieldset.getAttribute('aria-describedby');
+    const cue = visible(form, 'p').find((node) => node.id === describedBy);
+    const guess = {
+      'Text cue: Which solid sits at the upper right of the invented bench?':
+        { prompt: 'Which solid is marked?', label: 'Indigo block', answer: 'Indigo block', visual: true },
+      'Text cue: Which station connects two points in the invented model?':
+        { prompt: 'What links the invented bench?', label: 'Paper marker', answer: 'Copper spindle', visual: false },
+    }[cue?.textContent];
+    assert.ok(guess, `wrong practical cue: ${cue?.textContent}`);
+    // This shim does not implement the container query that swaps prompts.
+    assert.ok(legend.textContent.includes(guess.prompt));
+    cues.push(cue.textContent);
+    if (guess.visual) {
+      const [scene] = visible(form, 'svg');
+      assert.equal(scene.getAttribute('role'), 'img');
+      assert.doesNotMatch(scene.getAttribute('aria-label'), /Indigo/);
+      const [marker] = visible(scene, 'circle');
+      assert.ok(Number(marker.getAttribute('cx')) > 280 && Number(marker.getAttribute('cy')) < 210);
+      assert.equal(visible(scene, 'circle').length, 1);
+      const [toggle] = visible(host, 'input').filter(({ type }) => type === 'checkbox');
+      toggle.checked = true;
+      dispatch(toggle, 'change');
+      assert.equal(visible(form, 'svg').length, 0);
+      assert.ok(visible(form, 'p').includes(cue));
+    } else {
+      assert.equal(visible(form, 'svg').length, 0);
+    }
+    const radio = visible(form, 'input').find((input) => input.parentNode.textContent === guess.label);
+    assert.ok(radio);
+    radio.checked = true;
+    dispatch(radio, 'change');
+    assert.doesNotMatch(form.textContent, /Correct answer:|Learning note:/);
+    dispatch(form, 'submit');
+    assert.match(doc.activeElement.textContent, new RegExp(`Correct answer: ${guess.answer}\\.`));
+    if (!guess.visual) assert.match(doc.activeElement.textContent, /Not quite.*Learning note:.*no clinical interpretation/);
+    dispatch(form, 'submit');
+    dispatch(button(host, n === 0 ? 'Next question' : 'See results'), 'click');
+  }
+  assert.match(host.textContent, /1 of 2 correct\./);
+  dispatch(button(host, 'Retry same questions'), 'click');
+  const [retry] = visible(host, 'form');
+  assert.ok(visible(retry, 'p').some((node) => node.textContent === cues[0]));
+  assert.doesNotMatch(retry.textContent, /Correct answer:/);
+});
+
+test('closing during digest prevents a stale admitted release from painting a later entry', async (t) => {
+  const { doc, host, trigger } = fixture();
+  const subtle = globalThis.crypto.subtle;
+  const actualDigest = subtle.digest.bind(subtle);
+  const pending = deferred();
+  let calls = 0;
+  t.mock.method(subtle, 'digest', (algorithm, bytes) => (++calls === 1 ? pending.promise : Promise.resolve())
+    .then(() => actualDigest(algorithm, bytes)));
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, releaseInventory: createStudyReleaseInventory(syntheticStudyManifest()) });
+  t.after(() => panel.dispose());
+  const old = panel.open();
+  await turn();
+  assert.equal(calls, 1);
+  assert.equal(doc.svgAllocations, 0);
+  dispatch(button(host, 'Return to Motion'), 'click');
+  assert.equal(await old, false);
+  assert.equal(doc.activeElement, trigger);
+  assert.equal(await panel.open(), true);
+  assert.equal(doc.svgAllocations, 1);
+  pending.resolve();
+  await turn();
+  assert.equal(doc.svgAllocations, 1);
+  assert.equal(host.children.length, 1);
 });
 
 test('a refused or rejected Motion stop leaves a readable recovery without a scene', async () => {
@@ -395,4 +625,120 @@ test('when the SVG surface is unavailable, the atlas and practical still work th
   dispatch(form, 'submit');
   assert.match(form.textContent, /Correct answer:/i);
   panel.dispose();
+});
+
+test('a browser that allocates SVG but cannot paint facets offers focusable text recovery', async (t) => {
+  const { doc, host } = fixture();
+  const create = doc.createElementNS.bind(doc);
+  doc.createElementNS = (namespace, name) => {
+    if (name === 'polygon') throw new Error('Private painting failure');
+    return create(namespace, name);
+  };
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, releaseInventory: createStudyReleaseInventory(syntheticStudyManifest()) });
+  t.after(() => panel.dispose());
+  assert.equal(await panel.open(), true);
+  assert.equal(visible(host, 'svg').length, 0);
+  assert.doesNotMatch(host.textContent, /Private painting failure/);
+  dispatch(button(host, 'Go to structure search'), 'click');
+  assert.equal(doc.activeElement.type, 'search');
+  dispatch(button(host, 'Copper spindle'), 'click');
+  assert.match(host.textContent, /lower left of the invented workbench/);
+  dispatch(button(host, 'Start practical'), 'click');
+  const [form] = visible(host, 'form');
+  assert.ok(form);
+  assert.equal(visible(form, 'svg').length, 0);
+  const [radio] = visible(form, 'input');
+  radio.checked = true;
+  dispatch(form, 'submit');
+  assert.match(doc.activeElement.textContent, /Correct answer:/);
+});
+
+test('a stylesheet or narrow fallback does not credit unpresented visual geometry', async (t) => {
+  const { host } = fixture();
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, releaseInventory: createStudyReleaseInventory(syntheticStudyManifest()) });
+  t.after(() => panel.dispose());
+  assert.equal(await panel.open(), true);
+  dispatch(button(host, 'Start practical'), 'click');
+  const formOf = () => visible(host, 'form')[0];
+  const describedBy = visible(formOf(), 'fieldset')[0].getAttribute('aria-describedby');
+  const firstCue = visible(formOf(), 'p').find((node) => node.id === describedBy)?.textContent;
+  if (firstCue !== 'Text cue: Which solid sits at the upper right of the invented bench?') {
+    const radio = visible(formOf(), 'input').find((input) => input.parentNode.textContent === 'Copper spindle');
+    radio.checked = true;
+    dispatch(formOf(), 'submit');
+    dispatch(button(host, 'Next question'), 'click');
+  }
+  const [form] = visible(host, 'form');
+  const radio = visible(form, 'input').find((input) => input.parentNode.textContent === 'Indigo block');
+  radio.checked = true;
+  dispatch(form, 'submit');
+  assert.match(form.textContent, /Practical item sources and license/);
+  assert.doesNotMatch(form.textContent, /Visual cue geometry sources and license/);
+});
+
+test('text-only retry credits the presented cue without visual geometry or answer leak', async (t) => {
+  const { doc, host } = fixture();
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, releaseInventory: createStudyReleaseInventory(syntheticStudyManifest()) });
+  t.after(() => panel.dispose());
+  assert.equal(await panel.open(), true);
+  dispatch(button(host, 'Start practical'), 'click');
+  const [textOnly] = visible(host, 'input').filter(({ type }) => type === 'checkbox');
+  textOnly.checked = true;
+  dispatch(textOnly, 'change');
+  for (let n = 0; n < 2; n += 1) {
+    const [form] = visible(host, 'form');
+    const describedBy = visible(form, 'fieldset')[0].getAttribute('aria-describedby');
+    const cue = visible(form, 'p').find((node) => node.id === describedBy);
+    const guess = {
+      'Text cue: Which solid sits at the upper right of the invented bench?':
+        { label: 'Indigo block', note: false },
+      'Text cue: Which station connects two points in the invented model?':
+        { label: 'Copper spindle', note: true },
+    }[cue?.textContent];
+    assert.ok(guess, `wrong practical cue: ${cue?.textContent}`);
+    assert.equal(visible(form, 'svg').length, 0);
+    assert.doesNotMatch(form.textContent, /Correct answer:|Visual cue geometry sources and license/);
+    const radio = visible(form, 'input').find((input) => input.parentNode.textContent === guess.label);
+    radio.checked = true;
+    dispatch(radio, 'change');
+    dispatch(form, 'submit');
+    assert.match(doc.activeElement.textContent, new RegExp(`Correct answer: ${guess.label}\\.`));
+    assert.match(form.textContent, /Practical item sources and license/);
+    if (guess.note) assert.match(form.textContent, /Learning note sources and license/);
+    else assert.doesNotMatch(form.textContent, /Learning note sources and license/);
+    assert.doesNotMatch(form.textContent, /Visual cue geometry sources and license/);
+    assert.equal(visible(form, 'svg').length, 0);
+    dispatch(button(host, n === 0 ? 'Next question' : 'See results'), 'click');
+  }
+  assert.match(host.textContent, /2 of 2 correct\./);
+  dispatch(button(host, 'Retry same questions'), 'click');
+  const [retry] = visible(host, 'form');
+  assert.equal(visible(retry, 'svg').length, 0);
+  assert.doesNotMatch(retry.textContent, /Correct answer:|Visual cue geometry sources and license/);
+});
+
+test('a presented visual cue credits geometry after submit', async (t) => {
+  globalThis.getComputedStyle = (node) => ({ display: node.hidden ? 'none' : 'grid' });
+  t.after(() => { delete globalThis.getComputedStyle; });
+  const { host } = fixture();
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, releaseInventory: createStudyReleaseInventory(syntheticStudyManifest()) });
+  t.after(() => panel.dispose());
+  assert.equal(await panel.open(), true);
+  dispatch(button(host, 'Start practical'), 'click');
+  const formOf = () => visible(host, 'form')[0];
+  const describedBy = visible(formOf(), 'fieldset')[0].getAttribute('aria-describedby');
+  const firstCue = visible(formOf(), 'p').find((node) => node.id === describedBy)?.textContent;
+  if (firstCue !== 'Text cue: Which solid sits at the upper right of the invented bench?') {
+    const radio = visible(formOf(), 'input').find((input) => input.parentNode.textContent === 'Copper spindle');
+    radio.checked = true;
+    dispatch(formOf(), 'submit');
+    dispatch(button(host, 'Next question'), 'click');
+  }
+  const [form] = visible(host, 'form');
+  assert.ok(visible(form, 'svg').length);
+  const radio = visible(form, 'input').find((input) => input.parentNode.textContent === 'Indigo block');
+  radio.checked = true;
+  dispatch(form, 'submit');
+  assert.match(form.textContent, /Visual cue geometry sources and license/);
+  assert.match(form.textContent, /Practical item sources and license/);
 });
