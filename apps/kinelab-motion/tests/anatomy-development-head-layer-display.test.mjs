@@ -301,3 +301,142 @@ test('Canvas2D sink draws transformed strokes and clears in backing pixels witho
   assert.equal(context.globalAlpha, 0.2);
   assert.equal(stacks.length, 0);
 });
+
+// Canvas operations may invoke synchronous hooks before or after touching the backing pixels.
+// Keep the mock's current path separate from the saved drawing state, as in Canvas2D.
+function hookedCanvas() {
+  const pixels = [], stack = [], hooks = {}, lifecycle = [];
+  let path = [];
+  let state = { matrix: [1, 0, 0, 1, 0, 0], color: '#000', alpha: 0.4 };
+  const fire = name => { const hook = hooks[name]; delete hooks[name]; hook?.(); };
+  const ctx = {
+    canvas: { width: 320, height: 240 },
+    get globalAlpha() { return state.alpha; }, set globalAlpha(value) { state.alpha = value; },
+    set strokeStyle(value) { state.color = value; },
+    save() { stack.push({ ...state }); }, restore() { state = stack.pop(); },
+    setTransform(...matrix) { state.matrix = matrix; }, setLineDash() {},
+    clearRect() { fire('beforeClear'); pixels.length = 0; fire('afterClear'); },
+    beginPath() { fire('beforeBegin'); path = []; },
+    moveTo(...point) { path.push(point); }, lineTo(...point) { path.push(point); },
+    stroke() {
+      fire('beforeStroke');
+      if (path.length) pixels.push({ color: state.color, matrix: state.matrix });
+      fire('afterStroke');
+    },
+  };
+  const color = id => id === B ? '#1688aa' : '#ca5331';
+  function create(owner = 'old') {
+    const canvas = createDevHeadLayerCanvasSink(ctx);
+    return createDevHeadLayerDisplay({ enabled: true, sink: {
+      clear: canvas.clear,
+      acquire(mark) {
+        lifecycle.push([owner, 'acquire', mark.id]);
+        const lease = canvas.acquire(mark);
+        return { draw: lease.draw, release() { lifecycle.push([owner, 'release', mark.id]); lease.release(); } };
+      },
+    } });
+  }
+  return { ctx, hooks, stack, lifecycle, create, snapshot: () => pixels.slice(),
+    marks: () => pixels.map(({ color: value }) => value === color(B) ? B : value === color(M) ? M : value) };
+}
+
+async function warmCanvas(rig, selection) {
+  const display = rig.create();
+  assert.equal(display.draw(frame(selection)), false);
+  await nextTurn();
+  assert.deepEqual(rig.marks(), []);
+  assert.equal(display.draw(frame(selection)), true);
+  return display;
+}
+
+for (const prewarmed of [false, true]) {
+  test(`reentrant native clear preserves newest ${prewarmed ? 'ready frame' : 'pending selection'}`, async () => {
+    const rig = hookedCanvas();
+    const display = await warmCanvas(rig, prewarmed ? BOTH : BRAIN);
+    const current = frame(MUSCLE, { follow: { translateX: 84 } });
+    let nested;
+    rig.hooks[prewarmed ? 'beforeClear' : 'afterClear'] = () => { nested = display.draw(current); };
+    const outer = display.draw(frame(BRAIN));
+    const initial = rig.marks();
+    const events = rig.lifecycle.slice();
+    await nextTurn();
+    const settled = rig.marks();
+    const next = display.draw(current);
+    assert.deepEqual({ outer, nested, initial, settled, events, next, final: rig.marks() }, {
+      outer: false, nested: prewarmed, initial: prewarmed ? [M] : [], settled: prewarmed ? [M] : [],
+      events: prewarmed ? [['old', 'acquire', B], ['old', 'acquire', M], ['old', 'release', B]]
+        : [['old', 'acquire', B], ['old', 'release', B], ['old', 'acquire', M]],
+      next: true, final: [M],
+    });
+    display.dispose();
+  });
+}
+
+for (const terminate of ['loss', 'dispose']) {
+  test(`an in-flight Canvas stroke cannot repaint after ${terminate}`, async () => {
+    const rig = hookedCanvas();
+    const display = await warmCanvas(rig, BRAIN);
+    rig.hooks.beforeStroke = () => terminate === 'loss' ? display.draw(null) : display.dispose();
+    const outer = display.draw(frame(BRAIN));
+    const immediate = rig.marks();
+    await nextTurn();
+    assert.deepEqual({ outer, immediate, settled: rig.marks(), events: rig.lifecycle }, {
+      outer: false, immediate: [], settled: [], events: [['old', 'acquire', B], ['old', 'release', B]],
+    });
+    display.dispose();
+  });
+}
+
+test('an old Canvas stroke cannot append its sibling after a newer pose paints', async () => {
+  const rig = hookedCanvas();
+  const display = await warmCanvas(rig, BOTH);
+  const old = rig.snapshot();
+  let fresh;
+  rig.hooks.afterStroke = () => {
+    assert.equal(display.draw(frame(BOTH, { follow: { translateX: 100 } })), true);
+    fresh = rig.snapshot();
+  };
+  const outer = display.draw(frame(BOTH));
+  assert.equal(outer, false);
+  assert.notDeepEqual(fresh, old);
+  assert.deepEqual(rig.marks(), [B, M]);
+  assert.deepEqual(rig.snapshot(), fresh);
+  display.dispose();
+});
+
+for (const prewarmed of [false, true]) {
+  test(`disposed stroke cannot contaminate a ${prewarmed ? 'ready' : 'loading'} same-Canvas replacement`, async () => {
+    const rig = hookedCanvas();
+    const old = await warmCanvas(rig, BRAIN);
+    const replacement = rig.create('new');
+    if (prewarmed) {
+      assert.equal(replacement.draw(frame(MUSCLE)), false);
+      await nextTurn();
+    }
+    let nested;
+    rig.hooks.beforeStroke = () => { old.dispose(); nested = replacement.draw(frame(MUSCLE)); };
+    const outer = old.draw(frame(BRAIN));
+    const immediate = rig.marks();
+    await nextTurn();
+    const settled = rig.marks();
+    old.dispose();
+    const next = replacement.draw(frame(MUSCLE));
+    assert.deepEqual({ outer, nested, immediate, settled, next, final: rig.marks() }, {
+      outer: false, nested: prewarmed, immediate: prewarmed ? [M] : [], settled: prewarmed ? [M] : [],
+      next: true, final: [M],
+    });
+    replacement.dispose();
+    assert.deepEqual(rig.marks(), []);
+  });
+}
+
+test('post-stroke path failure still restores Canvas state and clears the incomplete frame', async () => {
+  const rig = hookedCanvas();
+  const display = await warmCanvas(rig, BRAIN);
+  rig.hooks.afterStroke = () => { rig.hooks.beforeBegin = () => { throw Error('final beginPath failed'); }; };
+  const outer = display.draw(frame(BRAIN));
+  assert.deepEqual({ outer, marks: rig.marks(), depth: rig.stack.length, alpha: rig.ctx.globalAlpha, events: rig.lifecycle }, {
+    outer: false, marks: [], depth: 0, alpha: 0.4, events: [['old', 'acquire', B], ['old', 'release', B]],
+  });
+  display.dispose();
+});

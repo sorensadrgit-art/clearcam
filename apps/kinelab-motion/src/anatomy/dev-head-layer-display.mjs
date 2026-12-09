@@ -99,48 +99,127 @@ export function createDevHeadLayerDisplay(options) {
   let disposed = false;
   let revision = 0;
 
-  function clear() {
+  function clear(tick) {
     if (!painted) return true;
-    try { sink.clear(); } catch { return false; }
-    painted = false;
+    try {
+      if (sink.clear() === false) return false;
+    } catch { return false; }
+    if (tick === revision) painted = false;
     return true;
   }
 
   function draw(input) {
     if (disposed) return false;
     const tick = ++revision;
+    const current = () => !disposed && tick === revision;
     let selection, pose;
     try {
       selection = readSelection(ownData(input, 'anatomy'));
       if (selection) pose = locate(input);
     } catch { /* A malformed fixture may only hide the display. */ }
-    if (disposed || revision !== tick) return false;
-    const cleared = clear();
+    if (!current()) return false;
+    const cleared = clear(tick);
+    if (!current()) return false;
     layers.sync(cleared && pose ? selection : null);
-    if (!cleared || !pose || disposed || revision !== tick) return false;
+    if (!cleared || !pose || !current()) return false;
     const frame = layers.frame(pose.head);
     if (!frame.visible) return false;
-    // Set before drawing so a partially painted frame is cleared on failure.
+    // Set before drawing so a nested tick can erase even a partial frame.
     painted = true;
+    let complete = true;
     try {
-      if (frame.layers.every(({ asset }) => asset.lease.draw(frame.matrix, pose.center) !== false)) return true;
-    } catch { /* A failed surface may not leave a partial frame. */ }
-    clear();
-    layers.sync(null);
+      for (const { asset } of frame.layers) {
+        const drawn = asset.lease.draw(frame.matrix, pose.center);
+        if (!current()) return false;
+        if (drawn === false) { complete = false; break; }
+      }
+    } catch { complete = false; }
+    if (complete) return true;
+    // Do not retire or erase a newer tick even if a suspended callback threw.
+    if (current()) clear(tick);
+    if (current()) layers.sync(null);
     return false;
   }
 
   function dispose() {
     disposed = true;
-    clear();
+    clear(++revision);
     layers.dispose();
   }
 
   return { draw, dispose };
 }
 
+const canvasSurfaces = new WeakMap();
+
+function canvasSurface(canvas) {
+  let surface = canvasSurfaces.get(canvas);
+  if (surface) return surface;
+  let latest = { owner: null, strokes: [] };
+  let nesting = 0;
+  let dirty = false;
+
+  function write(frame, apply) {
+    latest = frame;
+    nesting++;
+    try {
+      apply(() => latest === frame);
+    } finally {
+      if (latest !== frame) dirty = true;
+      if (--nesting === 0 && dirty) {
+        // Native hooks can call a newer draw *before* the old clearRect/stroke
+        // touches pixels. Reconcile at synchronous unwind, never on a later tick.
+        // Replay only the latest commands, not its input or resource operations.
+        nesting++;
+        try {
+          while (dirty) {
+            dirty = false;
+            const frame = latest;
+            const current = () => latest === frame;
+            frame.erase(current);
+            for (const stroke of frame.strokes) {
+              if (!current()) break;
+              stroke(current);
+            }
+            if (!current()) dirty = true;
+          }
+        } finally { nesting--; }
+      }
+    }
+    return latest === frame;
+  }
+
+  surface = {
+    clear(owner, erase) {
+      if (latest.owner !== null && latest.owner !== owner) return true; // Do not erase a replacement.
+      return write({ owner, erase, strokes: [] }, erase);
+    },
+    draw(owner, erase, stroke) {
+      const replacing = latest.owner !== null && latest.owner !== owner;
+      const strokes = replacing ? [stroke] : [...latest.strokes, stroke];
+      return write({ owner, erase, strokes }, current => {
+        if (replacing) erase(current);
+        if (current()) stroke(current);
+      });
+    },
+  };
+  canvasSurfaces.set(canvas, surface);
+  return surface;
+}
+
 /** Bind a dedicated, unclipped Canvas2D overlay (one backing pixel per display pixel). */
 export function createDevHeadLayerCanvasSink(context) {
+  const owner = Symbol('Head layer overlay');
+  const surface = canvasSurface(context.canvas);
+
+  function erase(current) {
+    context.save();
+    try {
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      if (current()) context.clearRect(0, 0, context.canvas.width, context.canvas.height);
+    } finally { context.restore(); }
+  }
+
   return {
     acquire(mark) {
       let paths = mark.paths;
@@ -151,39 +230,36 @@ export function createDevHeadLayerCanvasSink(context) {
           // Row-major Head space (y up) to display pixels (y down), at the mark's authored depth.
           const affine = [m[0], -m[4], m[1], -m[5], center.x + (m[2] * z + m[3]), center.y - (m[6] * z + m[7])];
           if (!affine.every(Number.isFinite)) return false;
-          context.save();
-          try {
-            context.setTransform(...affine);
-            context.globalAlpha = 1;
-            context.globalCompositeOperation = 'source-over';
-            context.filter = 'none';
-            context.shadowColor = 'transparent';
-            context.strokeStyle = color;
-            context.lineWidth = 0.007;
-            context.lineCap = 'round';
-            context.lineJoin = 'round';
-            context.setLineDash([]);
-            context.beginPath();
-            for (const path of paths) {
-              context.moveTo(...path[0]);
-              for (let i = 1; i < path.length; i++) context.lineTo(...path[i]);
+          return surface.draw(owner, erase, current => {
+            const geometry = paths;
+            if (!geometry) return; // The journal never revives a retired lease.
+            context.save();
+            try {
+              context.setTransform(...affine);
+              context.globalAlpha = 1;
+              context.globalCompositeOperation = 'source-over';
+              context.filter = 'none';
+              context.shadowColor = 'transparent';
+              context.strokeStyle = color;
+              context.lineWidth = 0.007;
+              context.lineCap = 'round';
+              context.lineJoin = 'round';
+              context.setLineDash([]);
+              context.beginPath();
+              for (const path of geometry) {
+                context.moveTo(...path[0]);
+                for (let i = 1; i < path.length; i++) context.lineTo(...path[i]);
+              }
+              if (current() && paths) context.stroke();
+            } finally {
+              try { context.beginPath(); } // The dedicated overlay does not share its current path.
+              finally { context.restore(); }
             }
-            context.stroke();
-          } finally {
-            context.beginPath(); // The dedicated overlay does not share its current path.
-            context.restore();
-          }
-          return true;
+          });
         },
         release() { paths = null; },
       };
     },
-    clear() {
-      context.save();
-      try {
-        context.setTransform(1, 0, 0, 1, 0, 0);
-        context.clearRect(0, 0, context.canvas.width, context.canvas.height);
-      } finally { context.restore(); }
-    },
+    clear() { return surface.clear(owner, erase); },
   };
 }
