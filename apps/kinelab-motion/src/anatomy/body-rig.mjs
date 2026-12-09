@@ -19,12 +19,6 @@ export const TORSO_REFERENCE = Object.freeze([
   Object.freeze({ id: 'trunk-centerline', from: shoulders, to: hips }),
 ]);
 
-export const CENTRAL_MUSCLE_REGIONS = Object.freeze([
-  TORSO_REFERENCE[2],
-  Object.freeze({ id: 'left-hip-region', from: hips, to: 23 }),
-  Object.freeze({ id: 'right-hip-region', from: hips, to: 24 }),
-]);
-
 const LANDMARK_COUNT = 33;
 const MIN_CONFIDENCE = 0.5;
 const MIN_WORLD_SPAN = 1e-8;
@@ -33,10 +27,9 @@ const reliable = point => point != null && (point.visibility ?? 1) >= MIN_CONFID
 const inFrame = ({ x, y }) => x >= 0 && x <= 1 && y >= 0 && y <= 1;
 const visibleImagePoint = point => reliable(point) && inFrame(point) ? point : null;
 
-function endpointPoint(points, endpoint, predicate) {
-  const read = (index) => predicate(points[index]) ? points[index] : null;
-  if (endpoint !== shoulders && endpoint !== hips) return read(endpoint);
-  const a = read(endpoint[0]), b = read(endpoint[1]);
+function imageEndpoint(points, endpoint) {
+  if (endpoint !== shoulders && endpoint !== hips) return visibleImagePoint(points[endpoint]);
+  const a = visibleImagePoint(points[endpoint[0]]), b = visibleImagePoint(points[endpoint[1]]);
   return a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: a.z / 2 + b.z / 2 } : null;
 }
 
@@ -44,15 +37,15 @@ function endpointPoint(points, endpoint, predicate) {
 export function readBodyImageSegment(observation, { from, to }) {
   const points = observation.landmarks.image;
   if (points.length !== LANDMARK_COUNT) return null;
-  const a = endpointPoint(points, from, visibleImagePoint), b = endpointPoint(points, to, visibleImagePoint);
+  const a = imageEndpoint(points, from), b = imageEndpoint(points, to);
   return a && b && (a.x !== b.x || a.y !== b.y) ? [a, b] : null;
 }
 
 function readWorldSegment(observation, { from, to }) {
   const points = observation.landmarks.world;
   if (points?.length !== LANDMARK_COUNT) return null;
-  const a = endpointPoint(points, from, reliable), b = endpointPoint(points, to, reliable);
-  if (!a || !b) return null;
+  const a = points[from], b = points[to];
+  if (!reliable(a) || !reliable(b)) return null;
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
   const span = Math.hypot(dx, dy, dz);
   return Number.isFinite(span) && span >= MIN_WORLD_SPAN ? { a, dx, dy, dz, span } : null;
