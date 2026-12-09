@@ -538,6 +538,99 @@ try {
     });
   }
   assert.equal(regressions.length, 0, 'T21 round 2 browser regressions');
+
+  async function fixtureContextListeners(page) {
+    const cdp = await page.context().newCDPSession(page);
+    const sources = new Map();
+    cdp.on('Debugger.scriptParsed', event => sources.set(event.scriptId, event.url));
+    try {
+      await cdp.send('Debugger.enable');
+      const { result } = await cdp.send('Runtime.evaluate', { expression: 'document.querySelector("canvas")' });
+      const { listeners } = await cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId });
+      return listeners.filter(listener => /^webglcontext/.test(listener.type) &&
+        sources.get(listener.scriptId)?.endsWith('/anatomy/dev-fixture-controls.mjs')).map(listener => listener.type);
+    } finally { await cdp.detach(); }
+  }
+
+  async function nativeDispatchCase(kind, ordering, capture) {
+    const name = kind + ' ' + ordering + (capture ? ' capture' : '');
+    const page = await open('ready');
+    try {
+      const enter = async () => {
+        await button(page, 'Enable anatomy controls').press('Enter');
+        await radio(page, 'Anatomy').click();
+      };
+      await page.evaluate(() => {
+        const f = window.fixture;
+        f.nativeEvents = [];
+        const canvas = document.querySelector('canvas');
+        for (const type of ['webglcontextlost', 'webglcontextrestored']) {
+          canvas.addEventListener(type, event => { if (event.isTrusted) f.nativeEvents.push(event); });
+        }
+      });
+      const install = () => page.evaluate(({ kind, capture }) => {
+        const f = window.fixture;
+        document.querySelector('canvas').addEventListener(kind === 'loss' ? 'webglcontextlost' : 'webglcontextrestored', event => {
+          f.hostOrder = { trusted: event.isTrusted, lostAtEntry: f.isLost(), canceledAtEntry: event.defaultPrevented };
+          if (kind === 'repeat') f.hostOrder.reloss = f.loseContext() && f.isLost();
+          f.destroy();
+          f.hostOrder.remounted = f.remount();
+        }, { capture, once: true });
+      }, { kind, capture });
+      if (ordering === 'earlier') await install();
+      await enter();
+      if (ordering === 'later') await install();
+      assert.equal(await page.evaluate(() => window.fixture.loseContext()), true);
+      await page.waitForFunction(() => window.fixture.nativeEvents.length === 1);
+      if (kind === 'repeat') {
+        assert.deepEqual(await loss(page), { trusted: true, canceled: true });
+        await page.evaluate(() => window.fixture.restoreContext());
+        await page.waitForFunction(() => window.fixture.nativeEvents.length === 3);
+      }
+      const observed = await page.evaluate(() => {
+        const f = window.fixture;
+        return { events: f.nativeEvents.map(event => [event.type, event.defaultPrevented]),
+          host: f.hostOrder, counts: [f.requests, f.painted.length], disposals: f.disposals,
+          hidden: document.querySelector('canvas').hidden };
+      });
+      const listeners = await fixtureContextListeners(page);
+      console.log('round 3 ' + name, JSON.stringify({ ...observed, listeners }));
+      assert.deepEqual(observed.host, kind === 'repeat'
+        ? { trusted: true, lostAtEntry: false, canceledAtEntry: false, reloss: true, remounted: true }
+        : { trusted: true, lostAtEntry: true, canceledAtEntry: ordering === 'later', remounted: true });
+      assert.deepEqual(observed.counts, [1, 1], 'the host callback must not paint or acquire');
+      assert.deepEqual(observed.disposals, [1, 1, 1]);
+      assert.equal(observed.hidden, true);
+      const lost = ['webglcontextlost', true];
+      const restored = ['webglcontextrestored', false];
+      assert.deepEqual(observed.events, kind === 'repeat' ? [lost, restored, lost] : [lost]);
+      assert.deepEqual(listeners, [], 'no cancellation or writer listener remains after dispatch in the inactive replacement');
+      await page.evaluate(() => window.fixture.restoreContext());
+      // A shared restored flag can still reflect the first restoration in a repeat case.
+      await page.waitForFunction(count => window.fixture.nativeEvents.length === count,
+        kind === 'repeat' ? 4 : 2, { timeout: 5000 });
+      assert.deepEqual(await page.evaluate(() => {
+        const f = window.fixture;
+        return [f.nativeEvents.at(-1).type, f.isLost(), f.requests, f.painted.length];
+      }), ['webglcontextrestored', false, 1, 1]);
+      assert.equal(await page.locator('canvas').isVisible(), false);
+      await enter();
+      assert.deepEqual(await pixel(page), { alpha: 64, opacity: .25, mask: null });
+      assert.equal(await page.evaluate(() => window.fixture.sameContext()), true);
+      assert.deepEqual(await page.evaluate(() => [window.fixture.requests, window.fixture.painted.length]), [2, 2]);
+      console.log('PASS round 3 ' + name + ': canceled native loss, same context after explicit re-entry');
+    } catch (error) {
+      console.error('FAIL round 3 ' + name + ': ' + error.message);
+      regressions.push(error);
+    } finally { await finish(page); }
+  }
+
+  for (const kind of ['loss', 'repeat']) {
+    await nativeDispatchCase(kind, 'earlier', false);
+    await nativeDispatchCase(kind, 'earlier', true);
+    await nativeDispatchCase(kind, 'later', false);
+  }
+  assert.equal(regressions.length, 0, 'T21 round 3 browser regressions');
   assert.deepEqual(errors, []);
   assert.deepEqual(offOrigin, []);
   console.log('PASS no console/page errors, off-origin requests, or media attempts');

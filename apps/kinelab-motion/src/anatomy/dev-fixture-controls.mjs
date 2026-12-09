@@ -7,12 +7,55 @@ const DEFAULT_APPEARANCE = Object.freeze({ opacity: .5, revealMode: 'xray', spli
 const REVEAL = Object.freeze({ xray: 'X-ray', solid: 'Solid', split: 'Split', lens: 'Manual lens' });
 const MANUAL_RADIUS = .2; // Fraction of the shorter projected source axis, not a fit adjustment.
 
-// No closure over a writer or panel: this only finishes a pending native
-// notification on this canvas. A synthetic event must not consume it.
-function cancelPendingLoss(event) {
-  if (!event.isTrusted || event.target !== event.currentTarget) return;
-  event.preventDefault();
-  event.currentTarget.removeEventListener('webglcontextlost', cancelPendingLoss);
+// Cancellation has a canvas lifetime, not a writer lifetime. Keep the
+// original registration if retirement races a native dispatch or loss cycle.
+const lossObservers = new WeakMap();
+
+function observeCanvasLoss(canvas) {
+  const previous = lossObservers.get(canvas);
+  if (previous) {
+    previous.resume();
+    return previous;
+  }
+  let context, canceledLoss;
+  let retired = false;
+  const observer = {
+    observe(acquired) { context = acquired; },
+    resume() { retired = false; },
+    retire() { retired = true; },
+    finishRetirement() {
+      // A prior canceled loss alone does not prove that this is the same
+      // cycle: an earlier restore listener may already have triggered loss.
+      // The in-flight canceled event, a live context, or subsequent native
+      // notification can settle the obligation without a timing guess.
+      if (canceledLoss?.currentTarget === canvas || !context?.isContextLost()) disconnect();
+    },
+  };
+  lossObservers.set(canvas, observer);
+  canvas.addEventListener('webglcontextlost', cancelLoss);
+  canvas.addEventListener('webglcontextrestored', restored);
+  return observer;
+
+  function cancelLoss(event) {
+    if (!event.isTrusted || event.target !== canvas) return;
+    event.preventDefault();
+    canceledLoss = event;
+    if (retired) disconnect();
+  }
+
+  function restored(event) {
+    if (!event.isTrusted || event.target !== canvas) return;
+    canceledLoss = undefined;
+    if (retired && !context?.isContextLost()) disconnect();
+  }
+
+  function disconnect() {
+    if (lossObservers.get(canvas) !== observer) return;
+    lossObservers.delete(canvas);
+    canvas.removeEventListener('webglcontextlost', cancelLoss);
+    canvas.removeEventListener('webglcontextrestored', restored);
+    context = canceledLoss = undefined;
+  }
 }
 
 /**
@@ -38,11 +81,9 @@ export function mountDevelopmentFixtureControls(host, options) {
   let working = false;
   let retiring = false;
   let interrupted = false;
-  let listening = false;
-  let context;
-  let lossNotified = false;
+  let lossObserver;
   const fixtureLifecycle = {
-    observeContext(acquired) { context = acquired; },
+    observeContext(acquired) { lossObserver.observe(acquired); },
     withLossCleanup(cleanup) {
       if (working) cleanup();
       else withCanvas(cleanup);
@@ -90,25 +131,16 @@ export function mountDevelopmentFixtureControls(host, options) {
   function disposeSurface() {
     const previous = surface;
     surface = null;
-    try { previous?.clear(); } catch { /* Hide and dispose even if the canvas cannot clear. */ }
-    finally {
-      // A disposer can itself lose the context, synchronously notifying us
-      // or leaving the notification pending. Decide the handoff after it runs.
-      try { previous?.dispose(); } finally { detachContextListeners(); }
-    }
-  }
-
-  function detachContextListeners() {
-    if (!listening) return;
-    listening = false;
+    const observer = lossObserver;
+    // Unsubscribe the UI now, but leave the independent canceller in place
+    // through disposal: a disposer can itself trigger loss.
+    lossObserver = undefined;
+    observer?.retire();
     try {
-      if (context?.isContextLost() && !lossNotified) canvas.addEventListener('webglcontextlost', cancelPendingLoss);
-    } finally {
-      canvas.removeEventListener('webglcontextlost', onContextLost);
-      canvas.removeEventListener('webglcontextrestored', onContextRestored);
-      context = undefined;
-      lossNotified = false;
-    }
+      if (observer) canvas.removeEventListener('webglcontextlost', onContextLost);
+      previous?.clear();
+    } catch { /* Hide and dispose even if the canvas cannot clear. */ }
+    finally { try { previous?.dispose(); } finally { observer?.finishRetirement(); } }
   }
 
   function hide(state) {
@@ -123,16 +155,8 @@ export function mountDevelopmentFixtureControls(host, options) {
     hide(state);
   }
 
-  function onContextRestored(event) {
-    if (event.isTrusted && event.target === canvas) lossNotified = false;
-  }
-
   function onContextLost(event) {
-    if (event.target !== canvas) return;
-    if (event.isTrusted) lossNotified = true;
-    else if (retiring || destroyed) return;
-    event.preventDefault();
-    if (retiring || destroyed) return;
+    if (event.target !== canvas || retiring || destroyed) return;
     // Keep the surface and its native restore listener. Restore does not draw;
     // a subsequent Retry is the only path back to the last applied settings.
     if (working) {
@@ -153,11 +177,10 @@ export function mountDevelopmentFixtureControls(host, options) {
 
   function apply(next) {
     try {
-      if (!listening) {
-        listening = true;
-        canvas.addEventListener('webglcontextlost', onContextLost);
+      if (!lossObserver) {
+        lossObserver = observeCanvasLoss(canvas);
         if (!live()) return;
-        canvas.addEventListener('webglcontextrestored', onContextRestored);
+        canvas.addEventListener('webglcontextlost', onContextLost);
         if (!live()) return;
       }
       const acquire = !surface;

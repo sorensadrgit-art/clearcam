@@ -516,7 +516,11 @@ test('T21 round 1: the live status reports actual fallback transitions without s
 
 const lossEvent = (f, trusted = true) => {
   const loss = modeledEvent('webglcontextlost', trusted, {}, true);
-  f.canvas.dispatchEvent(loss);
+  let dispatching = true;
+  // Node's EventTarget clears currentTarget after the first listener. Model
+  // the DOM dispatch boundary so later same-target callbacks see it too.
+  Object.defineProperty(loss, 'currentTarget', { get: () => dispatching ? f.canvas : null });
+  try { f.canvas.dispatchEvent(loss); } finally { dispatching = false; }
   return loss.defaultPrevented;
 };
 const restoreFixture = f => {
@@ -602,7 +606,7 @@ test('T21 round 2: a bridge does not intercept loss from a newly active same-can
   assert.match(status(f.host).textContent, /unavailable/i);
   assert.equal(lossEvent(f), true);
   assert.match(status(f.host).textContent, /could not/i, 'new owner still receives the notification');
-  assert.deepEqual(contextListeners(f), [1, 1], 'only the new binding listeners remain');
+  assert.deepEqual(contextListeners(f), [2, 1], 'only the shared observer and new UI listener remain');
   restoreFixture(f);
   assert.equal(f.gpu.draws.length, 1);
   press(f.button('Retry'));
@@ -683,6 +687,60 @@ test('T21 round 2: healthy and unavailable retirement leave no context listeners
     assert.equal(lossEvent(f), false);
     assert.deepEqual(f.host.children, [f.canvas]);
   }
+});
+
+for (const kind of ['loss', 'restored']) {
+  test(`T21 round 3: earlier native-style ${kind} callback can teardown and remount`, () => {
+    const f = fixtureControlsSetup();
+    const api = f.panel();
+    let replacement;
+    f.canvas.addEventListener(kind === 'loss' ? 'webglcontextlost' : 'webglcontextrestored', () => {
+      if (kind === 'restored') f.gpu.lost = true;
+      api.destroy();
+      replacement = f.panel();
+    }, { once: true });
+    f.enter();
+    f.gpu.lost = true;
+    if (kind === 'restored') {
+      assert.equal(lossEvent(f), true);
+      restoreFixture(f); // The earlier host callback causes loss before the fixture's restore observer.
+      assert.ok(replacement);
+    }
+    assert.equal(lossEvent(f), true);
+    assert.ok(replacement);
+    assert.ok(f.canvas.hidden);
+    assert.deepEqual(contextListeners(f), [0, 0]);
+    assert.deepEqual(f.gpu.materials.map(material => material.disposals), [1]);
+    assert.deepEqual(f.gpu.geometries.map(geometry => geometry.disposals), [1]);
+    assert.equal(f.gpu.disposals, 1);
+    restoreFixture(f);
+    assert.equal(f.gpu.draws.length, 1);
+    assert.equal(f.gpu.requests, 1);
+    f.enter();
+    assert.equal(f.gpu.draws.length, 2);
+    assert.equal(f.gpu.draws.at(-1).opacity, .25);
+    replacement.destroy();
+  });
+}
+
+test('T21 round 3: an already-notified retired loss leaves only cancellation observers until restore settles the cycle', () => {
+  const f = fixtureControlsSetup();
+  const api = f.panel();
+  f.enter();
+  f.gpu.lost = true;
+  assert.equal(lossEvent(f), true);
+  api.destroy();
+  assert.deepEqual(f.host.children, [f.canvas]);
+  assert.equal(f.gpu.disposals, 1);
+  // The lost bit alone cannot distinguish an old notification from a new
+  // pending one; passive restore settles that ambiguity without a writer.
+  assert.deepEqual(contextListeners(f), [1, 1]);
+  assert.equal(lossEvent(f, false), false);
+  restoreFixture(f);
+  assert.deepEqual(contextListeners(f), [0, 0]);
+  assert.equal(f.gpu.draws.length, 1);
+  assert.equal(f.gpu.requests, 1);
+  assert.ok(f.canvas.hidden);
 });
 
 function setup(options = {}) {
