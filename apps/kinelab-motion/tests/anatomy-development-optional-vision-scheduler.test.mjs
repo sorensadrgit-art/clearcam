@@ -28,7 +28,7 @@ const releaseOrder = rows => rows.map(({ id }) => id);
 
 function harness({ run, loadRuntime, mutateBytes } = {}) {
   const calls = { clocks: 0, take: [], release: [], fetch: [], runtime: [], build: [], detect: [], close: [], end: [] };
-  let time = 100;
+  let time = 100, clockHook;
   const vision = { origin, manifest: manifest(), reviewedManifest: manifest(),
     fetch(url) {
       const path = new URL(url).pathname.slice(1);
@@ -60,7 +60,13 @@ function harness({ run, loadRuntime, mutateBytes } = {}) {
       return loadRuntime ? loadRuntime(id, lease) : lease;
     },
   };
-  const options = { developmentFixture: true, vision, clock() { calls.clocks++; return time; } };
+  const options = { developmentFixture: true, vision, clock() {
+    calls.clocks++;
+    const hook = clockHook;
+    clockHook = undefined;
+    hook?.();
+    return time;
+  } };
   const adapter = createDevOptionalVisionScheduler(options);
   function frame(body, id = body.frameId) {
     const generated = { id, width: body.width, height: body.height, rgba: Uint8Array.of(id % 256, 64, 80, 255, 8, 16, 32, 255) };
@@ -71,7 +77,7 @@ function harness({ run, loadRuntime, mutateBytes } = {}) {
       return { body, frame: generated, dispose: released };
     } };
   }
-  return { adapter, options, calls, frame, at: now => { time = now; } };
+  return { adapter, options, calls, frame, at: now => { time = now; }, onClock: hook => { clockHook = hook; } };
 }
 
 async function pumpUntil(predicate, label) {
@@ -383,4 +389,145 @@ test('hide during handoff retires the transfer exactly once without starting eit
   assert.equal(adapter.offer(body, input.take), false, 'a retired resource cannot be transferred again');
   adapter.dispose();
   assert.deepEqual(calls.release, [input.generated]);
+});
+
+test('Round 1: terminal dispose requested from the tick clock stops queued work', timeout, async t => {
+  const { adapter, calls, frame, onClock } = harness();
+  t.after(() => adapter.dispose());
+  await start(adapter, FACE);
+  const one = sample(1, 100);
+  assert.equal(adapter.offer(one, frame(one).take), true);
+  onClock(() => adapter.dispose());
+  adapter.tick(FACE);
+  await turn();
+  assert.deepEqual({ status: adapter.status, detect: calls.detect, released: releaseOrder(calls.release), end: calls.end },
+    { status: 'off', detect: [], released: [1], end: [1] });
+});
+
+test('Round 1: a disposer requesting terminal stop during hide cannot reopen the lane', timeout, async t => {
+  const { adapter, calls, frame } = harness();
+  t.after(() => adapter.dispose());
+  await start(adapter, FACE);
+  const one = sample(1, 100);
+  const take = frame(one).take;
+  assert.equal(adapter.offer(one, body => {
+    const lease = take(body);
+    return { ...lease, dispose() { lease.dispose(); adapter.dispose(); } };
+  }), true);
+  adapter.tick({});
+  await pumpUntil(() => calls.end.length === 1, 'first runtime must retire');
+  adapter.tick(FACE);
+  await turn();
+  assert.deepEqual([adapter.status, calls.fetch.length, releaseOrder(calls.release)], ['off', 5, [1]]);
+});
+
+test('Round 1: loss reported by a throwing superseded disposer retracts the replacement', timeout, async t => {
+  const { adapter, calls, frame, at } = harness();
+  t.after(() => adapter.dispose());
+  await start(adapter, FACE);
+  const one = sample(1, 100), two = sample(2, 101), loss = sample(3, 102, 7, 'lost');
+  let nested;
+  const take = frame(one).take;
+  assert.equal(adapter.offer(one, body => {
+    const lease = take(body);
+    return { ...lease, dispose() {
+      lease.dispose();
+      at(102);
+      nested = adapter.offer(loss);
+      throw new Error('generated disposer failed after notifying loss');
+    } };
+  }), true);
+  at(101);
+  adapter.offer(two, frame(two).take);
+  assert.equal(nested, false);
+  assert.deepEqual(releaseOrder(calls.release), [1, 2], 'both revoked transfers retire before any cadence tick');
+  adapter.tick(FACE);
+  await turn();
+  assert.deepEqual(calls.detect, []);
+  assert.equal(adapter.read('face', two), null);
+});
+
+for (const [now, expected] of [[199, [['face', 1], ['hand', 2]]],
+  [200, [['face', 1], ['face', 2], ['hand', 2]]]]) {
+  test(`Round 1: supersession preserves real starts and does not charge stale Hand at ${now} ms`, timeout, async t => {
+    const blocked = Promise.withResolvers();
+    const { adapter, calls, frame, at } = harness({ run: (source, value) => value.id === 1 && source === 'face'
+      ? blocked.promise : source === 'face' ? face() : hand() });
+    t.after(() => { blocked.resolve(face()); adapter.dispose(); });
+    await start(adapter, BOTH);
+    const one = sample(1, 100), two = sample(2, now);
+    assert.equal(adapter.offer(one, frame(one).take), true);
+    adapter.tick(BOTH);
+    await pumpUntil(() => calls.detect.length === 1, 'Face did not borrow the frame');
+    at(now);
+    assert.equal(adapter.offer(two, frame(two).take), true);
+    assert.deepEqual(calls.release, [], 'stale in-flight frame is still borrowed');
+    blocked.resolve(face());
+    await turn();
+    assert.deepEqual(calls.detect.map(row => [row.source, row.frame.id]), [['face', 1]]);
+    adapter.tick(BOTH);
+    await turn();
+    assert.deepEqual(calls.detect.map(row => [row.source, row.frame.id]), expected);
+    assert.equal(adapter.read('hand', two)?.frameId, 2);
+    assert.deepEqual(releaseOrder(calls.release), [1, 2]);
+    assert.equal(calls.runtime.length, 1, 'supersession does not restart the provider');
+  });
+}
+
+test('Round 1: a loss immediately cancels the exact queued lease before cadence is due', timeout, async t => {
+  const { adapter, calls, frame, at } = harness();
+  t.after(() => adapter.dispose());
+  await start(adapter, FACE);
+  const one = sample(1, 100), two = sample(2, 110), loss = sample(3, 111, 7, 'lost');
+  assert.equal(adapter.offer(one, frame(one).take), true);
+  adapter.tick(FACE);
+  await turn();
+  at(110);
+  assert.equal(adapter.offer(two, frame(two).take), true);
+  at(111);
+  assert.equal(adapter.offer(loss), false);
+  assert.deepEqual(releaseOrder(calls.release), [1, 2]);
+  adapter.tick(FACE);
+  await turn();
+  assert.equal(calls.detect.length, 1);
+  assert.equal(adapter.read('face', one), null);
+});
+
+test('Round 1: hide and re-show preserve the same-token Body watermark', timeout, async t => {
+  const { adapter, calls, frame, at } = harness();
+  t.after(() => adapter.dispose());
+  await start(adapter, FACE);
+  const one = sample(1, 100), two = sample(2, 110), loss = sample(3, 111, 7, 'lost');
+  assert.equal(adapter.offer(one, frame(one).take), true);
+  adapter.tick(FACE);
+  await turn();
+  at(110);
+  assert.equal(adapter.offer(two), false);
+  at(111);
+  assert.equal(adapter.offer(loss), false);
+  adapter.tick({});
+  adapter.tick(FACE);
+  await pumpUntil(() => adapter.status === 'ready', 're-show did not finish');
+  at(200);
+  adapter.tick(FACE);
+  assert.equal(adapter.offer(two, frame(two).take), false, 'stale Body cannot acquire a second lease');
+  assert.deepEqual(releaseOrder(calls.take), [1]);
+  adapter.tick(FACE);
+  await turn();
+  assert.equal(calls.detect.length, 1);
+  assert.equal(adapter.read('face', two), null);
+});
+
+test('Round 1: rejected native async handoff is contained and never transfers a frame', timeout, async t => {
+  const { adapter, calls, frame } = harness();
+  t.after(() => adapter.dispose());
+  await start(adapter, FACE);
+  const one = sample(1, 100);
+  assert.equal(adapter.offer(one, async () => { throw new Error('invalid asynchronous fixture handoff'); }), false);
+  await turn();
+  assert.deepEqual(calls.release, []);
+  assert.equal(adapter.offer(one, frame(one).take), true);
+  adapter.tick(FACE);
+  await turn();
+  assert.equal(adapter.read('face', one)?.frameId, 1);
 });

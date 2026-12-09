@@ -52,23 +52,43 @@ export function createDevOptionalVisionScheduler(options) {
   let disposed = false, transitioning = false, transferring = false;
   let owner, scheduler, releases;
   let latest = null, face = null, hand = null;
+  let scheduled = null, enabled = false;
 
-  function clear() { latest = face = hand = null; }
+  function clearResults() { face = hand = null; }
 
   function release(frame) {
+    if (scheduled?.frame === frame) scheduled = null;
     const dispose = releases.get(frame);
     releases.delete(frame); // Fence ownership before invoking producer cleanup.
     return dispose?.();
   }
 
+  function disableVision() {
+    if (!enabled) return;
+    enabled = false; // A producer callback can request terminal stop during cleanup.
+    owner.disable();
+  }
+
+  function cancelSuperseded() {
+    if (!scheduled || scheduled.body === latest) return;
+    scheduled = null;
+    // One Body owns both sources' work. A same-token scheduler reset retires
+    // that exact pending Body and fences unstarted siblings of the borrowed
+    // Body before cadence is charged. It preserves both last-start clocks,
+    // the admitted Body watermark and the borrow until settlement.
+    scheduler.reset(token);
+    // Reset emptied the slot. Restore demand only; dispatch still needs an
+    // external tick after an owned frame is admitted.
+    if (active) scheduler.tick(DEMAND[active]);
+  }
+
   function createLane() {
     owner = createOptionalVisionOwner(data(options, 'vision'));
     releases = new WeakMap();
-    scheduler = createScheduler({ clock, disposeFrame: release,
-      run: (source, input) => input.body === latest ? owner.run(source, input) : null,
+    scheduler = createScheduler({ clock, disposeFrame: release, run: owner.run,
       onObservation(observation) {
-        // Underlying scheduler has already checked freshness and activation. A
-        // newer core offer might also have superseded the running observation.
+        // The scheduler checks freshness and its phase. A caller clock can
+        // report a newer Body inside that check; never publish against it.
         if (!latest || observation.frameId !== latest.frameId || observation.timeMs !== latest.timeMs) return;
         if (observation.source === 'face') face = observation;
         else hand = observation;
@@ -81,46 +101,61 @@ export function createDevOptionalVisionScheduler(options) {
     if (disposed || transitioning || token === null) return;
     transitioning = true;
     try {
+      const entered = phase;
       const demand = (data(flags, 'face') === true ? FACE : 0) | (data(flags, 'hand') === true ? HAND : 0);
+      if (phase !== entered) return;
       const before = visibility;
       if (demand !== before) phase++;
       visibility = demand;
       if (!demand) {
         active = 0;
-        clear();
+        clearResults();
         if (before) {
-          scheduler.tick(DEMAND[0]);
-          owner.disable();
+          scheduler?.tick(DEMAND[0]);
+          disableVision();
         }
         return;
       }
       if (!(demand & FACE)) face = null;
       if (!(demand & HAND)) hand = null;
+      const starting = phase;
       if (!scheduler) createLane();
+      if (phase !== starting) return;
       // The owner deliberately initializes BOTH pinned models on enable. The
       // scheduler gates inference by active source, not per-model downloads.
-      if (!before) void owner.enable(token);
+      if (!enabled) {
+        enabled = true;
+        void owner.enable(token);
+        if (phase !== starting) return;
+      }
       active = owner.status === 'ready' ? demand : 0;
       if (active) scheduler.tick(DEMAND[active]);
-    } finally { transitioning = false; }
+    } finally {
+      cancelSuperseded();
+      transitioning = false;
+    }
   }
 
   function offer(body, takeOwnedFrame) {
-    if (!active || transitioning || transferring) return false;
+    if (!active) return false;
+    const canTransfer = !transitioning && !transferring;
     const started = phase;
-    transferring = true;
+    if (canTransfer) transferring = true;
     try {
       const context = { sessionToken: token, nowMs: clock() };
       if (phase !== started || !isCurrentObservation(body, context) || body.source !== 'body') return false;
       if (body !== latest) {
-        // Even a new loss or missing handoff supersedes old output. Only the
-        // scheduler decides whether an owned frame enters its queue.
+        // Record a reentrant Body/loss even when nested acquisition is barred.
         if (latest && !isCurrentObservation(body, { ...context, previous: latest })) return false;
         latest = body;
-        face = hand = null;
+        clearResults();
       }
-      if (body.quality === 'lost' || typeof takeOwnedFrame !== 'function') return false;
+      if (!canTransfer || body.quality === 'lost' || typeof takeOwnedFrame !== 'function') return false;
       const lease = takeOwnedFrame(body);
+      if (lease instanceof Promise) {
+        void ignoreFailure(() => lease); // Synchronous contract: neither admit nor unpack the fulfillment.
+        return false;
+      }
       const frame = data(lease, 'frame');
       const close = data(lease, 'dispose');
       if (typeof close !== 'function' || !plainFrame(frame) || (claimedFrames ??= new WeakSet()).has(frame)) return false;
@@ -128,15 +163,27 @@ export function createDevOptionalVisionScheduler(options) {
       releases.set(frame, () => Reflect.apply(close, lease, []));
       let handedToScheduler = false;
       try {
-        if (data(lease, 'body') !== body || !matchesFixture(frame, body) || phase !== started) return false;
-        // From this point the scheduler retires the frame on all paths, including rejection.
+        if (data(lease, 'body') !== body || !matchesFixture(frame, body)) return false;
+        cancelSuperseded();
+        // Disposing the displaced frame can synchronously publish a newer
+        // Body, hide a source or stop the lane. Recheck before admission.
+        if (phase !== started || latest !== body) return false;
+        const packet = { body, frame };
+        // Preserve the exact existing slot if the scheduler rejects a retry
+        // of the same Body. The scheduler owns retirement of the retry.
+        if (!scheduled) scheduled = packet;
         handedToScheduler = true;
-        return scheduler.offer({ body, frame }) && phase === started;
+        return scheduler.offer(packet) && phase === started && latest === body;
       } finally {
         if (!handedToScheduler) void ignoreFailure(() => release(frame));
       }
     } catch { return false; }
-    finally { transferring = false; }
+    finally {
+      if (canTransfer) {
+        cancelSuperseded();
+        transferring = false;
+      }
+    }
   }
 
   function read(source, body) {
@@ -152,26 +199,28 @@ export function createDevOptionalVisionScheduler(options) {
   }
 
   function retire(nextToken, stop) {
+    const wasTransitioning = transitioning;
     transitioning = true;
     try {
       disposed = stop;
+      if (token !== nextToken) latest = null;
       token = nextToken;
       phase++;
-      const wasVisible = visibility;
       active = visibility = 0;
-      clear();
+      scheduled = null;
+      clearResults();
       if (stop) scheduler?.dispose();
       else scheduler?.reset(token);
-      if (wasVisible) owner.disable();
-    } finally { transitioning = false; }
+      disableVision();
+    } finally { transitioning = wasTransitioning; }
   }
 
   return Object.freeze({
     get status() { return visibility ? owner?.status ?? 'loading' : 'off'; },
     reset(nextToken) {
-      if (!disposed && !transitioning && Number.isSafeInteger(nextToken) && nextToken >= 0 && nextToken >= token) retire(nextToken, false);
+      if (!disposed && Number.isSafeInteger(nextToken) && nextToken >= 0 && nextToken >= token) retire(nextToken, false);
     },
     tick, offer, read,
-    dispose() { if (!disposed && !transitioning) retire(null, true); },
+    dispose() { if (!disposed) retire(null, true); },
   });
 }
