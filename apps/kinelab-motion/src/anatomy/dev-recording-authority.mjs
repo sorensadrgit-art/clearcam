@@ -124,7 +124,7 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
   const empty = { raw: null, highWaterMs: -1, rows: [], byId: new Map() };
   let cached = empty;
   let highest = -1;
-  let current = null;
+  const live = new Set();
 
   function load() {
     if (!ports) return result('unavailable');
@@ -180,19 +180,32 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
     return snapshot?.byId.get(row.binding.baseId) === row ? row : null;
   }
 
-  function getCapture(receipt) {
-    const state = current;
-    if (!state || receipt !== state.visualReceipt || !receipt || state.failure || state.phase === 'reserving') return null;
-    const { snapshot } = load();
-    return snapshot?.highWaterMs >= state.stamp && current === state ? state.capture : null;
+  function liveOf(receipt) {
+    if (!receipt) return null;
+    for (const state of live) if (state.receipt === receipt) return state;
+    return null;
   }
 
-  const replay = createDevelopmentReplay({ indexedDB: ports ? indexedDB : undefined, authority: {
+  function visualOf(receipt) {
+    if (!receipt) return null;
+    for (const state of live) if (state.visualReceipt === receipt) return state;
+    return null;
+  }
+
+  function getCapture(receipt) {
+    const state = visualOf(receipt);
+    if (!state || state.failure || state.phase === 'reserving') return null;
+    const { snapshot } = load();
+    return snapshot?.highWaterMs >= state.stamp && live.has(state) ? state.capture : null;
+  }
+
+  const replayAuthority = {
     getCapture, matchBase: base => {
       const row = matched(base);
       return row?.disk.visualMayExist ? row.binding : null;
     },
-  } });
+  };
+  const replay = createDevelopmentReplay({ indexedDB: ports ? indexedDB : undefined, authority: replayAuthority });
 
   function stop(state) {
     const recorder = state.recorder;
@@ -201,15 +214,14 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
   }
 
   function retire(state) {
-    if (current === state) current = null;
-    if (state.lease) replay.revoke(state.lease);
+    live.delete(state);
+    if (state.lease) (state.visual ?? replay).revoke(state.lease);
     try { stop(state); } catch { /* Unavailable telemetry clock; there is no media to release. */ }
   }
 
   async function reserve(options) {
     if (!hasRecordingGrant(options)) return result('skipped');
     if (!ports) return result('unavailable');
-    if (current) return result('busy');
     const exerciseId = ownValue(options, 'exerciseId') ?? 'free';
     const wantsVisual = ownValue(options, 'visualReplay') === true;
     if (!label(exerciseId)) return result('invalid');
@@ -220,10 +232,10 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
     if (!validBaseId(baseId) || !Number.isFinite(recorder.startTimeMs)) { retire({ recorder }); return result('invalid'); }
     const stamp = stampOf(baseId);
     const state = { recorder, stamp, phase: 'reserving', lastTime: 0, frameUnits: 2 };
-    current = state;
+    live.add(state);
 
     const reservation = await exclusive(() => {
-      if (current !== state) return result('stale');
+      if (!live.has(state)) return result('stale');
       const loaded = load();
       if (!loaded.snapshot) return loaded;
       const { highWaterMs, rows } = loaded.snapshot;
@@ -236,15 +248,18 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
       state.capture = Object.freeze({ baseId, captureId: token('cap', stamp, uuid) });
       return result('reserved');
     });
-    if (current !== state) return result('stale');
+    if (!live.has(state)) return result('stale');
     if (reservation.status !== 'reserved') { retire(state); return reservation; }
 
     state.phase = 'recording';
     state.receipt = opaque();
     state.visualStatus = 'skipped';
     if (wantsVisual) {
+      state.visual = createDevelopmentReplay({
+        indexedDB: ports ? indexedDB : undefined, authority: replayAuthority,
+      });
       state.visualReceipt = opaque();
-      const started = replay.begin({ ...GRANT, receipt: state.visualReceipt });
+      const started = state.visual.begin({ ...GRANT, receipt: state.visualReceipt });
       state.lease = started.lease;
       state.visualStatus = started.status;
     }
@@ -253,14 +268,14 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
 
   function failFrame(state, failure) {
     state.failure = failure;
-    if (state.lease) replay.revoke(state.lease);
+    if (state.lease) (state.visual ?? replay).revoke(state.lease);
     stop(state);
     return failure;
   }
 
   function recordFrame(receipt, input) {
-    const state = current;
-    if (!receipt || state?.receipt !== receipt || state.phase !== 'recording') return 'stale';
+    const state = liveOf(receipt);
+    if (!state || state.phase !== 'recording') return 'stale';
     if (state.failure) return state.failure;
     if (state.collecting) return 'busy';
     const recorder = state.recorder;
@@ -276,21 +291,21 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
           (timestampMs !== undefined && (!Number.isFinite(timestampMs) || timestampMs < 0))) return failFrame(state, 'invalid');
       recorder.recordFrame({ landmarks, angles, rawAngles, timestampMs, phase: ownValue(input, 'phase'),
         status: ownValue(input, 'status'), reps: ownValue(input, 'reps') });
-      if (current !== state) return 'stale';
+      if (!live.has(state)) return 'stale';
       const frame = recorder.frames.at(-1);
       if (!frame || !validFrame(frame, state.lastTime)) return failFrame(state, 'invalid');
       state.frameUnits += JSON.stringify(frame).length + 1;
       if (state.frameUnits > MAX_BASE_UNITS) return failFrame(state, 'full');
       state.lastTime = frame.timeMs;
       return 'accepted';
-    } catch { return current === state ? failFrame(state, 'invalid') : 'stale'; }
+    } catch { return live.has(state) ? failFrame(state, 'invalid') : 'stale'; }
     finally { state.collecting = false; }
   }
 
   function offerVisual(receipt, elapsedNowMs, produce) {
-    const state = current;
-    if (!receipt || state?.receipt !== receipt || state.phase !== 'recording' || state.failure || !state.lease) return 'stale';
-    return replay.offer(state.lease, elapsedNowMs, produce);
+    const state = liveOf(receipt);
+    if (!state || state.phase !== 'recording' || state.failure || !state.lease) return 'stale';
+    return state.visual.offer(state.lease, elapsedNowMs, produce);
   }
 
   function commit(state, stopped) {
@@ -303,7 +318,7 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
     if (!validBase(base)) return result('invalid');
     if (JSON.stringify(base).length > MAX_BASE_UNITS) return result('full');
     return exclusive(() => {
-      if (current !== state) return result('stale');
+      if (!live.has(state)) return result('stale');
       const loaded = load();
       if (!loaded.snapshot) return loaded;
       const { highWaterMs, byId, rows } = loaded.snapshot;
@@ -323,8 +338,8 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
   }
 
   async function finalize(receipt) {
-    const state = current;
-    if (!receipt || state?.receipt !== receipt || state.phase !== 'recording') return result('stale');
+    const state = liveOf(receipt);
+    if (!state || state.phase !== 'recording') return result('stale');
     if (state.collecting) return result('busy');
     // Close both app input routes now. The native finish alone retains the private
     // receipt until it can recheck the verified base through transaction completion.
@@ -332,7 +347,7 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
     try {
       const saving = Promise.resolve(commit(state, stop(state)));
       const finishing = state.lease
-        ? replay.finish(state.lease, saving.then(outcome => outcome.baseRecord ?? null)).catch(() => 'unavailable')
+        ? state.visual.finish(state.lease, saving.then(outcome => outcome.baseRecord ?? null)).catch(() => 'unavailable')
         : state.visualStatus;
       const [saved, visualStatus] = await Promise.all([saving, finishing]);
       if (saved.status === 'saved' && !matched(saved.baseRecord)) return { status: 'unverified', visualStatus };
@@ -342,9 +357,14 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
   }
 
   function cancel(receipt) {
-    const state = current;
-    if (!state || (receipt !== undefined && receipt !== state.receipt)) return 'stale';
-    retire(state);
+    if (receipt !== undefined) {
+      const state = liveOf(receipt);
+      if (!state) return 'stale';
+      retire(state);
+      return 'canceled';
+    }
+    if (!live.size) return 'stale';
+    for (const state of [...live]) retire(state);
     return 'canceled';
   }
 
