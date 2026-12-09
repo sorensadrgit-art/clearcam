@@ -198,8 +198,10 @@ function validateFaces(polygons, vertices) {
   const triangles = new Set();
   const used = new Set();
   const faces = [];
-  let volume6 = 0;
+  const neighbors = polygons.map(() => []);
+  const faceVolumes = [];
   for (const polygon of polygons) {
+    const faceIndex = faces.length;
     const face = studyList(polygon, 3, 3);
     if (!face || new Set(face).size !== 3 || face.some((v) => !Number.isInteger(v) || v < 0 || v >= vertices.length)) return null;
     const key = [...face].sort((a, b) => a - b).join(',');
@@ -210,23 +212,47 @@ function validateFaces(polygons, vertices) {
     const v = c.map((n, i) => n - a[i]);
     const normal = u.map((_, i) => u[(i + 1) % 3] * v[(i + 2) % 3] - u[(i + 2) % 3] * v[(i + 1) % 3]);
     if (Math.hypot(...normal) < 1e-6) return null;
-    volume6 += a.reduce((sum, n, i) => sum + n * normal[i], 0);
+    faceVolumes.push(a.reduce((sum, n, i) => sum + n * normal[i], 0));
     for (let i = 0; i < 3; i += 1) {
       const start = face[i];
       const end = face[(i + 1) % 3];
       used.add(start);
       const edge = `${Math.min(start, end)}:${Math.max(start, end)}`;
       const direction = start < end ? 1 : -1;
-      if (!edges.has(edge)) edges.set(edge, direction);
-      else if (edges.get(edge) === -direction) edges.set(edge, 0);
-      else return null;
+      const first = edges.get(edge);
+      if (!first) edges.set(edge, { faceIndex, direction });
+      else if (first.direction === -direction) {
+        first.direction = 0;
+        neighbors[faceIndex].push(first.faceIndex);
+        neighbors[first.faceIndex].push(faceIndex);
+      } else return null;
     }
     faces.push(face);
   }
-  // Reject open, inconsistent, or flat surfaces before projection. This does
-  // not establish anatomical accuracy or general mesh topology guarantees.
-  return used.size === vertices.length && volume6 > 1e-6 && [...edges.values()].every((direction) => direction === 0)
-    ? faces : null;
+  if (used.size !== vertices.length || [...edges.values()].some(({ direction }) => direction !== 0)) return null;
+
+  // Opposite edge pairs close each shell, but don't establish its orientation.
+  // Check volume per edge-connected shell so another shell can't mask bad winding
+  // or flatness. Sharing a vertex alone does not connect shells. This is not a
+  // general mesh-topology or anatomical-accuracy check.
+  const visited = new Set();
+  for (let i = 0; i < faces.length; i += 1) {
+    if (visited.has(i)) continue;
+    let volume6 = 0;
+    const pending = [i];
+    visited.add(i);
+    while (pending.length) {
+      const index = pending.pop();
+      volume6 += faceVolumes[index];
+      for (const neighbor of neighbors[index]) {
+        if (visited.has(neighbor)) continue;
+        visited.add(neighbor);
+        pending.push(neighbor);
+      }
+    }
+    if (!(volume6 > 1e-6)) return null;
+  }
+  return faces;
 }
 
 export function bindStudyProjector(meshes, catalog, routes) {
