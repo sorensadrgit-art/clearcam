@@ -1,6 +1,7 @@
 import { ANGLE_DEFINITIONS } from '../biomechanics/angle-calculations.mjs';
 import { SessionRecorder } from '../sessions/session-recorder.mjs';
-import { validBaseId } from './anatomy-session-store.mjs';
+import { sameCapture, validBaseId } from './anatomy-session-store.mjs';
+import { createDevPrivacyControls } from './dev-privacy-controls.mjs';
 import { createDevelopmentReplay } from './dev-replay-runtime.mjs';
 import { hasRecordingGrant, MAX_VISUAL_TIME_MS, ownValue } from './visual-frame.mjs';
 
@@ -121,10 +122,14 @@ function injectedPorts(localPreview, storage, lockManager, crypto) {
 export function createDevRecordingAuthority({ localPreview, storage, lockManager, crypto, indexedDB } = {}) {
   const ports = injectedPorts(localPreview, storage, lockManager, crypto);
   const brands = new WeakMap();
+  const privacy = createDevPrivacyControls();
   const empty = { raw: null, highWaterMs: -1, rows: [], byId: new Map() };
   let cached = empty;
   let highest = -1;
   const live = new Set();
+  const visualDbAvailable = () => {
+    try { return typeof indexedDB?.open === 'function'; } catch { return false; }
+  };
 
   function load() {
     if (!ports) return result('unavailable');
@@ -207,6 +212,13 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
   };
   const replay = createDevelopmentReplay({ indexedDB: ports ? indexedDB : undefined, authority: replayAuthority });
 
+  function dropVisual(state) {
+    if (!state?.lease) return;
+    try { (state.visual ?? replay).revoke(state.lease); } catch { /* fail closed; stock path continues */ }
+    state.lease = null;
+    state.visualStatus = 'revoked';
+  }
+
   function stop(state) {
     const recorder = state.recorder;
     state.recorder = null;
@@ -263,6 +275,7 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
       state.lease = started.lease;
       state.visualStatus = started.status;
     }
+    privacy.remember(state.receipt, state.capture, wantsVisual);
     return { status: 'reserved', receipt: state.receipt, startTimeMs: recorder.startTimeMs, visualStatus: state.visualStatus };
   }
 
@@ -413,7 +426,59 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
     return removed.status;
   }
 
+  function reportStatus(receipt) {
+    try {
+      if (!ports) return result('unavailable');
+      return privacy.status(receipt);
+    } catch { return result('unavailable'); }
+  }
+
+  function revokeVisual(receipt) {
+    try {
+      if (!ports) return 'unavailable';
+      const found = privacy.lookup(receipt);
+      if (found.status !== 'owned') return found.status;
+      dropVisual(liveOf(receipt));
+      privacy.setConsent(receipt, false);
+      return 'revoked';
+    } catch { return 'unavailable'; }
+  }
+
+  async function erase(receipt) {
+    try {
+      if (!ports) return 'unavailable';
+      const found = privacy.lookup(receipt);
+      if (found.status !== 'owned') return found.status;
+      if (found.record.erased) return 'missing';
+      const state = liveOf(receipt);
+      if (state) {
+        dropVisual(state);
+        privacy.setConsent(receipt, false);
+        if (!visualDbAvailable()) return 'unavailable';
+        privacy.markErased(receipt);
+        return 'removed';
+      }
+      if (!visualDbAvailable()) return 'unavailable';
+      const loaded = read(found.record.baseId);
+      if (loaded.status !== 'loaded') return loaded.status === 'missing' ? 'missing' : 'unavailable';
+      const binding = matched(loaded.baseRecord)?.binding;
+      if (!binding) return 'unbound';
+      if (!sameCapture(binding, found.record)) return 'mismatch';
+      let cleanup;
+      try { cleanup = await replay.delete({ ...GRANT, confirmed: true, baseRecord: loaded.baseRecord }); }
+      catch { return 'unavailable'; }
+      if (cleanup === 'removed') {
+        privacy.markErased(receipt);
+        return 'removed';
+      }
+      if (cleanup === 'missing' || cleanup === 'unbound') return 'missing';
+      if (cleanup === 'mismatch') return 'mismatch';
+      return 'unavailable';
+    } catch { return 'unavailable'; }
+  }
+
   return Object.freeze({ reserve, recordFrame, offerVisual, finalize, cancel, read, list, delete: remove,
+    status: reportStatus, revoke: revokeVisual, erase,
     matchBase: base => matched(base)?.binding ?? null,
     replay: Object.freeze({ open: replay.open, seek: replay.seek, revoke: replay.revoke }),
   });
