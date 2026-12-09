@@ -5,8 +5,8 @@
 ## Candidate
 
 - Branch: `feat/kinelab-anatomy-development`
-- SHA (code, Study/placement/replay + dormant Pose B1 sources): `64f7c804ce8232fdcb5b855aae2fc6023b18d57d`
-- This file and the execution ledger ride a following docs-only commit on the same branch.
+- Latest verified code checkpoint: `01303594348319d6123a92a254e38613a6f0b188` (reviewed dormant T20 fixture plus guarded draw, context readiness and T16 provenance); the [T01–T36 execution ledger](kinelab-anatomy/IMPLEMENTATION-EXECUTION-LEDGER.md) indexes preceding work.
+- Candidate verification: 1098/1098 serial Motion on Node 24.23.0 and 26.12.1; frozen stock benchmark matched on both. Stock two-argument `detectForVideo` unchanged. The previous remote tip was `bc68da04cc87dc5858e3dab9405e3ce35fea2a29`.
 - Fork: `sorensadrgit-art/clearcam`
 - Production `main`: **moved** to `565a8c3e9f30e9aceffc7be13b63bb1fd4d1259a` when GitHub user `sorensadrgit-art` merged draft PR **#19** at 2026-12-09T02:54:22Z. Hermes did not merge, force-push, or deploy. Do not treat that merge as a release. T36 remains HOLD. Formal acceptances remain 0/36. Do not open further PRs against `main`.
 - Formal acceptance: 0/36. Strict software gate still **6/36**. Isolated sources on the candidate are not a finished product.
@@ -22,7 +22,10 @@
 
 ## Next eligible software
 
-Do not wire Pose into `app.mjs`. Do not merge PR #21. Do not target `main`. Leave placement/replay unwired. T36 HOLD.
+- **T15** — `feat/kinelab-t15-fixture-layers`, worktree `anatomy-t15-fixture-layers`, verified remote `af139ee6a709bc3b3930972ab3fde5ddbee8c9ff`. [Draft #34](https://github.com/sorensadrgit-art/clearcam/pull/34). Independent spec/quality PASS. Exact reviewed fixture and test on development at `9a82e42`, inert only; approved assets and app wiring remain out of this checkpoint.
+- **T20** — `feat/kinelab-t20-fixture-lens`, worktree `anatomy-t20-fixture-lens`, reviewed remote `12807792066b7f0cc36e434f5685d4c26e5506a0`. [Draft #35](https://github.com/sorensadrgit-art/clearcam/pull/35). Independent spec/quality PASS for the dormant slice; exact blobs on development at `0130359`. Live WebGL/camera, app wiring and direct mixed nested T19 writes remain unqualified.
+- **T21** — Hermes isolated `feat/kinelab-t21-fixture-controls` / `anatomy-t21-fixture-controls`, exact local/remote `5f875da1d093ddb63b95aa9133c11310d05cceed`. [Draft #36 round 2 re-review](https://github.com/sorensadrgit-art/clearcam/pull/36#issuecomment-7544640861): FAIL/CHANGES, no intake. Cleanup and accessible fallback addressed; two earlier-host-listener orderings still strand the canvas during in-progress loss and repeat loss during restore. Round 3 targets that shared cancellation-lifetime failure in isolation. Prior 201/201 focused, 1125/1125 full Motion, unchanged benchmark on both Nodes and round-2 Chrome/Edge smoke are path-specific evidence, not qualification. Default OFF; no app/capture wiring or formal AT/device acceptance.
+- Do not merge the drafts, wire Pose into `app.mjs`, target `main`, or deploy. **T36 HOLD.**
 
 ## Checks at 64f7c80
 
