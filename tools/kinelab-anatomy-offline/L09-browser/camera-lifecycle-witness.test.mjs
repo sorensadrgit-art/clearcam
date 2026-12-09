@@ -5,7 +5,7 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import { runInNewContext } from 'node:vm';
 import { DEFAULT_SETTINGS } from '../../../apps/kinelab-motion/src/settings/settings-schema.mjs';
 import { resolveModelChoice } from '../../../apps/kinelab-motion/src/tracking/device-profile.mjs';
-import { FrameSampler, supportsVideoFrameCallback } from '../../../apps/kinelab-motion/src/tracking/frame-clock.mjs';
+import { FrameSampler, missedFrames, selectFrameTime, supportsVideoFrameCallback } from '../../../apps/kinelab-motion/src/tracking/frame-clock.mjs';
 
 const app = new URL('../../../apps/kinelab-motion/src/app.mjs', import.meta.url);
 
@@ -21,12 +21,31 @@ function loadLifecycle(bindings, negativeControl = process.env.KINELAB_T34_NEGAT
     return source.slice(first, last);
   };
   let cameraCode = section('\n// Camera Lifecycle', '\n// Recording & Sessions');
-  if (negativeControl === 'omit-late-track-stop' || negativeControl === 'omit-generation-fence') {
-    // Mutate only the VM input; the production file and positive witness stay unchanged.
-    const omitStop = negativeControl === 'omit-late-track-stop';
-    const site = omitStop ? 'stream.getTracks().forEach(t => t.stop());' : 'if (appState.sessionToken !== currentToken) {';
-    assert.equal(cameraCode.split(site).length, 2, 'negative-control site must be unique');
-    cameraCode = cameraCode.replace(site, omitStop ? '/* late track stop omitted */' : 'if (false) {');
+  let frameCode = section('\n/** requestVideoFrameCallback handler:', '\nfunction processFrame(');
+  // Only the VM input is mutated, and each control targets one unique site.
+  const omit = (code, site, substitute = '') => {
+    assert.equal([...code.matchAll(site)].length, 1, `negative-control site must be unique: ${negativeControl}`);
+    return code.replace(site, substitute);
+  };
+  switch (negativeControl) {
+    case 'omit-late-track-stop':
+      cameraCode = omit(cameraCode, /stream\.getTracks\(\)\.forEach\(t => t\.stop\(\)\);/g);
+      break;
+    case 'omit-generation-fence':
+      cameraCode = omit(cameraCode, /if \(appState\.sessionToken !== currentToken\) \{/g, 'if (false) {');
+      break;
+    case 'omit-rejection-fence':
+      cameraCode = omit(cameraCode, /if \(currentToken !== appState\.sessionToken\) return;/g);
+      break;
+    case 'omit-frame-fence':
+      frameCode = omit(frameCode, / \|\| token !== appState\.sessionToken/g);
+      break;
+    case 'omit-play-fence':
+      cameraCode = omit(cameraCode, /(await nodes\.video\.play\(\);\s+)if \(appState\.sessionToken !== currentToken\) return;/g, '$1');
+      break;
+    case 'omit-model-fence':
+      cameraCode = omit(cameraCode, /(await runner\.initialize\([^\r\n]+\);\s+)if \(appState\.sessionToken !== currentToken\) return;/g, '$1');
+      break;
   }
   return runInNewContext([
     "'use strict';",
@@ -34,6 +53,7 @@ function loadLifecycle(bindings, negativeControl = process.env.KINELAB_T34_NEGAT
     section('\nlet lastSubjectAt = -Infinity;', '\nfunction updateAutoFrame('),
     section('\nlet anatomyBridge = null;', '\napplyAngleConvention(settings.get().overlays.angleConvention);'),
     section('\nfunction announce(', '\nconst ANGLE_MODES ='),
+    frameCode,
     cameraCode,
     section("\nnodes.startBtn.addEventListener('click', startCamera);", "\nnodes.recordBtn.addEventListener('click',"),
     '() => ({ active: appState.active, starting: appState.starting, stream: appState.stream, anatomyBridge });',
@@ -64,28 +84,52 @@ function fakeStream() {
   return { stream: { getTracks: () => [track] }, get stops() { return stops; } };
 }
 
-function cameraHarness({ anatomy = false, negativeControl } = {}) {
+function cameraHarness({ anatomy = false, negativeControl, heldStart } = {}) {
   const requests = [];
   const errors = [];
   const warnings = [];
   const attached = [];
   const calls = { play: 0, pause: 0, modelLoad: 0, runnerClose: 0, frameLoop: 0 };
+  const processed = [];
   const pendingFrames = new Map();
+  const frameNow = 2000;
   let frameHandle = 0;
+  let dropSamples = 0;
   let srcObject = null;
   let runnerOpen = false;
+  let statusWrites = 0;
+  function trackedText() {
+    let text;
+    return {
+      get textContent() { return text; },
+      set textContent(value) { statusWrites++; text = value; },
+    };
+  }
+  function waitAt(stage) {
+    if (heldStart?.stage !== stage || heldStart.entered) return;
+    heldStart.entered = true;
+    return heldStart.promise;
+  }
   const nodes = {
-    startBtn: button(), stopBtn: button(), flipBtn: button(), recordBtn: {}, modelChoice: {}, modelName: {},
-    captureLabel: { classList: classList(), lastElementChild: {} }, empty: {},
-    message: { classList: classList() }, trackingPill: { classList: classList(), lastChild: {} },
+    startBtn: button(), stopBtn: button(), flipBtn: button(), recordBtn: {}, modelChoice: {}, modelName: trackedText(),
+    captureLabel: { classList: classList(), lastElementChild: trackedText() }, empty: {},
+    message: Object.assign(trackedText(), { classList: classList() }),
+    trackingPill: { classList: classList(), lastChild: {} },
     inferenceFps: {}, latencyDisplay: {}, hudState: {}, followLayer: { style: {} },
     anatomyCanvas: { hidden: true }, stage: { style: {} }, canvas: {},
     video: {
       get srcObject() { return srcObject; },
       set srcObject(value) { if (value != null) attached.push(value); srcObject = value; },
-      style: {}, pause() { calls.pause++; }, async play() { calls.play++; },
-      // Observe scheduled callback ownership without ever supplying video frames.
-      requestVideoFrameCallback() { pendingFrames.set(++frameHandle, srcObject); return frameHandle; },
+      style: {}, pause() { calls.pause++; }, async play() { calls.play++; return waitAt('play'); },
+      requestVideoFrameCallback(callback) {
+        const handle = ++frameHandle;
+        pendingFrames.set(handle, {
+          stream: srcObject,
+          // A saved callback can still be delivered even though Stop canceled its registration.
+          deliver(metadata) { pendingFrames.delete(handle); callback(frameNow, metadata); },
+        });
+        return handle;
+      },
       cancelVideoFrameCallback(handle) { pendingFrames.delete(handle); },
     },
   };
@@ -112,17 +156,31 @@ function cameraHarness({ anatomy = false, negativeControl } = {}) {
     repTracker: { flush: () => null }, recorder: { isRecording: false },
     runner: {
       activeModel: 'heavy',
-      async initialize() { calls.modelLoad++; runnerOpen = true; },
+      async initialize() {
+        calls.modelLoad++;
+        const deferred = waitAt('model');
+        if (deferred) return deferred; // Its resolution does not acquire a runner after Close.
+        runnerOpen = true;
+      },
       close() { calls.runnerClose++; runnerOpen = false; },
       setSubjectExtent: noop,
     },
     frameLoop() { calls.frameLoop++; }, overlay: { clear: noop }, deviceLevel: { stop: noop },
     resolveModelChoice, isLikelyMobile: () => false, switchExercise: noop, supportsVideoFrameCallback, FrameSampler,
+    missedFrames, selectFrameTime, performance: { now: () => frameNow },
+    processFrame(video, now, metadata) { processed.push({ stream: video.srcObject, now, metadata }); },
     filter: { ...resettable, setPreset: noop, setVisibilityThreshold: noop },
     worldFilter: resettable, kinematicFilter: resettable, viewEstimator: resettable,
-    interpolator: resettable, perf: resettable, adaptive: { ...resettable, setCurrentModel: noop },
+    interpolator: resettable, perf: { ...resettable, recordDroppedFrame() { dropSamples++; } },
+    adaptive: { ...resettable, setCurrentModel: noop },
   }, negativeControl);
 
+  const queuedFrame = () => pendingFrames.values().next().value;
+  const snapshot = () => ({
+    calls: { ...calls }, requests: requests.length, attached: [...attached],
+    errors: [...errors], warnings: [...warnings], statusWrites, errorNotice: nodes.message.classList.names.has('is-error'),
+    registrations: frameHandle, queued: [...pendingFrames.keys()], processed: processed.length, dropSamples,
+  });
   function assertState(label, stream = null) {
     const state = readState();
     const live = label === 'LIVE';
@@ -138,9 +196,9 @@ function cameraHarness({ anatomy = false, negativeControl } = {}) {
     assert.equal(nodes.flipBtn.disabled, !live);
     assert.equal(runnerOpen, live);
     assert.equal(pendingFrames.size, live ? 1 : 0);
-    if (live) assert.equal(pendingFrames.values().next().value, stream);
+    if (live) assert.equal(queuedFrame().stream, stream);
   }
-  return { nodes, requests, attached, calls, errors, warnings, assertState };
+  return { nodes, requests, attached, calls, errors, warnings, assertState, queuedFrame, processed, snapshot };
 }
 
 test('T34 Motion lifecycle: denial is terminal until retry, and stop retires a late fake track without attachment', { timeout: 5000 }, async () => {
@@ -266,5 +324,144 @@ test('T34 Motion lifecycle: flip witness detects missing cleanup or generation f
   ]) {
     await assert.rejects(runFlipCycle(cameraHarness({ negativeControl }), 'environment', 'user', true),
       { code: 'ERR_ASSERTION', ...failure });
+  }
+});
+
+function beginStart({ nodes, requests }, fake) {
+  const index = requests.length;
+  const started = nodes.startBtn.click();
+  assert.equal(requests.length, index + 1, 'explicit Start must issue one permission request');
+  const permission = requests[index];
+  if (fake) permission.resolve(fake.stream);
+  return { started, permission };
+}
+
+async function liveStart(harness) {
+  const fake = fakeStream();
+  await beginStart(harness, fake).started;
+  harness.assertState('LIVE', fake.stream);
+  assert.equal(fake.stops, 0);
+  return fake;
+}
+
+function stopReplacement(harness, current) {
+  const before = harness.snapshot();
+  harness.nodes.stopBtn.click();
+  harness.assertState('OFFLINE'); // Also checks that the runner is closed and no callback remains queued.
+  assert.equal(current.stops, 1, 'explicit Stop must stop the replacement track exactly once');
+  const after = harness.snapshot();
+  assert.deepEqual(after.calls, { ...before.calls, pause: before.calls.pause + 1, runnerClose: before.calls.runnerClose + 1 });
+  assert.equal(after.requests, before.requests);
+  assert.deepEqual(after.attached, before.attached);
+}
+
+async function witnessRetiredRejection(negativeControl) {
+  const harness = cameraHarness({ negativeControl });
+  const { nodes, attached, assertState, snapshot } = harness;
+  const retired = beginStart(harness);
+  assertState('STARTING');
+  nodes.stopBtn.click();
+  assertState('OFFLINE');
+  const current = await liveStart(harness);
+  const before = snapshot();
+  retired.permission.reject(new DOMException('Injected retired refusal', 'NotAllowedError'));
+  await retired.started;
+
+  assert.equal(current.stops, 0, 'retired rejection must not stop the replacement track');
+  assertState('LIVE', current.stream);
+  assert.deepEqual(snapshot(), before, 'retired rejection must not write status, log, attach, or touch replacement resources');
+  assert.deepEqual(attached, [current.stream]);
+  stopReplacement(harness, current);
+}
+
+async function witnessRetiredFrame(negativeControl) {
+  const harness = cameraHarness({ negativeControl });
+  const { nodes, assertState, queuedFrame, processed, snapshot } = harness;
+  const retired = await liveStart(harness);
+  const retiredFrame = queuedFrame(); // Save the actual callback registered by stock startup before cancellation.
+  nodes.stopBtn.click();
+  assertState('OFFLINE');
+  assert.equal(retired.stops, 1);
+  const current = await liveStart(harness);
+  const currentFrame = queuedFrame();
+  const before = snapshot();
+  retiredFrame.deliver({ mediaTime: 1, presentedFrames: 1 });
+
+  const after = snapshot();
+  assert.deepEqual([after.processed - before.processed, after.registrations - before.registrations], [0, 0],
+    'retired frame callback must not process or reschedule');
+  assert.deepEqual(after, before, 'retired frame callback must leave current callback ownership and telemetry intact');
+  assertState('LIVE', current.stream);
+  assert.equal(queuedFrame(), currentFrame);
+  assert.equal(current.stops, 0);
+
+  const metadata = { mediaTime: 2, presentedFrames: 2 };
+  currentFrame.deliver(metadata);
+  assert.equal(processed.length, 1, 'current callback must reach the fake frame processor');
+  assert.equal(processed[0].stream, current.stream);
+  assert.equal(processed[0].metadata, metadata);
+  assert.equal(snapshot().registrations, before.registrations + 1, 'current callback must schedule exactly one successor');
+  assert.equal(snapshot().dropSamples, before.dropSamples + 1);
+  assert.notEqual(queuedFrame(), currentFrame);
+  assertState('LIVE', current.stream);
+  stopReplacement(harness, current);
+  assert.equal(retired.stops, 1);
+}
+
+async function witnessRetiredStartup(stage, negativeControl) {
+  const release = Promise.withResolvers();
+  const heldStart = { stage, promise: release.promise, entered: false };
+  const harness = cameraHarness({ negativeControl, heldStart });
+  const { nodes, attached, calls, assertState, snapshot } = harness;
+  const retired = fakeStream();
+  const { started } = beginStart(harness, retired);
+  await nextTurn();
+  assert.equal(heldStart.entered, true, `retired startup must reach its deferred ${stage} port`);
+  assertState('STARTING', retired.stream);
+  assert.equal(calls.play, 1);
+  assert.equal(calls.modelLoad, stage === 'model' ? 1 : 0);
+  assert.equal(calls.frameLoop, 0);
+
+  nodes.stopBtn.click();
+  assertState('OFFLINE');
+  assert.equal(retired.stops, 1);
+  const current = await liveStart(harness);
+  assert.equal(calls.frameLoop, 1);
+  const before = snapshot();
+  release.resolve();
+  await started;
+
+  if (stage === 'play') {
+    assert.equal(calls.modelLoad, before.calls.modelLoad, 'retired playback must not initialize the runner');
+  } else {
+    assert.equal(calls.frameLoop, before.calls.frameLoop, 'retired initialization must not start another frame loop');
+  }
+  assert.equal(current.stops, 0);
+  assert.equal(retired.stops, 1);
+  assertState('LIVE', current.stream);
+  assert.deepEqual(snapshot(), before, 'retired startup must not write status, attach, run another loop, or mutate replacement resources');
+  assert.deepEqual(attached, [retired.stream, current.stream]);
+  stopReplacement(harness, current);
+  assert.equal(retired.stops, 1);
+}
+
+const retirementScenarios = [
+  ['retired permission rejection leaves the replacement LIVE', witnessRetiredRejection,
+    'omit-rejection-fence', { message: /^retired rejection must not stop the replacement track\b/, actual: 1, expected: 0 }],
+  ['retired queued frame cannot run, but the replacement callback processes and reschedules', witnessRetiredFrame,
+    'omit-frame-fence', { message: /^retired frame callback must not process or reschedule\b/, actual: [1, 1], expected: [0, 0] }],
+  ['retired deferred playback cannot resume startup', control => witnessRetiredStartup('play', control),
+    'omit-play-fence', { message: /^retired playback must not initialize the runner\b/, actual: 2, expected: 1 }],
+  ['retired deferred initialization cannot resume startup', control => witnessRetiredStartup('model', control),
+    'omit-model-fence', { message: /^retired initialization must not start another frame loop\b/, actual: 2, expected: 1 }],
+];
+
+for (const [name, witness] of retirementScenarios) {
+  test(`T34 Motion lifecycle: ${name}`, { timeout: 5000 }, () => witness());
+}
+
+test('T34 Motion lifecycle: retirement witnesses detect each omitted stock guard in VM-only controls', { timeout: 5000 }, async () => {
+  for (const [, witness, negativeControl, failure] of retirementScenarios) {
+    await assert.rejects(witness(negativeControl), { code: 'ERR_ASSERTION', ...failure });
   }
 });
