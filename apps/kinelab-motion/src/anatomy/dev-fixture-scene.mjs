@@ -58,6 +58,11 @@ export function createDevelopmentFixtureSurface(options = {}) {
         if (status !== 'context-lost') return;
         if (fixtureLifecycle?.withLossCleanup) fixtureLifecycle.withLossCleanup(retireLostApplication);
         else retireLostApplication();
+        if (status === 'context-lost') {
+          marker.visible = false;
+          lease?.application?.dispose();
+          retireApplication();
+        }
       },
     });
     if (!renderer) return null;
@@ -73,6 +78,22 @@ export function createDevelopmentFixtureSurface(options = {}) {
   }
 
   const surface = Object.freeze({
+    get status() { return renderer.status; },
+    resize: viewport => renderer.resize(viewport),
+    draw() {
+      if (renderer.status !== 'ready') return false;
+      applyIdentity(marker);
+      return renderer.draw();
+    },
+    clear: () => renderer.clear(),
+    dispose() {
+      try { lease?.application?.dispose(); } catch { /* Shade retirement must not skip renderer dispose. */ }
+      renderer.dispose();
+    },
+  });
+  lease = { marker, three: options.three, renderer, application: null };
+  leases.set(surface, lease);
+  return surface;
     get status() { return disposed ? 'disposed' : renderer.status; },
     isPaintReady: () => !disposed && renderer.isPaintReady() && !disposed,
     resize: viewport => !disposed && renderer.resize(viewport),
