@@ -13,17 +13,27 @@ const noKnees = row => ({ ...row.angles, leftKnee: null, rightKnee: null });
 const loss = { tracking: 'lost', phase: 'ready', status: 'tracking-lost' };
 const cliPath = fileURLToPath(new URL('./stock-output-parity.mjs', import.meta.url));
 const exerciseUrl = new URL('../../../apps/kinelab-motion/src/exercises/squat-exercise.mjs', import.meta.url);
+const generatorUrl = new URL('../../../apps/kinelab-motion/bench/synthetic-pose.mjs', import.meta.url);
 
 function runCliWithExerciseFault(code) {
-  // Perturb only the child's stock exercise; exercise the real CLI exit path without a production fault switch.
+  // Inject faults or fixture controls only in the CLI child, never through a production switch.
   const preload = `import { SquatExercise } from ${JSON.stringify(exerciseUrl.href)};\n${code}`;
   return spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(preload)}`, cliPath],
     { encoding: 'utf8' });
 }
 
+function readCliReceipt(run) {
+  assert.ifError(run.error);
+  assert.ok(run.stdout, run.stderr);
+  const report = JSON.parse(run.stdout);
+  assert.equal(report.formalAcceptance, false);
+  assert.equal(report.controlsVerified, true);
+  return { exit: run.status, report };
+}
+
 function runCliWithOutputFault(code) {
   // Keep the real update history intact so a label change does not change the stock measurements or later real cues.
-  const run = runCliWithExerciseFault(`
+  return readCliReceipt(runCliWithExerciseFault(`
     const update = SquatExercise.prototype.update;
     const stockStates = new WeakMap();
     let firstArm;
@@ -35,22 +45,72 @@ function runCliWithOutputFault(code) {
       ${code}
       return stock;
     };
-  `);
-  assert.ifError(run.error);
-  assert.ok(run.stdout, run.stderr);
-  const report = JSON.parse(run.stdout);
-  assert.equal(report.formalAcceptance, false);
-  assert.equal(report.controlsVerified, true);
-  return { exit: run.status, report };
+  `));
+}
+
+function runCliWithQuickRise({ skipStockDuration = false } = {}) {
+  // Keep source identities and the clock; splice in real standing geometry early in the first rep.
+  // Both the independent verifier and stock update see the same remapped synthetic source.
+  const remap = `
+    const generate = generateSquatSequence;
+    generateSquatSequence = options => {
+      const sequence = generate(options);
+      sequence.frames = sequence.frames.map((frame, i, frames) => i < 50 || i >= 83 ? frame
+        : { ...frames[Math.min(81 + i - 50, 83)], timeMs: frame.timeMs });
+      return sequence;
+    };
+  `;
+  return readCliReceipt(runCliWithExerciseFault(`
+    import assert from 'node:assert/strict';
+    import { registerHooks } from 'node:module';
+    registerHooks({ load(url, context, nextLoad) {
+      const module = nextLoad(url, context);
+      return url === ${JSON.stringify(generatorUrl.href)}
+        ? { ...module, source: String(module.source) + ${JSON.stringify(remap)} } : module;
+    }});
+    const early = ${skipStockDuration};
+    if (early) {
+      const getPreset = SquatExercise.prototype.getPresetConfig;
+      SquatExercise.prototype.getPresetConfig = function() {
+        return { ...getPreset.call(this), minPhaseDurationMs: 0 };
+      };
+    }
+    const update = SquatExercise.prototype.update;
+    SquatExercise.prototype.update = function(state, frame) {
+      const next = update.call(this, state, frame);
+      const i = frame.timestampMs / 50;
+      if (i === 49) assert.deepEqual([next.phase, next.reps, next.enteredDownAt], ['down', 0, 2450]);
+      if (i === 51 || i === 52) {
+        assert.ok(next.lastKneeAngle >= 155);
+        assert.ok(next.depthRatio >= 0.97);
+      }
+      if (i === 51) assert.deepEqual([next.phase, next.reps, next.upFrames], ['down', 0, 1]);
+      if (i === 52) {
+        assert.equal(frame.timestampMs - state.enteredDownAt, 150);
+        assert.deepEqual([next.phase, next.reps, next.status, next.upFrames], early
+          ? ['ready', 1, 'completed', 0] : ['down', 0, 'finishing', 2]);
+      }
+      if (i === 55 && !early) assert.deepEqual([next.phase, next.reps, next.upFrames], ['down', 0, 5]);
+      if (i === 56 && !early) {
+        assert.deepEqual([next.phase, next.reps, next.status, frame.timestampMs - state.enteredDownAt],
+          ['ready', 1, 'completed', 350]);
+      }
+      return next;
+    };
+  `));
 }
 
 test('same synthetic clip yields real stock angles and two rep transitions with optional work ON', async () => {
   const { off, on, comparison } = await result();
   assert.equal(comparison.status, 'comparable');
   assert.equal(comparison.expectedFrames, 173);
+  assert.equal(comparison.commonFrames, 173);
   assert.equal(comparison.commonUsableFrames, 171);
   for (const arm of [off, on]) {
     const knees = arm.rows.map(row => row.angles.leftKnee).filter(Number.isFinite);
+    const lost = arm.rows.filter(row => row.tracking === 'lost');
+    assert.deepEqual(lost.map(row => row.sourceFrameId), ['t22-synthetic-squat-v1:4', 't22-synthetic-squat-v1:5']);
+    assert.ok(lost.every(row => Object.values(row.angles).every(angle => angle === null)));
     assert.ok(Math.max(...knees) > 165);
     assert.ok(Math.min(...knees) < 100);
     assert.deepEqual(arm.rows.filter(row => row.status === 'completed').map(row => row.reps), [1, 2]);
@@ -62,9 +122,9 @@ test('same synthetic clip yields real stock angles and two rep transitions with 
   assert.deepEqual(on.optional, { factories: 1, visibleRigFrames: 171, disposals: 1, errors: 0 });
 });
 
-test('pairs measured outputs by source-frame identity rather than receipt order', async () => {
-  const { off, on, compareStockOutputs } = await result();
-  assert.equal(compareStockOutputs(off.rows, on.rows.toReversed()).status, 'comparable');
+test('pairs measured outputs and credits reps in fixture order rather than receipt order', async () => {
+  const { off, on, comparison, compareStockOutputs } = await result();
+  assert.deepEqual(compareStockOutputs(off.rows.toReversed(), on.rows.toReversed()), comparison);
 });
 
 test('detects exact angle, per-joint coverage and tracking drift on common source frames', async () => {
@@ -123,7 +183,7 @@ test('rejects angle-vacuous output even when both arms agree', async () => {
     angles: Object.fromEntries(Object.keys(row.angles).map(key => [key, null])) }));
   const report = compareStockOutputs(noAngles, noAngles);
   assert.equal(report.status, 'insufficient');
-  assert.deepEqual(report.coverage.off, { usable: 0, lost: 2, unusable: 171, unknown: 0 });
+  assert.deepEqual(report.coverage.off, { usable: 0, lost: 2, unusable: 0, unknown: 171 });
 });
 
 for (const [name, index, change, matched] of [
@@ -218,29 +278,63 @@ test('preserves independent differences before and after unknown rows in either 
   }
 });
 
-test('detects valid phase and repetition drift after a missed rep on loss', async () => {
+for (const [name, index, change, fields, matched] of [
+  ['extra tracking loss', 1, () => loss, ['tracking', 'status'], 2],
+  ['standalone knee unavailability at completion', 78,
+    row => ({ angles: { ...row.angles, leftKnee: null } }), ['angles'], 1],
+  ['partial tracking with one missing knee at completion', 78,
+    row => ({ tracking: 'partial', angles: { ...row.angles, leftKnee: null } }), ['tracking', 'angles'], 1],
+]) {
+  test(`rejects mirrored fixed-fixture ${name}`, async () => {
+    const { off, compareStockOutputs } = await result();
+    const row = off.rows[index];
+    const altered = replaceAt(off.rows, index, change(row));
+    const report = compareStockOutputs(altered, altered.toReversed());
+    assert.equal(report.status, 'insufficient');
+    assert.equal(report.commonFrames, 172);
+    assert.equal(report.matchedRepCompletions, matched);
+    assert.deepEqual(report.mismatches, []);
+    for (const arm of ['off', 'on']) {
+      assert.deepEqual(report.issues[arm].invalid, [row.sourceFrameId]);
+      assert.deepEqual(report.coverage[arm], { usable: 170, lost: 2, unusable: 0, unknown: 1 });
+    }
+  });
+
+  test(`localizes one-sided fixed-fixture ${name}`, async () => {
+    const { off, compareStockOutputs } = await result();
+    const row = off.rows[index];
+    const altered = replaceAt(off.rows, index, change(row)).toReversed();
+    for (const [before, after, arm] of [[off.rows, altered, 'on'], [altered, off.rows, 'off']]) {
+      const report = compareStockOutputs(before, after);
+      assert.equal(report.status, 'mismatch');
+      assert.deepEqual(report.mismatches, [{ sourceFrameId: row.sourceFrameId, fields }]);
+      assert.deepEqual(report.issues[arm].invalid, [row.sourceFrameId]);
+      assert.equal(report.coverage[arm].unknown, 1);
+      assert.equal(report.commonFrames, 172);
+      assert.equal(report.matchedRepCompletions, matched);
+    }
+  });
+}
+
+test('keeps a one-sided measurement disagreement visible against an invalid squat state', async () => {
   const { off, compareStockOutputs } = await result();
-  const rows = replaceAt(replaceAt(off.rows, 77, loss), 78, loss)
-    .map((row, index) => index < 78 ? row : { ...row, reps: row.reps - 1 });
-  const report = compareStockOutputs(off.rows, rows);
+  const before = replaceAt(off.rows, 1, { reps: 1 });
+  const after = replaceAt(off.rows, 1, loss);
+  const { sourceFrameId } = off.rows[1];
+  const report = compareStockOutputs(before, after);
   assert.equal(report.status, 'mismatch');
-  assert.deepEqual(report.issues.on.invalid, []);
-  assert.equal(report.coverage.on.lost, 4);
-  assert.deepEqual(report.mismatches.slice(0, 3), [
-    { sourceFrameId: off.rows[77].sourceFrameId, fields: ['tracking', 'phase', 'status'] },
-    { sourceFrameId: off.rows[78].sourceFrameId, fields: ['tracking', 'reps', 'status'] },
-    { sourceFrameId: off.rows[79].sourceFrameId, fields: ['reps'] },
-  ]);
+  assert.deepEqual(report.mismatches, [{ sourceFrameId, fields: ['tracking', 'reps', 'status'] }]);
+  for (const arm of ['off', 'on']) assert.deepEqual(report.issues[arm].invalid, [sourceFrameId]);
+  assert.equal(report.commonFrames, 172);
+  assert.equal(report.matchedRepCompletions, 2);
 });
 
-test('keeps low-visibility loss and partial tracking with one measured knee valid', async () => {
+test('accepts numeric angle endpoints without mistaking them for missing measurements', async () => {
   const { off, compareStockOutputs } = await result();
-  let rows = replaceAt(off.rows, 1, loss); // Low visibility is not an absent image/world pose.
-  rows = replaceAt(rows, 2, { angles: { ...rows[2].angles, leftElbow: 0, rightElbow: 180 } });
-  rows = replaceAt(rows, 78, { tracking: 'partial', angles: { ...rows[78].angles, leftKnee: null } });
+  const rows = replaceAt(off.rows, 2, { angles: { ...off.rows[2].angles, leftElbow: 0, rightElbow: 180 } });
   const report = compareStockOutputs(rows, rows.toReversed());
   assert.equal(report.status, 'comparable');
-  assert.deepEqual(report.coverage.off, { usable: 170, lost: 3, unusable: 0, unknown: 0 });
+  assert.equal(report.commonFrames, 173);
   assert.equal(report.matchedRepCompletions, 2);
 });
 
@@ -293,6 +387,29 @@ test('CLI exits nonzero and does not report a phantom completion on explicit los
   for (const arm of ['off', 'on']) {
     assert.deepEqual(report.comparison.issues[arm].invalid, ['t22-synthetic-squat-v1:4']);
     assert.deepEqual(report[arm].repCompletionFrames, ['t22-synthetic-squat-v1:78', 't22-synthetic-squat-v1:133']);
+  }
+});
+
+test('CLI accepts the 350 ms duration boundary after two earlier standing samples', () => {
+  const { exit, report } = runCliWithQuickRise();
+  assert.equal(exit, 0, JSON.stringify(report.comparison));
+  assert.equal(report.comparison.status, 'comparable');
+  assert.equal(report.comparison.commonFrames, 173);
+  assert.equal(report.comparison.matchedRepCompletions, 2);
+  for (const arm of ['off', 'on']) {
+    assert.deepEqual(report[arm].repCompletionFrames, ['t22-synthetic-squat-v1:56', 't22-synthetic-squat-v1:133']);
+  }
+});
+
+test('CLI rejects a premature completion with only the 350 ms duration requirement unmet', () => {
+  const { exit, report } = runCliWithQuickRise({ skipStockDuration: true });
+  assert.equal(exit, 1, JSON.stringify(report.comparison));
+  assert.equal(report.comparison.status, 'insufficient');
+  assert.equal(report.comparison.matchedRepCompletions, 1);
+  assert.deepEqual(report.comparison.mismatches, []);
+  for (const arm of ['off', 'on']) {
+    assert.equal(report.comparison.issues[arm].invalid[0], 't22-synthetic-squat-v1:52');
+    assert.deepEqual(report[arm].repCompletionFrames, ['t22-synthetic-squat-v1:133']);
   }
 });
 
