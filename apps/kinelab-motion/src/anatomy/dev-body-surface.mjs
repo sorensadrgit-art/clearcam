@@ -192,7 +192,7 @@ export function createDevelopmentBodySurface({
   let unregister;
   let disposed = false;
   let drawing = false;
-  let viewKey = null;
+  let appearanceKey = null, viewKey = null;
   let lastAttemptMs = -Infinity;
   let lastSeenId = -1, lastSeenTime = -1, lastPublishedId = -1;
   let sourceWidth = 0, sourceHeight = 0;
@@ -270,7 +270,7 @@ export function createDevelopmentBodySurface({
 
   function retireFormat() {
     retiredFrameId = lastSeenId;
-    viewKey = null;
+    appearanceKey = null;
     return clear();
   }
 
@@ -356,7 +356,7 @@ export function createDevelopmentBodySurface({
       const { observations, nowMs, config, measuredLabels } = packet ?? {};
       readIntrinsicSize();
       if (config?.enabled !== true || config.mode !== 'anatomy') {
-        viewKey = null;
+        appearanceKey = null;
         return clear();
       }
       const observation = newestBody(observations, sessionToken, nowMs);
@@ -384,19 +384,26 @@ export function createDevelopmentBodySurface({
       const labels = body && raw?.joints === true ? measuredLabels : null;
       const opacity = Number.isFinite(config.opacity) && config.opacity >= 0 && config.opacity <= 1 ? config.opacity : 0.5;
       const solid = config.style === 'solid';
-      const view = readView(canvas, video);
-      if (!(body || muscles) || opacity === 0 || !view) {
-        viewKey = null;
+      if (!(body || muscles) || opacity === 0) {
+        appearanceKey = null;
         return clear();
       }
+      const view = readView(canvas, video);
+      if (!view) return clear();
       const mirrored = typeof raw?.mirrored === 'boolean' ? raw.mirrored : video.style?.transform === 'scaleX(-1)';
       const { width, height, dpr } = view;
-      const key = [width, height, sourceWidth, sourceHeight, dpr, mirrored, body, muscles, showTorso, opacity, solid, preference].join('|');
+      const appearance = [body, muscles, showTorso, opacity, solid, preference].join('|');
+      const key = [width, height, dpr, mirrored].join('|');
       const layoutChanged = key !== viewKey || Boolean(painted &&
         (canvas.width !== painted.bufferWidth || canvas.height !== painted.bufferHeight));
+      const waiting = appearance === appearanceKey && (nowMs - lastAttemptMs < policy.intervalMs ||
+        (!layoutChanged && painted?.frameId === observation.frameId));
+      // Only activation and explicit Anatomy controls bypass cadence. Retire
+      // misaligned pixels now; the next slot uses that tick's view and pose.
+      if (waiting && layoutChanged) return clear();
       const projection = createProjection({ sourceWidth, sourceHeight, viewportWidth: width, viewportHeight: height, mirrored });
       if (!projection) return clear();
-      if (!layoutChanged && (painted?.frameId === observation.frameId || nowMs - lastAttemptMs < policy.intervalMs)) {
+      if (waiting) {
         // Do not hide between budget slots, but the new sample cannot extend old
         // pixels' lifetime or keep displaying a limb that is no longer eligible.
         if (!painted || nowMs < painted.timeMs || nowMs - painted.timeMs > MAX_AGE_MS) return clear();
@@ -407,6 +414,7 @@ export function createDevelopmentBodySurface({
           painted.torso.every(segment => onCanvas(segment, observation, projection))) || clear();
       }
 
+      appearanceKey = appearance;
       viewKey = key;
       lastAttemptMs = nowMs;
       const start = costNow();

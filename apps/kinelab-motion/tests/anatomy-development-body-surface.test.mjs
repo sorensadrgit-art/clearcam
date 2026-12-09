@@ -113,22 +113,24 @@ test('production AnatomyController can attach, publish painted Body, and retire 
 test('contain projection uses live video aspect, stage dimensions, and a single x mirror', () => {
   let opts = {};
   const f = fixture({ readOptions: () => opts });
+  const pose = makePose();
   Object.defineProperty(f.canvas, 'clientWidth', { get() { assert.fail('the bridge starts with the canvas hidden'); } });
-  assert.equal(f.draw(), true);
+  assert.equal(f.draw([pose], 100), true);
   assert.deepEqual(f.commands('rect').at(-1), ['rect', 0, 65.625, 300, 168.75]);
   assert.ok(f.commands('moveTo').some(command => command[1] === 75 && command[2] === 107.8125));
   assert.ok(f.commands('lineTo').some(command => command[1] === 37.5 && command[2] === 150));
   assert.deepEqual([f.canvas.width, f.canvas.height], [450, 450]);
+  // Layout-only reprojection may reuse this still-fresh frame at the next slot.
   f.video.style.transform = 'scaleX(-1)';
   f.operations.length = 0;
-  assert.equal(f.draw(), true);
+  assert.equal(f.draw([pose], 200), true);
   assert.ok(f.commands('moveTo').some(command => command[1] === 225 && command[2] === 107.8125));
   assert.ok(f.commands('lineTo').some(command => command[1] === 262.5 && command[2] === 150));
   opts = { mirrored: false };
   f.video.clientWidth = 400;
   f.video.clientHeight = 225;
   f.operations.length = 0;
-  assert.equal(f.draw(), true);
+  assert.equal(f.draw([pose], 300), true);
   assert.deepEqual(f.commands('rect').at(-1), ['rect', 0, 0, 400, 225]);
   assert.ok(f.commands('moveTo').some(command => command[1] === 100 && command[2] === 56.25));
   assert.equal(f.frames.length, 1); // Reprojection does not republish a source frame.
@@ -437,6 +439,72 @@ test('budget caps draw cadence, backing DPR and detail before suspending optiona
   assert.deepEqual(f.frames.map(row => row.timeMs), [100, 200, 300, 500, 700]);
   quality = 'standard';
   assert.equal(tick(1201), true);
+});
+
+for (const [quality, interval] of [['auto', 100], ['low', 200]]) {
+  test(`layout churn shares the ${quality} paint cadence and uses the latest size, mirror and pose`, () => {
+    let mirrored;
+    let cost = 0;
+    const f = fixture({ readOptions: () => ({ quality, mirrored }), clock: () => (cost += 13) });
+    const first = makePose();
+    assert.equal(f.draw([first], 100), true, 'first paint is immediate');
+    const before = f.canvas.width;
+
+    const results = [];
+    f.video.clientWidth = 320;
+    results.push(f.draw([first], 110));
+    // Exercise both the explicit mirror value supplied by the preview and the CSS fallback.
+    if (quality === 'low') mirrored = true;
+    else f.video.style.transform = 'scaleX(-1)';
+    results.push(f.draw([first], 130));
+    Object.assign(f.video, { clientWidth: 400, clientHeight: 225 });
+    results.push(f.draw([first], 150));
+    assert.equal(f.commands('stroke').length, 1, `${quality}: only one paint within a slot`);
+    assert.equal(cost, 26, 'intermediate layouts do not start measured Body work');
+    assert.deepEqual(results, [false, false, false], 'misaligned pixels are not kept visible');
+    assert.equal(f.commands('clearRect').length, 1, 'retire the picture only once while waiting');
+    assert.equal(f.canvas.width, before, 'no intermediate backing resize');
+
+    const latest = makePose({ id: 2, time: 160, image: { ...imagePose, 11: [0.375, 0.25] } });
+    assert.equal(f.draw([latest], 160), false, 'a newer pose does not bypass cadence either');
+    const beforeSlot = f.operations.length;
+    assert.equal(f.draw([first, latest], 100 + interval), true);
+    assert.equal(f.commands('stroke').length, 2);
+    assert.deepEqual(f.commands('rect').at(-1), ['rect', 0, 0, 400, 225]);
+    assert.ok(f.operations.slice(beforeSlot).some(([command, x, y]) => command === 'moveTo' && x === 250 && y === 56.25));
+    assert.deepEqual(f.frames.map(frame => frame.timeMs), [100, latest.timeMs]);
+  });
+}
+
+test('a pending layout does not revive a stale pose at the next slot', () => {
+  const f = fixture({ readOptions: () => ({ quality: 'low' }) });
+  const pose = makePose();
+  assert.equal(f.draw([pose], 295), true);
+  f.video.clientWidth = 400;
+  assert.equal(f.draw([pose], 300), false);
+  assert.equal(f.draw([pose], 495), false);
+  assert.equal(f.commands('stroke').length, 1);
+  assert.equal(f.commands('clearRect').length, 1);
+  assert.equal(f.draw([makePose({ id: 2, time: 496 })], 496), true);
+  assert.deepEqual(f.commands('rect').at(-1), ['rect', 0, 37.5, 400, 225]);
+});
+
+test('an explicit appearance change can paint a pending layout and disable still clears immediately', () => {
+  let torso = false;
+  const f = fixture({ readOptions: () => ({ torso }) });
+  const pose = makePose();
+  assert.equal(f.draw([pose], 100), true);
+  f.video.clientWidth = 400;
+  assert.equal(f.draw([pose], 105), false);
+  torso = true;
+  assert.equal(f.draw([pose], 110), true);
+  assert.equal(f.commands('lineTo').length, 19, 'eight limbs, then eight limbs and three torso guides');
+  const clears = f.commands('clearRect').length;
+  f.video.clientWidth = 420;
+  assert.equal(f.draw([pose], 111, { ...active, enabled: false }), false);
+  assert.equal(f.commands('clearRect').length, clears + 1);
+  assert.equal(f.draw([pose], 112), true, 'explicit reactivation has an immediate first paint');
+  assert.equal(f.frames.length, 1);
 });
 
 test('budget does not leave a newly missing or stale image painted while holding a slot', () => {
