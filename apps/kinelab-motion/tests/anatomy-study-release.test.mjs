@@ -209,6 +209,47 @@ for (const [name, change] of rejects) {
   });
 }
 
+// Add a smaller, non-anatomical tetrahedron to the existing copper mesh. It
+// shares at most one vertex index and has no edges in common with the first.
+function compoundStudyPack({ sharedVertex = false, shell = 'outward' } = {}) {
+  const value = pack();
+  const [mesh] = value.geometry.meshes;
+  const origin = sharedVertex ? mesh.vertices[1] : [-.75, -.85, .3];
+  const [x, y, z] = origin;
+  const a = sharedVertex ? 1 : mesh.vertices.push(origin) - 1;
+  const b = mesh.vertices.push([x + .25, y, z]) - 1;
+  const c = mesh.vertices.push([x, y + .25, z]) - 1;
+  const d = mesh.vertices.push([x + .0625, y + .0625, shell === 'flat' ? z : z - .25]) - 1;
+  const faces = [[a, b, c], [b, a, d], [c, b, d], [a, c, d]];
+  if (shell === 'inward') faces.forEach((face) => face.reverse());
+  if (shell === 'inconsistent') faces[0].reverse();
+  if (shell === 'open') faces.pop();
+  mesh.triangles.push(...faces);
+  return pin(encoded(JSON.stringify(value)));
+}
+
+for (const [connection, sharedVertex] of [['disjoint', false], ['vertex-touching', true]]) {
+  test(`compound schematic projects both outward shells when ${connection}`, async () => {
+    const { kind, content } = await open(compoundStudyPack({ sharedVertex }));
+    assert.equal(kind, 'admitted');
+    const { items } = content.project({ yaw: 0, pitch: 0 });
+    const copper = items.find(({ id }) => id === 'study-copper');
+    assert.equal(copper.faces.length, 2, 'both front caps are visible');
+  });
+
+  test(`compound schematic rejects a smaller inward shell when ${connection}`, async () => {
+    const result = await open(compoundStudyPack({ sharedVertex, shell: 'inward' }));
+    assert.deepEqual({ kind: result.kind, reason: result.reason }, { kind: 'unavailable', reason: 'geometry' });
+  });
+}
+
+for (const shell of ['open', 'inconsistent', 'flat']) {
+  test(`compound schematic rejects a smaller ${shell} shell`, async () => {
+    const result = await open(compoundStudyPack({ shell }));
+    assert.deepEqual({ kind: result.kind, reason: result.reason }, { kind: 'unavailable', reason: 'geometry' });
+  });
+}
+
 test('strict JSON rejects escaped duplicate field names and invalid UTF-8 even when pinned', async () => {
   const duplicate = STUDY_SAMPLE_TEXT.replace('"title":"Invented', '"ti\\u0074le":"decoy","title":"Invented');
   const malformed = encoded(STUDY_SAMPLE_TEXT);
