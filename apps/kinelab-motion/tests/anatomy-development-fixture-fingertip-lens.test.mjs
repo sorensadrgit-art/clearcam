@@ -44,12 +44,12 @@ const point = (x, y, confidence) => ({ x, y, z: -9, ...confidence });
 const xy = (x, y) => ({ x, y });
 
 function fixture() {
-  const calls = { contexts: 0, constructors: 0, draws: [], clears: 0, disposals: 0, basic: 0, shaders: 0, meshes: 0 };
+  const calls = { contexts: 0, constructors: 0, draws: [], clears: 0, sizes: 0, disposals: 0, basic: 0, shaders: 0, meshes: 0 };
   const hooks = {};
   const listeners = new Map();
   let lost = false;
   const context = {
-    isContextLost: () => lost,
+    isContextLost() { hooks.readContext?.(); return lost; },
     getContextAttributes: () => ({ alpha: true }),
   };
   const canvas = {
@@ -97,8 +97,8 @@ function fixture() {
   class WebGLRenderer {
     constructor() { calls.constructors++; }
     setClearColor() {}
-    setSize() {}
-    setDrawingBufferSize() {}
+    setSize() { calls.sizes++; }
+    setDrawingBufferSize() { calls.sizes++; }
     render(scene) {
       const group = scene.children[0];
       const roots = group.visible ? group.children.filter(child => child.visible) : [];
@@ -112,14 +112,20 @@ function fixture() {
     constructor(hex) { this.set(hex); }
     set(hex) { this.hex = hex; return this; }
   }
-  class Material {
+  class Material extends EventTarget {
     disposals = 0;
-    constructor(values) { if (values !== undefined) this.setValues(values); }
+    constructor(values) {
+      super();
+      if (values !== undefined) this.setValues(values);
+    }
     setValues(values) {
       Object.assign(this, values);
       hooks.configureMaterial?.(this);
     }
-    dispose() { this.disposals++; }
+    dispose() {
+      this.disposals++;
+      this.dispatchEvent(new Event('dispose')); // Three r160 notifies the public listeners synchronously.
+    }
   }
   class MeshBasicMaterial extends Material {
     color = new Color(0xffffff);
@@ -165,10 +171,17 @@ function fixture() {
       dispose() { this.disposals++; }
     },
   };
-  return { canvas, three, calls, hooks, loseContext() {
-    lost = true;
-    for (const callback of listeners.get('webglcontextlost') ?? []) callback({ preventDefault() {} });
-  } };
+  function deliverContext(type, value) {
+    lost = value;
+    let prevented = 0;
+    for (const callback of listeners.get(type) ?? []) callback({ preventDefault() { prevented++; } });
+    return prevented;
+  }
+  return { canvas, three, calls, hooks,
+    setGLLost(value) { lost = value; },
+    loseContext: () => deliverContext('webglcontextlost', true),
+    restoreContext: () => deliverContext('webglcontextrestored', false),
+  };
 }
 
 function shadeOf(marker) {
@@ -655,6 +668,176 @@ test('a failed T20 attach does not remove a newer unrelated T19 application', as
   assert.equal(newer.material.disposals, 0);
   assert.deepEqual(drawnMaterials(f, surface), [newer.material]);
 });
+
+test('public draw does not submit a tracked mask while a replacement capture is pending on the shared B1 broker', async t => {
+  const shared = b1Capture(t);
+  const pendingHands = Promise.withResolvers();
+  const capture = await captures(t, [[candidate()]], undefined, shared);
+  const replacement = await captures(t, [[], pendingHands.promise], undefined, shared);
+  const { lease, hands: [hand] } = await capture();
+  const independent = await (await captures(t))();
+  const f = fixture(), sibling = fixture();
+  const surface = open(f), otherSurface = open(sibling);
+  t.after(() => { surface.dispose(); otherSurface.dispose(); });
+  const tracked = apply(f, surface, { lease, hand });
+  const other = apply(sibling, otherSurface, { lease: independent.lease, hand: independent.hands[0] });
+  assert.deepEqual(drawnMaterials(f, surface), [tracked.reveal.material]);
+  const pending = replacement(1);
+  try {
+    assert.equal(apply(f, surface, { lease: null, hand, options: { visual: false } }), null);
+    assert.equal(tracked.reveal.material.disposals, 0, 'OFF itself does not retire anything');
+    const start = f.calls.draws.length;
+    surface.draw();
+    assert.equal(f.calls.draws.slice(start).some(draw => draw.materials.includes(tracked.reveal.material)),
+      false, 'no public draw may submit the superseded material while the request is pending');
+    assert.equal(tracked.reveal.material.disposals, 1);
+    assert.deepEqual(drawnMaterials(f, surface), []);
+    assert.deepEqual(drawnMaterials(sibling, otherSurface), [other.reveal.material]);
+    assert.equal(other.reveal.material.disposals, 0);
+  } finally {
+    pendingHands.resolve([]);
+  }
+  assert.equal((await pending).lease.observation.quality, 'lost');
+});
+
+test('public Material.dispose listener cannot draw the staged replacement before T20 rechecks proof', async t => {
+  const capture = await captures(t, [[candidate()], []]);
+  const { lease, hands: [hand] } = await capture();
+  const f = fixture(), surface = open(f);
+  t.after(() => surface.dispose());
+  const previous = apply(f, surface, { lease, hand });
+  assert.deepEqual(drawnMaterials(f, surface), [previous.reveal.material]);
+  let callback, pending, staged;
+  f.hooks.attach = mesh => { staged ??= mesh.material; };
+  previous.reveal.material.addEventListener('dispose', () => {
+    pending = capture(1);
+    const before = f.calls.draws.length;
+    callback = { result: surface.draw(), submitted: f.calls.draws.slice(before).flatMap(draw => draw.materials) };
+  }, { once: true });
+  const fallback = apply(f, surface, { lease, hand, options: { visual: true, manualCenter: MANUAL } });
+  assert.ok(pending, 'the public old-material dispose listener ran in the replacement transaction');
+  assert.equal((await pending).lease.observation.quality, 'lost');
+  assert.equal(callback.result, false, 'same-surface staged transaction must not draw');
+  assert.deepEqual(callback.submitted, []);
+  assert.equal(previous.reveal.material.disposals, 1);
+  assert.equal(staged.disposals, 1);
+  assert.notEqual(staged, fallback.reveal.material);
+  assert.equal(fallback.source, 'manual');
+  assert.deepEqual(fallback.reveal.material.uniforms.uLensCenterCss.value, [337.5, 275]);
+  assert.deepEqual(drawnMaterials(f, surface), [fallback.reveal.material]);
+});
+
+test('draw-time retirement fences public disposal reentry and preserves a newer direct T19 application', async t => {
+  const capture = await captures(t, [[candidate()], []]);
+  const { lease, hands: [hand] } = await capture();
+  const f = fixture(), surface = open(f);
+  t.after(() => surface.dispose());
+  const previous = apply(f, surface, { lease, hand });
+  assert.deepEqual(drawnMaterials(f, surface), [previous.reveal.material]);
+  let newer, drawInDispose, updateInDispose;
+  previous.reveal.material.addEventListener('dispose', () => {
+    newer = applyFixtureReveal(surface, { three: f.three, mode: 'xray' });
+    drawInDispose = surface.draw();
+    updateInDispose = apply(f, surface, { lease: null, hand, revealMode: 'whole' });
+  }, { once: true });
+  await capture(1);
+  assert.equal(surface.draw(), false);
+  assert.equal(drawInDispose, false);
+  assert.equal(updateInDispose, null);
+  assert.equal(previous.reveal.material.disposals, 1);
+  assert.equal(newer.material.disposals, 0);
+  assert.deepEqual(drawnMaterials(f, surface), [newer.material]);
+});
+
+test('a manual lens is not tied to the previous tracked proof on that surface', async t => {
+  const capture = await captures(t, [[candidate()], []]);
+  const { lease, hands: [hand] } = await capture();
+  const f = fixture(), surface = open(f);
+  t.after(() => surface.dispose());
+  const tracked = apply(f, surface, { lease, hand });
+  assert.deepEqual(drawnMaterials(f, surface), [tracked.reveal.material]);
+  const manual = apply(f, surface, { lease: null, hand, options: { visual: true, manualCenter: MANUAL } });
+  assert.equal(manual.source, 'manual');
+  assert.equal(manual.reveal.mask.kind, 'lens');
+  await capture(1);
+  assert.deepEqual(drawnMaterials(f, surface), [manual.reveal.material]);
+  assert.equal(tracked.reveal.material.disposals, 1);
+  assert.equal(manual.reveal.material.disposals, 0);
+});
+
+test('ordinary T19 publication still permits a draw from the previous material dispose listener', t => {
+  const f = fixture(), surface = open(f);
+  t.after(() => surface.dispose());
+  const previous = applyFixtureReveal(surface, { three: f.three, mode: 'solid' });
+  assert.deepEqual(drawnMaterials(f, surface), [previous.material]);
+  let drawInDispose;
+  previous.material.addEventListener('dispose', () => { drawInDispose = surface.draw(); }, { once: true });
+  const next = applyFixtureReveal(surface, { three: f.three, mode: 'xray' });
+  assert.equal(drawInDispose, true);
+  assert.deepEqual(f.calls.draws.at(-1).materials, [next.material]);
+  assert.equal(previous.material.disposals, 1);
+  assert.equal(next.material.disposals, 0);
+});
+
+test('revocation in the post-attach readiness check cannot draw or commit the tracked candidate', async t => {
+  const capture = await captures(t, [[candidate()], []]);
+  const { lease, hands: [hand] } = await capture();
+  const f = fixture(), surface = open(f);
+  t.after(() => surface.dispose());
+  let staged, pending, drawInCheck;
+  f.hooks.attach = mesh => { staged ??= mesh.material; };
+  f.hooks.readContext = () => {
+    if (!staged || pending) return;
+    pending = capture(1);
+    drawInCheck = surface.draw();
+  };
+  const out = apply(f, surface, { lease, hand, revealMode: 'whole' });
+  assert.ok(pending);
+  assert.equal((await pending).lease.observation.quality, 'lost');
+  assert.equal(drawInCheck, false);
+  assert.equal(f.calls.draws.length, 0);
+  assert.equal(staged.disposals, 1);
+  assertNoLens(out);
+  assert.deepEqual(drawnMaterials(f, surface), [out.reveal.material]);
+});
+
+for (const source of ['fingertip', 'manual']) {
+  test(`already-lost GL before event denies ${source} lens metadata without probing via drawing`, async t => {
+    const { lease, hands: [hand] } = await (await captures(t))();
+    const f = fixture(), surface = open(f);
+    t.after(() => surface.dispose());
+    const before = [f.calls.contexts, f.calls.sizes, f.calls.clears, f.calls.draws.length];
+    f.setGLLost(true);
+    assert.equal(surface.status, 'ready', 'loss event is not delivered yet');
+    let attempted;
+    f.hooks.attach = mesh => { attempted = mesh.material; };
+    const outcome = apply(f, surface, { lease: source === 'manual' ? null : lease, hand,
+      options: { visual: true, manualCenter: MANUAL } });
+    assert.deepEqual([outcome.lens, outcome.center, outcome.mapped, outcome.view], [null, null, null, null]);
+    assertNoLens(outcome);
+    assert.equal(outcome.reveal, null);
+    assert.equal(surface.status, 'ready', 'readiness does not synthesize a loss notification');
+    assert.deepEqual([f.calls.contexts, f.calls.sizes, f.calls.clears, f.calls.draws.length], before);
+    assert.equal(surface.draw(), false);
+    assert.ok(f.loseContext() >= 1);
+    assert.equal(surface.status, 'context-lost');
+    if (attempted) assert.equal(attempted.disposals, 1);
+    f.restoreContext();
+    assert.equal(surface.status, 'ready');
+    assert.equal(f.calls.draws.length, before[3], 'restore is not a draw');
+    assert.deepEqual(drawnMaterials(f, surface), []);
+    const fresh = apply(f, surface, { lease: source === 'manual' ? null : lease, hand,
+      options: { visual: true, manualCenter: MANUAL } });
+    assert.equal(fresh.source, source);
+    assert.deepEqual(drawnMaterials(f, surface), [fresh.reveal.material]);
+    assert.equal(surface.clear(), true);
+    assert.equal(f.calls.clears, before[2] + 1);
+    surface.dispose();
+    assert.equal(fresh.reveal.material.disposals, 1);
+    assert.equal(f.calls.disposals, 1);
+    assert.equal(surface.draw(), false);
+  });
+}
 
 test('a tracked candidate attached as the fixture loses its context is retired and not reported', async t => {
   const { lease, hands: [hand] } = await (await captures(t))();

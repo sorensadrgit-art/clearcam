@@ -6,8 +6,6 @@ import { selectFingertipLens } from './fingertip-lens.mjs';
 const SELECTOR_FIELDS = ['mode', 'radius', 'view', 'hand', 'body', 'previous', 'manualCenter'];
 const HAND_FIELDS = ['side', 'candidates', 'nowMs'];
 const INVALID_FIELD = { value: Symbol('invalid selector field') };
-const busySurfaces = new WeakSet();
-const trackedApplications = new WeakSet();
 
 function descriptor(object, key) {
   try {
@@ -63,27 +61,23 @@ function outcome(source, { lens = null, center = null, mapped = null, view = nul
   return Object.freeze({ source, lens, center, mapped, view, reveal });
 }
 
-function applySelection(surface, fixture, options, selected) {
+function applySelection(surface, fixture, transaction, options, selected) {
   const applied = applyFixtureReveal(surface, selected ? {
     ...options, mode: 'lens', lens: selected.lens, view: selected.view,
   } : withoutLens(options));
   // Context loss can fire before T19 publishes this handle to the fixture.
-  if (applied && fixture.application === applied && surface.status !== 'ready') {
-    applied.dispose();
+  if (applied && fixture.application === applied && !transaction.isPaintReady()) {
+    if (fixture.application === applied) applied.dispose();
     return null;
   }
   return applied;
-}
-
-function retireTracked(fixture, previous) {
-  if (fixture.application === previous && trackedApplications.has(previous)) previous.dispose();
 }
 
 function isLens(applied) {
   return applied?.mode === 'lens' && applied.mask?.kind === 'lens' && applied.fallback === null;
 }
 
-function applyEnabled(input, options, surface, fixture, reveal) {
+function applyEnabled(input, options, surface, fixture, transaction, reveal) {
   const previous = fixture.application;
   try {
     const selector = snapshot(options, own(input, 'projection'), SELECTOR_FIELDS);
@@ -93,11 +87,12 @@ function applyEnabled(input, options, surface, fixture, reveal) {
     const isCurrent = () => isHandPoseLeaseWinner(lease, side, handObservation);
     let selected = selectFingertipLens(isCurrent() ? handObservation : null, selector);
     const settings = revealOptions(reveal);
+    if (!transaction.isPaintReady()) return outcome('manual');
     if (selected?.source === 'fingertip' && !isCurrent()) selected = selectFingertipLens(null, selector);
 
     // Caller-owned descriptors can install a different application before T19 runs.
     if (fixture.application !== previous) return outcome('manual');
-    let applied = applySelection(surface, fixture, settings, selected);
+    let applied = applySelection(surface, fixture, transaction, settings, selected);
     if (fixture.application !== (applied ?? previous)) return outcome('manual');
 
     if (selected?.source === 'fingertip' && !isCurrent()) {
@@ -110,16 +105,22 @@ function applyEnabled(input, options, surface, fixture, reveal) {
       }
       const beforeFallback = fixture.application;
       selected = selectFingertipLens(null, selector);
-      if (fixture.application !== beforeFallback) return outcome('manual');
-      const fallback = applySelection(surface, fixture, settings, selected);
+      if (!transaction.isPaintReady() || fixture.application !== beforeFallback) {
+        transaction.retire(previous);
+        return outcome('manual');
+      }
+      const fallback = applySelection(surface, fixture, transaction, settings, selected);
       if (fixture.application !== (fallback ?? beforeFallback)) return outcome('manual');
       if (!fallback) selected = null;
       applied = fallback ?? applied; // Keep a solid T19 fallback if it is already attached.
     }
 
-    if (!applied) retireTracked(fixture, previous);
+    if (!applied) transaction.retire(previous);
     if (!selected || !isLens(applied)) return outcome('manual', { reveal: applied });
-    if (selected.source === 'fingertip') trackedApplications.add(applied);
+    if (selected.source === 'fingertip' && !transaction.track(applied, isCurrent)) {
+      if (fixture.application === applied) applied.dispose();
+      return outcome('manual');
+    }
     return outcome(selected.source, {
       lens: selected.lens,
       center: selected.center,
@@ -128,7 +129,7 @@ function applyEnabled(input, options, surface, fixture, reveal) {
       reveal: applied,
     });
   } catch {
-    retireTracked(fixture, previous);
+    transaction.retire(previous);
     return outcome('manual');
   }
 }
@@ -145,11 +146,11 @@ export function applyFixtureFingertipLens(input = {}) {
   const surface = own(reveal, 'surface');
   const fixture = fixtureSurfaceLease(surface);
   if (!fixture) return outcome('manual');
-  if (busySurfaces.has(fixture)) return null;
-  busySurfaces.add(fixture);
+  const transaction = fixture.beginLensUpdate();
+  if (!transaction) return null;
   try {
-    return applyEnabled(input, options, surface, fixture, reveal);
+    return applyEnabled(input, options, surface, fixture, transaction, reveal);
   } finally {
-    busySurfaces.delete(fixture);
+    transaction.end();
   }
 }
