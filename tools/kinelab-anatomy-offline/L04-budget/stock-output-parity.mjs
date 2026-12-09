@@ -2,10 +2,11 @@ import { isDeepStrictEqual } from 'node:util';
 import { generateSquatSequence } from '../../../apps/kinelab-motion/bench/synthetic-pose.mjs';
 import { createAnatomyAppBridge } from '../../../apps/kinelab-motion/src/anatomy/app-bridge.mjs';
 import { solveBodyRig } from '../../../apps/kinelab-motion/src/anatomy/body-rig.mjs';
-import { ANGLE_DEFINITIONS, trackingStatus } from '../../../apps/kinelab-motion/src/biomechanics/angle-calculations.mjs';
+import { ANGLE_DEFINITIONS, selectBilateralAngle, trackingStatus } from '../../../apps/kinelab-motion/src/biomechanics/angle-calculations.mjs';
 import { computeFrameAngles } from '../../../apps/kinelab-motion/src/biomechanics/frame-angles.mjs';
 import { ViewOrientationEstimator } from '../../../apps/kinelab-motion/src/biomechanics/view-orientation.mjs';
-import { SquatExercise } from '../../../apps/kinelab-motion/src/exercises/squat-exercise.mjs';
+import { SENSITIVITY_PRESETS } from '../../../apps/kinelab-motion/src/exercises/exercise-base.mjs';
+import { advanceSquat, createSquatState, hipAnkleSpan, SquatExercise, updateDepthRatio } from '../../../apps/kinelab-motion/src/exercises/squat-exercise.mjs';
 import { KinematicBoneFilter } from '../../../apps/kinelab-motion/src/filters/kinematic-filter.mjs';
 import { PoseFilter } from '../../../apps/kinelab-motion/src/filters/pose-filter.mjs';
 import { WorldPoseFilter } from '../../../apps/kinelab-motion/src/filters/world-pose-filter.mjs';
@@ -24,37 +25,32 @@ const sourceTimes = new Map(Array.from({ length: EXPECTED_FRAMES }, (_, index) =
 const OUTPUT_FIELDS = ['tracking', 'angles', 'reps', 'phase', 'status'];
 const ANGLE_KEYS = ANGLE_DEFINITIONS.map(({ key }) => key);
 const TRACKING = new Set(['good', 'partial', 'lost']);
-const STATUS_PHASE = new Map([
-  ['tracking-lost', 'ready'], ['ready', 'ready'], ['lowering', 'ready'], ['completed', 'ready'],
-  ['rise', 'down'], ['finishing', 'down'],
-]);
+const { minPhaseDurationMs, requiredHoldFrames } = SENSITIVITY_PRESETS.normal;
 
 function readStockRow(raw, id, timeMs) {
   const row = readExactRecord(raw, ['sourceFrameId', 'timeMs', ...OUTPUT_FIELDS]);
   const angles = readExactRecord(row?.angles, ANGLE_KEYS);
   if (!row || row.timeMs !== timeMs || !TRACKING.has(row.tracking) ||
       !angles || !Object.values(angles).every(value => value === null ||
-        (Number.isFinite(value) && value >= 0 && value <= 180)) ||
-      !Number.isSafeInteger(row.reps) || row.reps < 0 ||
-      !STATUS_PHASE.has(row.status) || row.phase !== STATUS_PHASE.get(row.status)) return null;
-  // Stock squat never advances on lost tracking or without a finite bilateral knee selection.
-  const squatLost = row.tracking === 'lost' || (angles.leftKnee === null && angles.rightKnee === null);
-  if (squatLost !== (row.status === 'tracking-lost')) return null;
+        (Number.isFinite(value) && value >= 0 && value <= 180))) return null;
   if (ABSENT_POSE_IDS.has(id) && (row.tracking !== 'lost' || Object.values(angles).some(Number.isFinite))) return null;
   return { ...row, angles };
 }
 
-function validTransition(previous, row, unknownRun) {
-  const delta = row.reps - previous.reps;
-  if (row.status === 'completed') return unknownRun === 0 && previous.phase === 'down' && delta === 1;
-  // A gap breaks phase continuity. Resume comparing locally valid rows without crediting
-  // hidden completions. Each would need a down frame as well as a completion frame.
-  if (unknownRun) {
-    const maxHiddenCompletions = Math.floor((unknownRun + (previous.phase === 'down' ? 1 : 0)) / 2);
-    return delta >= 0 && delta <= maxHiddenCompletions;
-  }
-  if (delta !== 0 || (row.status === 'finishing' && previous.phase !== 'down')) return false;
-  return previous.phase !== 'down' || row.phase !== 'ready' || row.status === 'tracking-lost';
+function replayStockState(previous, cue, row, timeMs) {
+  if ((row?.tracking ?? cue.tracking) === 'lost') return advanceSquat(previous, null, timeMs);
+  // Only measurement availability can change the reference inputs. Numeric angle drift is
+  // compared across arms, not used to turn a reference status prediction into unknown coverage.
+  let knee = cue.selectedKnee;
+  if (row?.angles.leftKnee === null) knee = row.angles.rightKnee === null ? null : cue.rightKnee;
+  else if (row?.angles.rightKnee === null) knee = cue.leftKnee;
+  const depth = updateDepthRatio(previous, cue.span, timeMs, undefined, { frozen: previous.phase !== 'ready' });
+  return {
+    ...advanceSquat(previous, knee, timeMs, {
+      minDurationMs: minPhaseDurationMs, holdFrames: requiredHoldFrames, depthRatio: depth.depthRatio,
+    }),
+    ...depth,
+  };
 }
 
 function coverageOf(row) {
@@ -62,7 +58,7 @@ function coverageOf(row) {
   return Object.values(row.angles).some(Number.isFinite) ? 'usable' : 'unusable';
 }
 
-function inspectArm(rows) {
+function inspectArm(rows, cues) {
   const coverage = { usable: 0, lost: 0, unusable: 0, unknown: 0 };
   const invalidList = !Array.isArray(rows) || rows.length > 2 * EXPECTED_FRAMES;
   const issues = { missing: [], duplicate: [], invalid: [], unexpectedRows: 0, invalidList };
@@ -75,32 +71,38 @@ function inspectArm(rows) {
     else if (seen.has(id)) duplicate.add(id);
     else seen.set(id, raw);
   }
-  let previous = { reps: 0, phase: 'ready' };
-  let unknownRun = 0;
+  let reference = createSquatState();
+  let previous = null;
   for (const [id, timeMs] of sourceTimes) {
-    if (duplicate.has(id)) issues.duplicate.push(id);
-    else if (!seen.has(id)) issues.missing.push(id);
-    else {
-      const row = readStockRow(seen.get(id), id, timeMs);
-      if (row && validTransition(previous, row, unknownRun)) {
-        known.set(id, row);
-        coverage[coverageOf(row)]++;
-        previous = row;
-        unknownRun = 0;
-        continue;
-      }
-      issues.invalid.push(id);
-    }
+    const repeated = duplicate.has(id);
+    const present = seen.has(id);
+    const row = present && !repeated ? readStockRow(seen.get(id), id, timeMs) : null;
+    const cue = cues.get(id);
+    const next = row && replayStockState(reference, cue, row, timeMs);
+    if (repeated) issues.duplicate.push(id);
+    else if (!present) issues.missing.push(id);
+    else if (next && row.phase === next.phase && row.status === next.status && row.reps === next.reps &&
+        (row.status !== 'completed' || (previous?.phase === 'down' && row.reps === previous.reps + 1))) {
+      known.set(id, row);
+      coverage[coverageOf(row)]++;
+      reference = next;
+      previous = row;
+      continue;
+    } else issues.invalid.push(id);
+    // Use the independent fixture cues at an unknown row, not its claimed pose loss or
+    // state. Keep checking later frames, but never credit a rep through this gap.
+    reference = replayStockState(reference, cue, null, timeMs);
     coverage.unknown++;
-    unknownRun++;
+    previous = null;
   }
   return { coverage, issues, known };
 }
 
 /** Compare only outputs for the fixed clip above; this is not a runtime timing comparator. */
 export function compareStockOutputs(offRows, onRows) {
-  const off = inspectArm(offRows);
-  const on = inspectArm(onRows);
+  const cues = stockCues();
+  const off = inspectArm(offRows, cues);
+  const on = inspectArm(onRows, cues);
   const mismatches = [];
   let commonFrames = 0;
   let commonUsableFrames = 0;
@@ -124,15 +126,45 @@ export function compareStockOutputs(offRows, onRows) {
   };
 }
 
-async function runArm(source, enabled) {
+function* measureSource(source) {
   const { confidenceThreshold: threshold, smoothing: preset, angleDimension: mode } = DEFAULT_SETTINGS.tracking;
   const imageFilter = new PoseFilter({ preset });
   const worldFilter = new WorldPoseFilter({ preset });
   const boneFilter = new KinematicBoneFilter();
   const viewEstimator = new ViewOrientationEstimator();
-  const exercise = new SquatExercise();
   imageFilter.setVisibilityThreshold(threshold);
   worldFilter.setVisibilityThreshold(threshold);
+  for (const { sourceFrameId, timeMs, width, height, landmarks: image, worldLandmarks: world } of source) {
+    const landmarks = imageFilter.filter(image, timeMs);
+    const worldLandmarks = world ? boneFilter.filter(worldFilter.filter(world, timeMs), timeMs) : null;
+    if (!world) worldFilter.reset();
+    const view = viewEstimator.update(worldLandmarks, timeMs);
+    const tracking = trackingStatus(landmarks, threshold, 'squat');
+    const { angles } = computeFrameAngles({ landmarks, worldLandmarks, width, height, threshold, mode, view, includeSources: false });
+    yield { sourceFrameId, timeMs, width, height, landmarks, worldLandmarks, tracking, angles };
+  }
+}
+
+let referenceCues;
+function stockCues(source) {
+  if (referenceCues) return referenceCues;
+  const cues = new Map();
+  // A separate fixture pass captures only input cues. It never invokes the exercise
+  // update wrapper, admits optional work, or derives reference state from a receipt.
+  for (const { sourceFrameId: id, landmarks, tracking, angles } of measureSource(structuredClone(source ?? createSource()))) {
+    cues.set(id, {
+      tracking: ABSENT_POSE_IDS.has(id) ? 'lost' : tracking,
+      selectedKnee: selectBilateralAngle(angles, landmarks, 'Knee'),
+      leftKnee: angles.leftKnee, rightKnee: angles.rightKnee,
+      span: hipAnkleSpan(landmarks),
+    });
+  }
+  referenceCues = cues;
+  return cues;
+}
+
+async function runArm(source, enabled) {
+  const exercise = new SquatExercise();
   let state = exercise.createState();
   let nowMs = 0;
   const sessionToken = 1;
@@ -157,14 +189,8 @@ async function runArm(source, enabled) {
   const rows = [];
   try {
     await bridge.sync({ active: true, sessionToken, config: { enabled, mode: 'anatomy' } });
-    for (const { sourceFrameId, timeMs, width, height, landmarks: image, worldLandmarks: world } of source) {
+    for (const { sourceFrameId, timeMs, width, height, landmarks, worldLandmarks, tracking, angles } of measureSource(source)) {
       nowMs = timeMs;
-      const landmarks = imageFilter.filter(image, timeMs);
-      const worldLandmarks = world ? boneFilter.filter(worldFilter.filter(world, timeMs), timeMs) : null;
-      if (!world) worldFilter.reset();
-      const view = viewEstimator.update(worldLandmarks, timeMs);
-      const tracking = trackingStatus(landmarks, threshold, exercise.id);
-      const { angles } = computeFrameAngles({ landmarks, worldLandmarks, width, height, threshold, mode, view, includeSources: false });
       state = exercise.update(state, { landmarks, angles, width, height, timestampMs: timeMs, trackingQuality: tracking });
       rows.push({ sourceFrameId, timeMs, tracking, angles, reps: state.reps, phase: state.phase, status: state.status });
       // As in Motion, offer the current filtered sample only after stock measurement and counting.
@@ -179,10 +205,10 @@ async function runArm(source, enabled) {
   return { rows, optional };
 }
 
-export async function runStockOutputWitness() {
+function createSource() {
   const { frames } = generateSquatSequence(CLIP);
   if (frames.length !== EXPECTED_FRAMES) throw new Error('Synthetic clip no longer matches its pinned frame count');
-  const source = frames.map(({ truth, ...frame }, index) => {
+  return frames.map(({ truth, ...frame }, index) => {
     const id = sourceFrameId(index);
     return {
       ...frame, sourceFrameId: id,
@@ -190,6 +216,11 @@ export async function runStockOutputWitness() {
       ...(ABSENT_POSE_IDS.has(id) ? { landmarks: null, worldLandmarks: null } : {}),
     };
   });
+}
+
+export async function runStockOutputWitness() {
+  const source = createSource();
+  stockCues(source);
   const off = await runArm(structuredClone(source), false);
   const on = await runArm(structuredClone(source), true);
   const comparison = compareStockOutputs(off.rows, on.rows);
