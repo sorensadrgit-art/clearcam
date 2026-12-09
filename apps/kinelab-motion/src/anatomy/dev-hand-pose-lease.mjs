@@ -3,6 +3,18 @@ import { disposePoseInputFrame } from './pose-input-broker.mjs';
 import { associateHand } from './subject-association.mjs';
 
 const NONE = Object.freeze({ result: undefined, observation: null, association: null });
+const issuedOutcomes = new WeakMap();
+// A B1 broker represents one capture session/runner generation. Adapters on
+// that same broker supersede each other, even on a request that ends in loss.
+const currentRequests = new WeakMap();
+
+/** Check a current T16 outcome against a requested side's exact winner. */
+export function isHandPoseLeaseWinner(outcome, side, observation) {
+  if (side !== 'left' && side !== 'right') return false;
+  const proof = issuedOutcomes.get(outcome);
+  const winner = proof?.request.active ? proof.associated[side] : null;
+  return winner != null && winner.observation === observation;
+}
 
 function own(object, key) {
   try {
@@ -23,7 +35,12 @@ function closed(result) {
  */
 export function createHandPoseLease({ broker, tracker, associate = associateHand } = {}) {
   async function detectForVideo(video, timeMs, identity) {
-    if (typeof broker?.detectForVideo !== 'function') return NONE;
+    if ((broker == null || typeof broker !== 'object') && typeof broker !== 'function') return NONE;
+    const previous = currentRequests.get(broker);
+    if (previous) previous.active = false;
+    const request = { active: true };
+    currentRequests.set(broker, request);
+    if (typeof broker.detectForVideo !== 'function') return NONE;
     const outcome = broker.detectForVideo(video, timeMs, identity);
     const result = own(outcome, 'result');
     let frame;
@@ -61,11 +78,13 @@ export function createHandPoseLease({ broker, tracker, associate = associateHand
       const bodyRequest = { observation: body, subjectCount: 1 };
       const left = associate({ side: 'left', candidates, nowMs }, bodyRequest);
       const right = associate({ side: 'right', candidates, nowMs }, bodyRequest);
-      return Object.freeze({
-        result,
-        observation,
-        association: Object.freeze({ left, right }),
-      });
+      const associated = Object.freeze({ left, right });
+      const published = Object.freeze({ result, observation, association: associated });
+      // An injected association is useful to the adapter's callers, but cannot issue proof.
+      if (associate === associateHand && request.active && (left || right)) {
+        issuedOutcomes.set(published, { request, associated });
+      }
+      return published;
     } catch {
       return closed(result);
     } finally {
