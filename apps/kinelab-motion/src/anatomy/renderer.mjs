@@ -91,7 +91,7 @@ export function createAnatomyRenderer(options = {}) {
   }
 
   status = 'ready';
-  const surface = Object.freeze({ get status() { return status; }, resize, setScene, draw, clear, dispose });
+  const surface = Object.freeze({ get status() { return status; }, isPaintReady, resize, setScene, draw, clear, dispose });
   notify();
   return surface;
 
@@ -119,6 +119,11 @@ export function createAnatomyRenderer(options = {}) {
 
   function canPaint() {
     return status === 'ready' && !context.isContextLost();
+  }
+
+  // Read only the acquired context; event handlers still own the loss lifecycle.
+  function isPaintReady() {
+    try { return canPaint() && status === 'ready'; } catch { return false; }
   }
 
   function applySize({ width, height, dpr }) {
