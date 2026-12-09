@@ -27,26 +27,26 @@ const ANGLE_KEYS = ANGLE_DEFINITIONS.map(({ key }) => key);
 const TRACKING = new Set(['good', 'partial', 'lost']);
 const { minPhaseDurationMs, requiredHoldFrames } = SENSITIVITY_PRESETS.normal;
 
-function readStockRow(raw, id, timeMs) {
+function readStockRow(raw, timeMs) {
   const row = readExactRecord(raw, ['sourceFrameId', 'timeMs', ...OUTPUT_FIELDS]);
   const angles = readExactRecord(row?.angles, ANGLE_KEYS);
   if (!row || row.timeMs !== timeMs || !TRACKING.has(row.tracking) ||
+      !Number.isSafeInteger(row.reps) || row.reps < 0 || typeof row.phase !== 'string' || typeof row.status !== 'string' ||
       !angles || !Object.values(angles).every(value => value === null ||
         (Number.isFinite(value) && value >= 0 && value <= 180))) return null;
-  if (ABSENT_POSE_IDS.has(id) && (row.tracking !== 'lost' || Object.values(angles).some(Number.isFinite))) return null;
   return { ...row, angles };
 }
 
-function replayStockState(previous, cue, row, timeMs) {
-  if ((row?.tracking ?? cue.tracking) === 'lost') return advanceSquat(previous, null, timeMs);
-  // Only measurement availability can change the reference inputs. Numeric angle drift is
-  // compared across arms, not used to turn a reference status prediction into unknown coverage.
-  let knee = cue.selectedKnee;
-  if (row?.angles.leftKnee === null) knee = row.angles.rightKnee === null ? null : cue.rightKnee;
-  else if (row?.angles.rightKnee === null) knee = cue.leftKnee;
+function agreesWithMeasurement(row, cue) {
+  // Availability and tracking are fixture facts. In-range numeric drift is still pairwise evidence.
+  return row.tracking === cue.tracking && ANGLE_KEYS.every((key, i) => (row.angles[key] !== null) === cue.available[i]);
+}
+
+function replayStockState(previous, cue, timeMs) {
+  if (cue.tracking === 'lost') return advanceSquat(previous, null, timeMs);
   const depth = updateDepthRatio(previous, cue.span, timeMs, undefined, { frozen: previous.phase !== 'ready' });
   return {
-    ...advanceSquat(previous, knee, timeMs, {
+    ...advanceSquat(previous, cue.selectedKnee, timeMs, {
       minDurationMs: minPhaseDurationMs, holdFrames: requiredHoldFrames, depthRatio: depth.depthRatio,
     }),
     ...depth,
@@ -64,7 +64,7 @@ function inspectArm(rows, cues) {
   const issues = { missing: [], duplicate: [], invalid: [], unexpectedRows: 0, invalidList };
   const seen = new Map();
   const duplicate = new Set();
-  const known = new Map();
+  const paired = new Map();
   for (const raw of invalidList ? [] : rows) {
     const id = Object.getOwnPropertyDescriptor(raw ?? {}, 'sourceFrameId')?.value;
     if (!sourceTimes.has(id)) issues.unexpectedRows++;
@@ -76,26 +76,27 @@ function inspectArm(rows, cues) {
   for (const [id, timeMs] of sourceTimes) {
     const repeated = duplicate.has(id);
     const present = seen.has(id);
-    const row = present && !repeated ? readStockRow(seen.get(id), id, timeMs) : null;
+    const row = present && !repeated ? readStockRow(seen.get(id), timeMs) : null;
     const cue = cues.get(id);
-    const next = row && replayStockState(reference, cue, row, timeMs);
-    if (repeated) issues.duplicate.push(id);
-    else if (!present) issues.missing.push(id);
-    else if (next && row.phase === next.phase && row.status === next.status && row.reps === next.reps &&
-        (row.status !== 'completed' || (previous?.phase === 'down' && row.reps === previous.reps + 1))) {
-      known.set(id, row);
+    // Independently advance even through a gap, but never credit a completion through it.
+    reference = replayStockState(reference, cue, timeMs);
+    const measurementConflict = row !== null && !agreesWithMeasurement(row, cue);
+    const verified = row !== null && !measurementConflict && row.phase === reference.phase &&
+      row.status === reference.status && row.reps === reference.reps &&
+      (row.status !== 'completed' || (previous?.phase === 'down' && row.reps === previous.reps + 1));
+    if (row) paired.set(id, { row, measurementConflict, verified });
+    if (verified) {
       coverage[coverageOf(row)]++;
-      reference = next;
       previous = row;
       continue;
-    } else issues.invalid.push(id);
-    // Use the independent fixture cues at an unknown row, not its claimed pose loss or
-    // state. Keep checking later frames, but never credit a rep through this gap.
-    reference = replayStockState(reference, cue, null, timeMs);
+    }
+    if (repeated) issues.duplicate.push(id);
+    else if (!present) issues.missing.push(id);
+    else issues.invalid.push(id);
     coverage.unknown++;
     previous = null;
   }
-  return { coverage, issues, known };
+  return { coverage, issues, paired };
 }
 
 /** Compare only outputs for the fixed clip above; this is not a runtime timing comparator. */
@@ -107,14 +108,19 @@ export function compareStockOutputs(offRows, onRows) {
   let commonFrames = 0;
   let commonUsableFrames = 0;
   let matchedRepCompletions = 0;
-  for (const [sourceFrameId, before] of off.known) {
-    const after = on.known.get(sourceFrameId);
+  for (const [sourceFrameId, before] of off.paired) {
+    const after = on.paired.get(sourceFrameId);
     if (!after) continue;
-    commonFrames++;
-    if (coverageOf(before) === 'usable' && coverageOf(after) === 'usable') commonUsableFrames++;
-    const fields = OUTPUT_FIELDS.filter(key => !isDeepStrictEqual(before[key], after[key]));
+    const verified = before.verified && after.verified;
+    // Compare reported fields on a measurement conflict without granting trusted coverage or reps.
+    if (!verified && !before.measurementConflict && !after.measurementConflict) continue;
+    if (verified) {
+      commonFrames++;
+      if (coverageOf(before.row) === 'usable' && coverageOf(after.row) === 'usable') commonUsableFrames++;
+    }
+    const fields = OUTPUT_FIELDS.filter(key => !isDeepStrictEqual(before.row[key], after.row[key]));
     if (fields.length) mismatches.push({ sourceFrameId, fields });
-    else if (before.status === 'completed') matchedRepCompletions++;
+    else if (verified && before.row.status === 'completed') matchedRepCompletions++;
   }
   const incomplete = [off, on].some(({ coverage, issues }) => coverage.unknown || issues.unexpectedRows);
   // With full parity these are exactly the completions in each arm, not just a minimum.
@@ -152,10 +158,11 @@ function stockCues(source) {
   // A separate fixture pass captures only input cues. It never invokes the exercise
   // update wrapper, admits optional work, or derives reference state from a receipt.
   for (const { sourceFrameId: id, landmarks, tracking, angles } of measureSource(structuredClone(source ?? createSource()))) {
+    const absent = ABSENT_POSE_IDS.has(id);
     cues.set(id, {
-      tracking: ABSENT_POSE_IDS.has(id) ? 'lost' : tracking,
+      tracking: absent ? 'lost' : tracking,
+      available: ANGLE_KEYS.map(key => !absent && Number.isFinite(angles[key])),
       selectedKnee: selectBilateralAngle(angles, landmarks, 'Knee'),
-      leftKnee: angles.leftKnee, rightKnee: angles.rightKnee,
       span: hipAnkleSpan(landmarks),
     });
   }
