@@ -36,6 +36,7 @@ export function createDevelopmentFixtureSurface(options = {}) {
       onStatus(status) {
         if (status === 'context-lost') {
           marker.visible = false;
+          lease?.application?.dispose();
           retireApplication();
         }
       },
@@ -53,6 +54,22 @@ export function createDevelopmentFixtureSurface(options = {}) {
   }
 
   const surface = Object.freeze({
+    get status() { return renderer.status; },
+    resize: viewport => renderer.resize(viewport),
+    draw() {
+      if (renderer.status !== 'ready') return false;
+      applyIdentity(marker);
+      return renderer.draw();
+    },
+    clear: () => renderer.clear(),
+    dispose() {
+      try { lease?.application?.dispose(); } catch { /* Shade retirement must not skip renderer dispose. */ }
+      renderer.dispose();
+    },
+  });
+  lease = { marker, three: options.three, renderer, application: null };
+  leases.set(surface, lease);
+  return surface;
     get status() { return disposed ? 'disposed' : renderer.status; },
     resize: viewport => !disposed && renderer.resize(viewport),
     draw,
