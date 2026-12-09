@@ -534,17 +534,16 @@ test('read revalidates the persisted schema and never replays an old base versio
 
 // Real reviewed base authority, with only its platform ports replaced. The only
 // inputs to this proof are synthetic recorder-clock times and literal transforms.
-function previewFixture(db) {
-  let raw = null;
+function previewFixture(db, envelope = { raw: null }) {
   let tail = Promise.resolve();
   const storage = {
     getItem(key) {
       assert.equal(key, 'kinelab_motion_dev_recordings_v1');
-      return raw;
+      return envelope.raw;
     },
     setItem(key, value) {
       assert.equal(key, 'kinelab_motion_dev_recordings_v1');
-      raw = value;
+      envelope.raw = value;
     },
   };
   const lockManager = {
@@ -574,6 +573,132 @@ function stockFixture(times) {
 }
 
 const exportBytes = base => [exportToJSON(base), exportToCSV(base)];
+
+for (const [action, boundary, selector, failErase] of [
+  ['revoke', 'before-commit', 'pair', false],
+  ['revoke', 'after-commit', 'pair', false],
+  ['erase', 'before-commit', 'pair', false],
+  ['erase', 'after-commit', 'opaque', false],
+  ['erase', 'after-commit', 'pair', true],
+]) {
+  test(`finishing consent cutoff: ${selector} ${action} ${boundary}${failErase ? ' with failed deletion' : ''}`, async t => {
+    t.mock.method(Date, 'now', () => 1893456000123);
+    const db = indexedDbBoundary();
+    const writer = previewFixture(db)();
+    const { receipt, startTimeMs } = await writer.reserve({ ...grant, visualReplay: true });
+    const { baseId: ownedBaseId, captureId } = writer.status(receipt);
+    const pair = { baseId: ownedBaseId, captureId };
+    assert.equal(writer.recordFrame(receipt, telemetry(startTimeMs + 300)), 'accepted');
+    assert.equal(writer.offerVisual(receipt, 100, () => good(100)), 'accepted');
+
+    const stage = db.hold('after-commit', 'readwrite');
+    const finishing = writer.finalize(receipt);
+    assert.equal(await Promise.race([stage.entered.then(() => true), finishing.then(() => false)]), true);
+    const confirmation = db.hold(boundary, 'readwrite');
+    stage.release();
+    assert.equal(await Promise.race([confirmation.entered.then(() => true), finishing.then(() => false)]), true);
+    const committed = boundary === 'after-commit';
+    const visible = db.copies().map(row => row.state);
+    const before = exportBytes(writer.read(baseId).baseRecord);
+    let removed = false;
+    if (failErase) db.failNextWrite();
+    const command = writer[action](selector === 'opaque' ? receipt : pair);
+    const consent = writer.status(receipt).visualConsent;
+    const privacyResult = Promise.resolve(command).then(status => { removed = status === 'removed'; return status; });
+    // Hold the acknowledgment through a turn. An erase must not report removal
+    // merely because it canceled a lease, before exact deletion completed.
+    await new Promise(resolve => setImmediate(resolve));
+    const premature = removed && db.copies().some(row => Object.hasOwn(row, 'framesJson'));
+    confirmation.release();
+    const [saved, outcome] = await Promise.all([finishing, privacyResult]);
+
+    assert.deepEqual(visible, [committed ? 'confirmed' : 'staged']);
+    assert.deepEqual({ consent, premature, saved: saved.status, visual: saved.visualStatus, outcome }, {
+      consent: false, premature: false, saved: 'saved', visual: committed ? 'saved' : 'stale',
+      outcome: action === 'revoke' ? 'revoked' : failErase ? 'unavailable' : 'removed',
+    });
+    const payloads = () => db.copies().filter(row => Object.hasOwn(row, 'framesJson'));
+    if (committed && (action === 'revoke' || failErase)) {
+      assert.equal(payloads().length, 1, 'revoke and failed erasure must not claim a committed payload is gone');
+      assert.equal((await open(writer.replay, saved.baseRecord)).status, 'loaded');
+      assert.equal(await writer.erase(pair), 'removed');
+    }
+    assert.deepEqual(payloads(), []);
+    assert.deepEqual(exportBytes(writer.read(baseId).baseRecord), before);
+    assert.equal((await open(writer.replay, saved.baseRecord)).status, 'missing');
+  });
+}
+
+for (const selector of ['pair', 'receipt']) {
+  test(`finishing ${selector} erase cannot acknowledge a substituted negative visual hint`, async t => {
+    let clock = 1893456000123;
+    t.mock.method(Date, 'now', () => clock);
+    const db = indexedDbBoundary();
+    const envelope = { raw: null };
+    const writer = previewFixture(db, envelope)();
+    const { receipt, startTimeMs } = await writer.reserve({ ...grant, visualReplay: true });
+    const { baseId: ownedBaseId, captureId } = writer.status(receipt);
+    const pair = { baseId: ownedBaseId, captureId };
+    const { stock, storage, bytes } = stockFixture([300]);
+    assert.equal(writer.recordFrame(receipt, telemetry(startTimeMs + 300)), 'accepted');
+    assert.equal(writer.offerVisual(receipt, 100, () => good(100)), 'accepted');
+
+    clock++;
+    const sibling = await writer.reserve({ ...grant, visualReplay: true });
+    assert.equal(writer.recordFrame(sibling.receipt, telemetry(sibling.startTimeMs + 300)), 'accepted');
+    assert.equal(writer.offerVisual(sibling.receipt, 150, () => good(150)), 'accepted');
+    const siblingSaved = await writer.finalize(sibling.receipt);
+    assert.equal(siblingSaved.visualStatus, 'saved');
+    const siblingExports = exportBytes(siblingSaved.baseRecord);
+
+    const payloads = id => db.copies().filter(row => row.baseId === id && Object.hasOwn(row, 'framesJson'));
+    const stage = db.hold('after-commit', 'readwrite');
+    const finishing = writer.finalize(receipt);
+    assert.equal(await Promise.race([stage.entered.then(() => true), finishing.then(() => false)]), true);
+    const confirmation = db.hold('after-commit', 'readwrite');
+    stage.release();
+    assert.equal(await Promise.race([confirmation.entered.then(() => true), finishing.then(() => false)]), true);
+
+    const genuine = envelope.raw;
+    const replacement = JSON.parse(genuine);
+    const row = replacement.rows.find(item => item.base.id === ownedBaseId);
+    const originalBase = writer.read(ownedBaseId).baseRecord;
+    assert.equal(storage.saveSession({ ...stock, recordedAt: originalBase.recordedAt }), true);
+    const stockBytes = [...bytes];
+    const stockExports = exportBytes(storage.getSession(ownedBaseId));
+    assert.deepEqual(exportBytes(originalBase), stockExports);
+    assert.equal(row.visualMayExist, true);
+    assert.deepEqual(payloads(ownedBaseId).map(item => item.state), ['confirmed']);
+
+    const selectorToErase = selector === 'pair' ? pair : receipt;
+    const retrySelector = selector === 'pair' ? receipt : pair;
+    let outcome;
+    const erasing = writer.erase(selectorToErase).then(status => { outcome = status; return status; });
+    await new Promise(resolve => setImmediate(resolve));
+    const beforeCompletion = outcome;
+    row.visualMayExist = false; // Canonical replacement: same base, capture and base version.
+    envelope.raw = JSON.stringify(replacement);
+    confirmation.release();
+    const [saved, erased] = await Promise.all([finishing, erasing]);
+
+    assert.equal(beforeCompletion, undefined);
+    assert.deepEqual([saved.status, saved.visualStatus], ['unverified', 'saved']);
+    assert.equal(erased, 'unavailable', 'must not latch erasure while a confirmed payload remains');
+    assert.deepEqual(payloads(ownedBaseId).map(item => item.state), ['confirmed']);
+    envelope.raw = genuine;
+    const restored = writer.read(ownedBaseId).baseRecord;
+    assert.equal((await open(writer.replay, restored)).status, 'loaded');
+    assert.equal(await writer.erase(retrySelector), 'removed');
+    assert.deepEqual(payloads(ownedBaseId), []);
+    assert.equal((await open(writer.replay, restored)).status, 'missing');
+    const siblingBase = writer.read(siblingSaved.baseRecord.id).baseRecord;
+    assert.equal((await open(writer.replay, siblingBase)).status, 'loaded');
+    assert.deepEqual(exportBytes(siblingBase), siblingExports);
+    assert.deepEqual(exportBytes(writer.read(ownedBaseId).baseRecord), stockExports);
+    assert.deepEqual(exportBytes(storage.getSession(ownedBaseId)), stockExports);
+    assert.deepEqual([...bytes], stockBytes);
+  });
+}
 
 test('fresh exact readers cannot play a committed stage during delayed acknowledgment or after failed pre-approval cleanup', async t => {
   t.mock.method(Date, 'now', () => 1893456000123);

@@ -191,6 +191,11 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
     return null;
   }
 
+  function liveForCapture(capture) {
+    for (const state of live) if (sameCapture(state.capture, capture)) return state;
+    return null;
+  }
+
   function visualOf(receipt) {
     if (!receipt) return null;
     for (const state of live) if (state.visualReceipt === receipt) return state;
@@ -362,7 +367,8 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
       const finishing = state.lease
         ? state.visual.finish(state.lease, saving.then(outcome => outcome.baseRecord ?? null)).catch(() => 'unavailable')
         : state.visualStatus;
-      const [saved, visualStatus] = await Promise.all([saving, finishing]);
+      state.finishing = Promise.all([saving, finishing]);
+      const [saved, visualStatus] = await state.finishing;
       if (saved.status === 'saved' && !matched(saved.baseRecord)) return { status: 'unverified', visualStatus };
       return { ...saved, visualStatus };
     } catch { return { status: 'unavailable', visualStatus: 'unavailable' }; }
@@ -433,42 +439,61 @@ export function createDevRecordingAuthority({ localPreview, storage, lockManager
     } catch { return result('unavailable'); }
   }
 
-  function revokeVisual(receipt) {
+  function revokeVisual(selector) {
     try {
       if (!ports) return 'unavailable';
-      const found = privacy.lookup(receipt);
-      if (found.status !== 'owned') return found.status;
-      dropVisual(liveOf(receipt));
-      privacy.setConsent(receipt, false);
+      const { status, record } = privacy.lookup(selector);
+      if (status !== 'owned') return status;
+      privacy.setConsent(record, false);
+      dropVisual(liveForCapture(record));
       return 'revoked';
     } catch { return 'unavailable'; }
   }
 
-  async function erase(receipt) {
+  async function erase(selector) {
     try {
       if (!ports) return 'unavailable';
-      const found = privacy.lookup(receipt);
-      if (found.status !== 'owned') return found.status;
-      if (found.record.erased) return 'missing';
-      const state = liveOf(receipt);
+      const { status, record } = privacy.lookup(selector);
+      if (status !== 'owned') return status;
+      if (record.erased) return 'missing';
+      const state = liveForCapture(record);
       if (state) {
+        privacy.setConsent(record, false);
         dropVisual(state);
-        privacy.setConsent(receipt, false);
-        if (!visualDbAvailable()) return 'unavailable';
-        privacy.markErased(receipt);
-        return 'removed';
       }
       if (!visualDbAvailable()) return 'unavailable';
-      const loaded = read(found.record.baseId);
+      if (state?.phase === 'recording') {
+        privacy.markErased(record); // No visual persistence can have started.
+        return 'removed';
+      }
+      let saved;
+      if (state) {
+        // Abort what is still pending, but do not acknowledge erasure until
+        // any winning commit (or leftover staging) is removed separately.
+        const completed = await Promise.resolve().then(() => state.finishing);
+        saved = completed?.[0];
+        if (record.erased) return 'missing';
+      }
+      const loaded = read(record.baseId);
       if (loaded.status !== 'loaded') return loaded.status === 'missing' ? 'missing' : 'unavailable';
-      const binding = matched(loaded.baseRecord)?.binding;
-      if (!binding) return 'unbound';
-      if (!sameCapture(binding, found.record)) return 'mismatch';
+      const row = matched(loaded.baseRecord);
+      if (!row) return 'unbound';
+      if (!sameCapture(row.binding, record)) return 'mismatch';
+      const baseRecord = state ? saved?.baseRecord : loaded.baseRecord;
+      if (state) {
+        // The fresh read proves what is current, not what this capture saved.
+        // Only the verified save's exact row can attest that no lease existed at insert.
+        if (saved?.status !== 'saved' || brands.get(baseRecord) !== row) return 'unavailable';
+        if (!row.disk.visualMayExist) {
+          privacy.markErased(record);
+          return 'removed';
+        }
+      }
       let cleanup;
-      try { cleanup = await replay.delete({ ...GRANT, confirmed: true, baseRecord: loaded.baseRecord }); }
+      try { cleanup = await replay.delete({ ...GRANT, confirmed: true, baseRecord }); }
       catch { return 'unavailable'; }
       if (cleanup === 'removed') {
-        privacy.markErased(receipt);
+        privacy.markErased(record);
         return 'removed';
       }
       if (cleanup === 'missing' || cleanup === 'unbound') return 'missing';
