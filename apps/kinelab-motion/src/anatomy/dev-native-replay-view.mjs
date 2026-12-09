@@ -49,16 +49,24 @@ export function createDevNativeReplayView({ canvas, stock } = {}) {
     } catch { needsScrub = true; }
   }
 
-  function scrub() {
+  function blankBitmap() {
     const ctx = context, { width, height } = canvas;
+    const mayReset = !needsScrub;
+    needsScrub = true; // Stay fenced if preparation fails or this paint loses ownership.
     if (!validAxis(width) || !validAxis(height) || ctx.isContextLost?.()) return false;
-    // Do not rely on the shared surface's occupied bit: its clear may have
-    // failed after resetting it. Verify the entire backing bitmap is empty;
-    // a clear can also silently do nothing (e.g. a lost or clipped context).
-    ctx.clearRect(0, 0, width, height);
-    const { data } = ctx.getImageData(0, 0, width, height);
-    if (data.length !== width * height * 4) return false;
-    for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) return false;
+    const reset = mayReset && ctx.reset;
+    if (typeof reset === 'function') {
+      // Canvas2D reset clears the backing bitmap regardless of transform or
+      // clipping. A healthy replacement needs no pixel readback.
+      reset.call(ctx);
+    } else {
+      // For first use, uncertain cleanup or contexts without reset, clear
+      // independently of the renderer's occupied bit and verify all alpha.
+      ctx.clearRect(0, 0, width, height);
+      const { data } = ctx.getImageData(0, 0, width, height);
+      if (data.length !== width * height * 4) return false;
+      for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) return false;
+    }
     return canvas.width === width && canvas.height === height && !ctx.isContextLost?.();
   }
 
@@ -177,11 +185,10 @@ export function createDevNativeReplayView({ canvas, stock } = {}) {
         });
         context = ctx;
       }
-      if (needsScrub) {
-        if (!scrub() || !fresh()) return;
-        needsScrub = false;
-      }
-      if (context.isContextLost?.() || !fresh()) { needsScrub = true; return; }
+      // Even a successful ordinary clear may have left pixels behind. Each
+      // candidate paint must start on a blank backing, including same-clock ticks.
+      if (!blankBitmap() || !fresh()) return;
+      needsScrub = false;
       drew = true;
       if (!surface.draw(frame) || context.isContextLost?.() || !fresh()) return;
       canvas.hidden = false;

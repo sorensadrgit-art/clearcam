@@ -77,12 +77,13 @@ function canvasFixture() {
   let x, pixels = null, lost = false, throws = false, clears = 0, contexts = 0;
   const context = {
     save() {}, restore() {}, beginPath() {}, lineTo() {}, moveTo(value) { x = value; },
+    reset() { pixels = null; bitmap.clear(); },
     stroke() { if (throws) throw Error('fixture stroke failed'); paints.push(x); pixels = x; bitmap.add(x); },
     clearRect(x, y, width, height) {
       clears++;
-      if (lost || x !== 0 || y !== 0 || width !== canvas.width || height !== canvas.height) return;
-      pixels = null;
-      bitmap.clear();
+      if (lost || y !== 0 || height !== canvas.height) return;
+      for (const mark of bitmap) if (mark >= x && mark < x + width) bitmap.delete(mark);
+      if (!bitmap.has(pixels)) pixels = null;
     },
     getImageData(x, y, width, height) {
       const data = new Uint8ClampedArray(width * height * 4);
@@ -592,4 +593,51 @@ test('initial unavailable Canvas2D can recover on the same exact lease', async t
   f.canvas.getContext = getContext;
   await f.view.tick();
   assert.deepEqual([f.canvas.hidden, f.marks()], [false, [280]]);
+});
+
+for (const mode of ['native reset', 'verified fallback']) {
+  test(`same-lease seek never reveals old pixels after an incomplete clear (${mode})`, async t => {
+    const f = await fixture(t), id = await f.seed();
+    await f.open(id);
+    const ctx = f.canvas.getContext('2d');
+    if (mode === 'verified fallback') ctx.reset = undefined;
+    const read = ctx.getImageData;
+    let readbacks = 0;
+    ctx.getImageData = (...bounds) => { readbacks++; return read(...bounds); };
+    f.player.seek(1); await f.view.tick();
+    assert.deepEqual([f.canvas.hidden, f.marks(), readbacks], [false, [160], 1]);
+    const reveals = [];
+    let hidden = f.canvas.hidden, incomplete = 0;
+    Object.defineProperty(f.canvas, 'hidden', { get: () => hidden, set(value) {
+      hidden = value;
+      if (!value) reveals.push(f.marks());
+    } });
+    const clear = ctx.clearRect;
+    ctx.clearRect = function (...args) {
+      incomplete++;
+      ctx.clearRect = clear;
+      // Model a clipped clear that reaches only the right half, missing the old current pose.
+      clear.call(this, args[0] + 180, args[1], args[2] - 180, args[3]);
+    };
+    const start = f.indexedDB.reads.length;
+    f.player.seek(3); await f.view.tick(); await tickTurn();
+    assert.deepEqual([hidden, f.marks(), reveals], [false, [250], [[250]]]);
+    assert.equal(incomplete, 1);
+    assert.deepEqual(f.indexedDB.reads.slice(start).filter(([name]) => name === PAYLOAD), [[PAYLOAD, f.captureId(id)]]);
+    await f.view.tick(); // Same clock still revalidates and only publishes its current pose.
+    assert.deepEqual(reveals, [[250], [250]]);
+    assert.equal(readbacks, mode === 'native reset' ? 1 : 3);
+  });
+}
+
+test('a latest tick submitted inside reset wins the same drain without a stale reveal', async t => {
+  const f = await fixture(t), id = await f.seed();
+  await f.open(id); f.player.seek(1); await f.view.tick();
+  let latest;
+  t.after(f.player.subscribe(() => { if (f.player.playbackTimeMs === 450) latest = f.view.tick(); }));
+  const ctx = f.canvas.getContext('2d');
+  atCall(ctx, 'reset', () => f.player.seek(3), { after: true });
+  const work = f.view.tick(); await work;
+  assert.equal(latest, work);
+  assert.deepEqual([f.player.playbackTimeMs, f.canvas.hidden, f.paints, f.marks()], [450, false, [160, 250], [250]]);
 });
