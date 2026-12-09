@@ -5,8 +5,8 @@
 ## Candidate
 
 - Branch: `feat/kinelab-anatomy-development`
-- SHA (code, Study/placement/replay + dormant Pose B1 sources): `64f7c804ce8232fdcb5b855aae2fc6023b18d57d`
-- This file and the execution ledger ride a following docs-only commit on the same branch.
+- Latest verified code checkpoint: `10b9cd6af2495d8331733bdc135ca8b34c05bfaf` (dormant T16/T17 added); preceding reviewed sources and evidence are indexed in the [T01–T36 execution ledger](kinelab-anatomy/IMPLEMENTATION-EXECUTION-LEDGER.md).
+- Latest observed remote tip before this docs checkpoint: `3f6bf0e01746f1460daf425bb9e5177e8541bbe8`. This handoff and the ledger are docs only.
 - Fork: `sorensadrgit-art/clearcam`
 - Production `main`: **moved** to `565a8c3e9f30e9aceffc7be13b63bb1fd4d1259a` when GitHub user `sorensadrgit-art` merged draft PR **#19** at 2026-12-09T02:54:22Z. Hermes did not merge, force-push, or deploy. Do not treat that merge as a release. T36 remains HOLD. Formal acceptances remain 0/36. Do not open further PRs against `main`.
 - Formal acceptance: 0/36. Strict software gate still **6/36**. Isolated sources on the candidate are not a finished product.
@@ -22,7 +22,9 @@
 
 ## Next eligible software
 
-Do not wire Pose into `app.mjs`. Do not merge PR #21. Do not target `main`. Leave placement/replay unwired. T36 HOLD.
+- **T15** — `feat/kinelab-t15-fixture-layers`, worktree `anatomy-t15-fixture-layers`, local/remote review base `4b78c40cde2e008e1b543824c9dc4474d4ce1e8d`. [Draft #34](https://github.com/sorensadrgit-art/clearcam/pull/34). Spec PASS, quality changes requested; 1063/1063 on Node 24 and 26 at the reviewed head. Fix: remove unused admission inspection from the inert fixture and add a no-getter regression.
+- **T20** — `feat/kinelab-t20-fixture-lens`, worktree `anatomy-t20-fixture-lens`, local/remote review base `f5330cc41b915745ad8ad167d7a60f003a20c189`. [Draft #35](https://github.com/sorensadrgit-art/clearcam/pull/35). Spec FAIL, quality changes requested; 1064/1064 on Node 24 and 26 at the reviewed head. Fix: require the exact T16 association, replace stale masks on lease loss, and use one validated projection without evaluating getters.
+- Round 1 fixes are assigned to separate Hermes workers. Verify each published SHA and get independent re-review before candidate intake. Neither task is integrated. Do not merge the drafts, wire Pose into `app.mjs`, target `main`, or deploy. **T36 HOLD.**
 
 ## Checks at 64f7c80
 
