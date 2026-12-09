@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { setImmediate as turn } from 'node:timers/promises';
+import { setImmediate as turn, setTimeout as wait } from 'node:timers/promises';
+import { runInNewContext } from 'node:vm';
 import { createObservation } from '../src/anatomy/observation.mjs';
 import { createDevOptionalVisionScheduler } from '../src/anatomy/dev-optional-vision-scheduler.mjs';
 
@@ -81,11 +82,12 @@ function harness({ run, loadRuntime, mutateBytes } = {}) {
 }
 
 async function pumpUntil(predicate, label) {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if (predicate()) return;
-    await turn();
+  // A turn count can expire before WebCrypto's worker completes a fixture pin.
+  const deadline = performance.now() + 2_000;
+  while (!predicate()) {
+    if (performance.now() >= deadline) assert.fail(label);
+    await wait(5);
   }
-  assert.fail(label);
 }
 
 async function start(adapter, flags = BOTH, token = 7) {
@@ -530,4 +532,74 @@ test('Round 1: rejected native async handoff is contained and never transfers a 
   adapter.tick(FACE);
   await turn();
   assert.equal(adapter.read('face', one)?.frameId, 1);
+});
+
+test('Round 2: strict rejection from a foreign native Promise is contained without reading its then property', timeout, async t => {
+  const { adapter, calls } = harness();
+  t.after(() => adapter.dispose());
+  await start(adapter, FACE);
+  const one = sample(1, 100);
+  const rejected = runInNewContext('Promise.reject(new Error("foreign fixture handoff rejected"))');
+  let thenReads = 0;
+  Object.defineProperty(rejected, 'then', { get() { thenReads++; throw new Error('must not assimilate'); } });
+  assert.equal(adapter.offer(one, () => rejected), false);
+  adapter.tick(FACE);
+  await turn(); // Strict mode must not turn the original rejection into an uncaught error.
+  assert.deepEqual([thenReads, adapter.read('face', one), calls.detect, calls.release], [0, null, [], []]);
+});
+
+test('Round 2: a decorated fulfilled foreign Promise cannot transfer or release a producer frame', timeout, async t => {
+  const { adapter, calls, frame } = harness();
+  t.after(() => adapter.dispose());
+  await start(adapter, FACE);
+  const one = sample(1, 100);
+  const input = frame(one);
+  const plainLease = runInNewContext('({ ...lease })', { lease: input.take(one) });
+  const decorated = Object.assign(runInNewContext('Promise.resolve(lease)', { lease: plainLease }), plainLease);
+  const accepted = adapter.offer(one, () => decorated);
+  adapter.tick(FACE);
+  await turn();
+  assert.deepEqual({ accepted, detection: calls.detect, publication: adapter.read('face', one), disposal: calls.release },
+    { accepted: false, detection: [], publication: null, disposal: [] });
+  assert.equal(adapter.offer(one, () => plainLease), true, 'the original foreign plain lease is still producer-owned');
+  adapter.tick(FACE);
+  await turn();
+  assert.deepEqual(calls.detect.map(row => row.frame), [input.generated]);
+  assert.equal(adapter.read('face', one)?.frameId, 1);
+  assert.deepEqual(calls.release, [input.generated]);
+});
+
+test('Round 2: invalid Promise carriers cannot invoke a foreign species hook or hide behind a null prototype', timeout, async t => {
+  const { adapter, calls, frame } = harness();
+  t.after(() => adapter.dispose());
+  await start(adapter, FACE);
+  const one = sample(1, 100);
+  const lease = frame(one).take(one);
+  let speciesReads = 0;
+  const hostile = Object.assign(runInNewContext(`Object.defineProperty(Promise, Symbol.species,
+    { get: touch }); Promise.resolve(1)`, { touch() { speciesReads++; throw new Error('must not call foreign species'); } }), lease);
+  const stripped = Object.assign(Object.setPrototypeOf(runInNewContext('Promise.resolve(2)'), null), lease);
+  const outcomes = [hostile, stripped].map(carrier => adapter.offer(one, () => carrier));
+  adapter.tick(FACE);
+  await turn();
+  assert.deepEqual([outcomes, speciesReads, calls.detect, calls.release, adapter.read('face', one)],
+    [[false, false], 0, [], [], null]);
+  assert.equal(adapter.offer(one, () => lease), true);
+});
+
+test('Round 2: a plain thenable carrier is not assimilated or authorized through its lease fields', timeout, async t => {
+  const { adapter, calls, frame } = harness();
+  t.after(() => adapter.dispose());
+  await start(adapter, FACE);
+  const one = sample(1, 100);
+  const lease = frame(one).take(one);
+  let thenReads = 0, constructorReads = 0;
+  const invalid = { ...lease, get then() { thenReads++; return () => {}; },
+    get constructor() { constructorReads++; throw new Error('must not use constructor hook'); } };
+  const accepted = adapter.offer(one, () => invalid);
+  adapter.tick(FACE);
+  await turn();
+  assert.deepEqual([accepted, thenReads, constructorReads, calls.detect, calls.release, adapter.read('face', one)],
+    [false, 0, 0, [], [], null]);
+  assert.equal(adapter.offer(one, () => lease), true, 'refusal must not claim the decorated fields');
 });

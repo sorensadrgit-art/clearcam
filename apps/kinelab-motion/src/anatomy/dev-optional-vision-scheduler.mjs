@@ -9,7 +9,61 @@ const DEMAND = [Object.freeze({}), Object.freeze({ face: true }), Object.freeze(
 const noop = () => {};
 const OFF = Object.freeze({ status: 'off', reset: noop, tick: noop, offer: () => false, read: () => null, dispose: noop });
 const byteLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'byteLength').get;
+const nativeThen = Promise.prototype.then;
+const functionSource = Function.call.bind(Function.prototype.toString);
+const promiseSource = functionSource(Promise);
+const objectSource = functionSource(Object);
+const functionCtorSource = functionSource(Function);
+const speciesSource = functionSource(Object.getOwnPropertyDescriptor(Promise, Symbol.species).get);
 let claimedFrames; // Single-consumer transfers even across instances, with no strong retention.
+
+function safeSpecies(ctor, isPromise) {
+  const species = Object.getOwnPropertyDescriptor(ctor, Symbol.species);
+  if (species) return Object.hasOwn(species, 'value') ? species.value == null :
+    isPromise && typeof species.get === 'function' && functionSource(species.get) === speciesSource;
+  // Allow an absent species only along the native Function/Object prototypes.
+  const functions = Object.getPrototypeOf(ctor);
+  const functionCtor = functions && Object.getOwnPropertyDescriptor(functions, 'constructor')?.value;
+  if (typeof functionCtor !== 'function' || functionSource(functionCtor) !== functionCtorSource ||
+      Object.getOwnPropertyDescriptor(functionCtor, 'prototype')?.value !== functions) return false;
+  const objects = Object.getPrototypeOf(functions);
+  const objectCtor = objects && Object.getOwnPropertyDescriptor(objects, 'constructor')?.value;
+  return typeof objectCtor === 'function' && functionSource(objectCtor) === objectSource &&
+    Object.getOwnPropertyDescriptor(objectCtor, 'prototype')?.value === objects &&
+    !Object.hasOwn(functions, Symbol.species) && !Object.hasOwn(objects, Symbol.species);
+}
+
+function synchronousLease(value) {
+  if (value == null || typeof value !== 'object') return false;
+  const proto = Object.getPrototypeOf(value);
+  const ownCtor = Object.getOwnPropertyDescriptor(value, 'constructor');
+  const protoCtor = proto && Object.getOwnPropertyDescriptor(proto, 'constructor');
+  const constructor = ownCtor ?? protoCtor;
+  // Bound inspection to the direct prototype and realm intrinsics. Promise
+  // .then does an internal brand check, but would consult constructor/species
+  // on a true Promise. Do not invoke arbitrary properties to attach a handler.
+  if (constructor && !Object.hasOwn(constructor, 'value')) return false;
+  const ctor = constructor?.value;
+  const source = typeof ctor === 'function' && functionSource(ctor);
+  const isPromise = source === promiseSource;
+  const isObject = source === objectSource;
+  if (ctor !== undefined && !(isPromise || isObject)) return false;
+  if (proto !== null && !ownCtor && (ctor === undefined || Object.getOwnPropertyDescriptor(ctor, 'prototype')?.value !== proto)) return false;
+  if (ctor !== undefined && !safeSpecies(ctor, isPromise)) return false;
+  try {
+    // Two no-op reactions: never propagate or assimilate the fulfillment, and
+    // never look up the producer's .then. Success means no lease, in any realm.
+    Reflect.apply(nativeThen, value, [noop, noop]);
+    return false;
+  } catch {
+    // Only a plain record may reach the own-data lease fields. Thenables are
+    // not eligible even when they also carry otherwise valid fields.
+    const objectCtor = protoCtor && Object.hasOwn(protoCtor, 'value') ? protoCtor.value : undefined;
+    return (proto === null || (typeof objectCtor === 'function' && functionSource(objectCtor) === objectSource &&
+      Object.getOwnPropertyDescriptor(objectCtor, 'prototype')?.value === proto)) &&
+      !Object.hasOwn(value, 'then') && !(proto && Object.hasOwn(proto, 'then'));
+  }
+}
 
 function data(record, key) {
   if (record == null || typeof record !== 'object') return undefined;
@@ -35,8 +89,10 @@ function matchesFixture(frame, body) {
  * Body producer or app wiring here. The caller's clock is the fixture clock.
  *
  * After reset(token) and a ready visibility tick, call offer(completedBody,
- * takeOwnedFrame). The synchronous handoff returns { body, frame, dispose },
- * pairing the exact Body with its exclusively owned plain fixture RGBA frame.
+ * takeOwnedFrame). The synchronous handoff returns a plain data record
+ * { body, frame, dispose }, pairing the exact Body with its exclusively owned
+ * plain fixture RGBA frame. A Promise is not a handoff; rejection observation
+ * is limited to native Promise shapes that do not require custom hooks.
  * Even refused samples consume a valid transfer (plain frame plus disposer).
  * Off or not-ready offers never call the handoff; anything not handed off
  * remains the producer's responsibility. Report every completed Body while
@@ -152,10 +208,7 @@ export function createDevOptionalVisionScheduler(options) {
       }
       if (!canTransfer || body.quality === 'lost' || typeof takeOwnedFrame !== 'function') return false;
       const lease = takeOwnedFrame(body);
-      if (lease instanceof Promise) {
-        void ignoreFailure(() => lease); // Synchronous contract: neither admit nor unpack the fulfillment.
-        return false;
-      }
+      if (!synchronousLease(lease)) return false;
       const frame = data(lease, 'frame');
       const close = data(lease, 'dispose');
       if (typeof close !== 'function' || !plainFrame(frame) || (claimedFrames ??= new WeakSet()).has(frame)) return false;
