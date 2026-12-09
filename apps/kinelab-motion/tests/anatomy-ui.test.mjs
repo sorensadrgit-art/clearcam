@@ -3,6 +3,8 @@ import test from 'node:test';
 import { mountAnatomyControls } from '../src/anatomy/anatomy-ui.mjs';
 import { renderReferenceLabels } from '../src/anatomy/labels.mjs';
 
+import { mountDevelopmentFixtureControls } from '../src/anatomy/dev-fixture-controls.mjs';
+
 // Just the DOM operations the component uses. The trusted-bit and pointer sequences
 // below are simulations, not evidence of browser provenance, native keyboard/touch,
 // rendering, focus traversal, live announcements or AT behavior.
@@ -147,6 +149,201 @@ const change = (node, value) => {
 };
 const names = ['Skull', 'Jaw', 'Brain', 'Facial muscles', 'Eyes', 'Hands'];
 const layerIds = ['skull', 'jaw', 'brain', 'facialMuscles', 'eyes', 'hands'];
+
+// Real T11/T19 code runs above this recording Three/GL boundary. Native
+// provenance and real WebGL are covered separately in the browser fixture.
+function fixtureControlsSetup(shaderSupported = () => true) {
+  const doc = new Document();
+  const host = doc.createElement('div');
+  const canvas = doc.createElement('canvas');
+  doc.body.append(host);
+  host.append(canvas);
+  const gpu = { requests: 0, noContext: false, drawFailed: false, draws: [], clears: 0, disposals: 0, lost: false };
+  const context = { isContextLost: () => gpu.lost, getContextAttributes: () => ({ alpha: true }) };
+  canvas.getContext = () => { gpu.requests++; return gpu.noContext ? null : context; };
+  class Object3D {
+    children = [];
+    parent = null;
+    position = { set() {} };
+    add(child) { child.parent = this; this.children.push(child); }
+    remove(child) { this.children = this.children.filter(node => node !== child); child.parent = null; }
+  }
+  class Material {
+    disposals = 0;
+    setValues(values) { Object.assign(this, values); }
+    dispose() { this.disposals++; }
+  }
+  const three = {
+    REVISION: '160', FrontSide: 0, Object3D, Group: Object3D, Scene: Object3D,
+    OrthographicCamera: class extends Object3D { updateProjectionMatrix() {} },
+    MeshBasicMaterial: Material, ShaderMaterial: Material, Color: class {},
+    Mesh: class extends Object3D { constructor(_, material) { super(); this.material = material; } },
+    WebGLRenderer: class {
+      setClearColor() {} setSize() {}
+      render(scene) {
+        if (gpu.drawFailed) throw new Error('Fixture draw failed');
+        gpu.draws.push(scene.children[0].children[0].children[0].material);
+      }
+      clear() { gpu.clears++; }
+      dispose() { gpu.disposals++; }
+    },
+  };
+  const mount = (overrides = {}) => mountDevelopmentFixtureControls(host, {
+    canvas, three, viewport: { width: 200, height: 100 }, shaderSupported, compact: false, ...overrides,
+  });
+  const marked = () => host.setAttribute('data-anatomy-controls-fixture', '');
+  const panel = () => { marked(); return mount({ localPreview: true }); };
+  const control = (tag, label) => get(host, tag, label);
+  const button = label => control('button', label);
+  const enable = () => press(button('Enable anatomy controls'));
+  const mode = label => press(control('input', label));
+  const enter = () => { enable(); mode('Anatomy'); };
+  return { host, canvas, gpu, marked, mount, panel, control, button, enable, mode, enter };
+}
+
+test('T21 requires a marked host and literal local opt-in, with no renderer until native Anatomy selection', () => {
+  const f = fixtureControlsSetup();
+  assert.equal(f.mount({ localPreview: true }), null);
+  f.marked();
+  assert.equal(f.mount(), null);
+  assert.equal(f.mount({ localPreview: 'true' }), null);
+  assert.deepEqual(f.host.children, [f.canvas]);
+  const api = f.panel();
+  assert.ok(api);
+  assert.equal(f.mount({ localPreview: true }), null, 'only one writer can own this fixture');
+  assert.ok(f.canvas.hidden);
+  const stops = () => all(f.host).filter(node => ['input', 'select', 'button', 'summary'].includes(node.tag) && available(node));
+  const optIn = f.button('Enable anatomy controls');
+  assert.deepEqual(stops(), [optIn]);
+  optIn.click();
+  assert.deepEqual(stops(), [optIn]);
+  f.enable();
+  assert.ok(f.control('input', 'Motion').checked);
+  assert.equal(f.gpu.requests, 0);
+  f.mode('Anatomy');
+  assert.equal(f.gpu.requests, 1);
+  assert.equal(f.canvas.hidden, false);
+  assert.equal(f.gpu.draws.at(-1).opacity, .25);
+  assert.ok(f.control('input', 'Study').disabled);
+  assert.ok(f.control('input', 'Skull').disabled);
+  assert.ok(f.button('Reset visual fit').disabled);
+  assert.ok(f.control('select', 'Lens mode').children.find(node => node.value === 'fingertip').disabled);
+  api.destroy();
+});
+
+test('T21 applies admitted appearance edits to the drawn T19 material and reports what applied', () => {
+  const f = fixtureControlsSetup();
+  const api = f.panel();
+  f.enter();
+  const opacity = f.control('input', 'Opacity');
+  opacity.value = '.67'; event(opacity);
+  assert.equal(f.gpu.draws.length, 1);
+  const first = f.gpu.draws.at(-1);
+  change(opacity, '.8');
+  assert.equal(first.disposals, 1);
+  assert.equal(f.gpu.draws.at(-1).opacity, .4, 'X-ray effective alpha is half the opacity setting');
+  assert.match(f.host.textContent, /X-ray.*alpha 0\.4/i);
+  const reveal = f.control('select', 'Reveal mode');
+  const split = f.control('input', 'Split position');
+  change(reveal, 'split');
+  change(split, '.75');
+  assert.equal(f.gpu.draws.at(-1).uniforms.uSplitXCss.value, 150);
+  assert.match(f.host.textContent, /Split.*0\.75/i);
+  const lens = f.control('select', 'Lens mode');
+  change(lens, 'manual');
+  assert.equal(split.disabled, true);
+  assert.equal(f.gpu.draws.at(-1).uniforms, undefined, 'manual waits for a deliberate point');
+  assert.match(f.host.textContent, /no point|point is not set/i);
+  change(f.control('input', 'Manual lens horizontal'), '1');
+  change(f.control('input', 'Manual lens vertical'), '0');
+  const shade = f.gpu.draws.at(-1);
+  assert.deepEqual(shade.uniforms.uLensCenterCss.value, [200, 0]);
+  assert.equal(shade.uniforms.uLensRadiusCss.value, 20);
+  assert.match(f.host.textContent, /Manual lens.*1.*0/i);
+  press(f.button('Clear manual lens'));
+  assert.equal(shade.disposals, 1);
+  assert.equal(f.gpu.draws.at(-1).uniforms, undefined);
+  change(lens, 'off');
+  assert.equal(f.gpu.draws.at(-1).uniforms.uSplitXCss.value, 150);
+  api.destroy();
+});
+
+test('T21 exposes actual material fallback, not a successful shader or tracked lens', () => {
+  const f = fixtureControlsSetup(() => false);
+  const api = f.panel();
+  f.enter();
+  const lens = f.control('select', 'Lens mode');
+  change(lens, 'fingertip');
+  assert.equal(lens.value, 'off');
+  assert.equal(f.gpu.draws.length, 1);
+  change(lens, 'manual');
+  change(f.control('input', 'Manual lens horizontal'), '.75');
+  assert.equal(f.gpu.draws.at(-1).uniforms, undefined);
+  assert.match(f.host.textContent, /Solid.*fallback.*shader/i);
+  assert.match(f.host.textContent, /Fingertip tracking is unavailable/);
+  api.destroy();
+});
+
+test('T21 makes unavailable and failed draws non-editable, and retry does not commit a failed edit', () => {
+  const f = fixtureControlsSetup();
+  const api = f.panel();
+  f.gpu.noContext = true;
+  f.enter();
+  const opacity = f.control('input', 'Opacity');
+  assert.match(status(f.host).textContent, /unavailable/i);
+  assert.ok(opacity.disabled && f.canvas.hidden);
+  const retry = f.button('Retry');
+  assert.ok(available(retry));
+  f.gpu.noContext = false;
+  retry.click();
+  assert.equal(f.gpu.draws.length, 0);
+  press(retry);
+  assert.equal(f.gpu.draws.at(-1).opacity, .25);
+  f.gpu.drawFailed = true;
+  const old = f.gpu.draws.at(-1);
+  opacity.focus();
+  change(opacity, '.9');
+  assert.ok(f.host.ownerDocument.activeElement === retry, 'a failed focused edit leads to the available recovery action');
+  assert.match(status(f.host).textContent, /could not/i);
+  assert.ok(opacity.disabled && f.canvas.hidden);
+  assert.doesNotMatch(f.host.textContent, /Applied X-ray/);
+  assert.equal(old.disposals, 1);
+  f.gpu.drawFailed = false;
+  press(retry);
+  assert.equal(f.gpu.draws.at(-1).opacity, .25);
+  assert.equal(opacity.valueAsNumber, .5);
+  f.gpu.lost = true;
+  f.canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+  assert.match(status(f.host).textContent, /could not/i);
+  assert.ok(f.canvas.hidden && opacity.disabled);
+  f.gpu.lost = false;
+  press(retry);
+  assert.equal(f.canvas.hidden, false);
+  api.destroy();
+});
+
+test('T21 retires rendering on Motion, OFF and destroy without disturbing host children', () => {
+  const f = fixtureControlsSetup();
+  const api = f.panel();
+  f.enter();
+  const old = f.gpu.draws.at(-1);
+  f.mode('Motion');
+  assert.equal(old.disposals, 1);
+  assert.ok(f.canvas.hidden && f.gpu.clears === 1);
+  f.mode('Anatomy');
+  press(f.button('Disable anatomy controls'));
+  assert.ok(f.canvas.hidden && f.gpu.disposals === 2);
+  f.enter();
+  const stale = f.button('Disable anatomy controls');
+  const shade = f.gpu.draws.at(-1);
+  api.destroy(); api.destroy();
+  press(stale);
+  assert.equal(shade.disposals, 1);
+  assert.equal(f.gpu.disposals, 3);
+  assert.deepEqual(f.host.children, [f.canvas]);
+  assert.ok(f.canvas.hidden);
+  f.panel().destroy();
+});
 
 function setup(options = {}) {
   const doc = options.doc ?? new Document();

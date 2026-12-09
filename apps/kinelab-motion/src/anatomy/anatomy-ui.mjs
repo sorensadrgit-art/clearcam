@@ -46,6 +46,9 @@ function normalize(view) {
     revealMode: choice(REVEAL, revealMode) ? revealMode : 'xray',
     lensMode: choice(LENS, lensMode) ? lensMode : 'off',
     manualCenter: center(own(view, 'manualCenter')),
+    appearanceAvailable: own(view, 'appearanceAvailable') !== false,
+    fitResetAvailable: own(view, 'fitResetAvailable') !== false,
+    fingertipAvailable: own(view, 'fingertipAvailable') !== false,
   };
 }
 
@@ -119,9 +122,9 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
   }
 
   function select(parent, key, name, choices) {
-    const { input } = field(parent, 'select', key, name);
+    const { row, input } = field(parent, 'select', key, name);
     for (const [value, label] of choices) element('option', input, label).value = value;
-    return input;
+    return { row, input };
   }
 
   function range(parent, key, name) {
@@ -173,21 +176,25 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
     return { id, input, reason };
   });
   const opacity = range(body, 'opacity', 'Opacity');
-  const reveal = select(body, 'reveal', 'Reveal mode', REVEAL);
+  const { input: reveal } = select(body, 'reveal', 'Reveal mode', REVEAL);
   const split = range(body, 'split', 'Split position');
   const splitNote = describe(split.row, split.input, 'split', 'Choose Split with the lens off to adjust the split position.');
-  const lens = select(body, 'lens', 'Lens mode', LENS);
+  const { row: lensRow, input: lens } = select(body, 'lens', 'Lens mode', LENS);
+  const fingertip = Array.from(lens.children).find(option => option.value === 'fingertip');
+  const fingertipNote = describe(lensRow, lens, 'fingertip', 'Fingertip tracking is unavailable. Use the manual lens when available.');
   const manual = group(body, 'Manual lens');
   const x = range(manual, 'manual-x', 'Manual lens horizontal');
   const y = range(manual, 'manual-y', 'Manual lens vertical');
   const manualNote = element('p', manual, undefined, 'note');
   const clear = button(manual, 'Clear manual lens');
   const reset = button(body, 'Reset visual fit');
+  const resetNote = describe(body, reset, 'fit', 'Visual fit is not available.');
   const labels = element('div', enabled, undefined, 'labels');
 
   const anatomy = () => state.enabled && state.mode === 'anatomy';
-  const canSplit = () => anatomy() && state.revealMode === 'split' && state.lensMode === 'off';
-  const canEditCenter = () => anatomy() && state.lensMode !== 'off';
+  const canEditAppearance = () => anatomy() && state.appearanceAvailable;
+  const canSplit = () => canEditAppearance() && state.revealMode === 'split' && state.lensMode === 'off';
+  const canEditCenter = () => canEditAppearance() && state.lensMode !== 'off';
   const canRetry = () => state.enabled && retryable(state.status);
 
   function projectModes() {
@@ -212,6 +219,15 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
     }
     reveal.value = state.revealMode;
     lens.value = state.lensMode;
+    opacity.input.disabled = reveal.disabled = lens.disabled = !state.appearanceAvailable;
+    for (const [control, note, unavailable] of [[fingertip, fingertipNote, !state.fingertipAvailable],
+      [reset, resetNote, !state.fitResetAvailable]]) {
+      control.disabled = unavailable;
+      note.hidden = !unavailable;
+      const described = control === fingertip ? lens : reset;
+      if (unavailable) described.setAttribute('aria-describedby', note.id);
+      else described.removeAttribute('aria-describedby');
+    }
     split.input.disabled = !canSplit();
     splitNote.hidden = canSplit();
     if (canSplit()) split.input.removeAttribute('aria-describedby');
@@ -242,7 +258,10 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
     const current = tree.activeElement ?? doc.activeElement;
     const focusDisplaced = current === previous || !current || current === doc.body || current === doc.documentElement;
     if (previous && root.contains(previous) && focusDisplaced && !usable(previous)) {
-      const recovery = !state.enabled ? enable : anatomy() && body.contains(previous) ? summary : modes[state.mode];
+      let recovery = !state.enabled ? enable : modes[state.mode];
+      if (anatomy() && body.contains(previous)) {
+        recovery = canRetry() && !state.appearanceAvailable ? retry : summary;
+      }
       if (usable(recovery)) recovery.focus();
     }
   }
@@ -450,7 +469,8 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
   for (const [node, choices, type, field] of [[reveal, REVEAL, 'reveal-mode', 'revealMode'], [lens, LENS, 'lens-mode', 'lensMode']]) {
     const restore = () => { node.value = state[field]; };
     restoreSyntheticInput(node, restore);
-    listen(node, 'change', allowed => allowed && anatomy() && choice(choices, node.value) && { type, value: node.value }, restore);
+    listen(node, 'change', allowed => allowed && canEditAppearance() && choice(choices, node.value) &&
+      (node !== lens || node.value !== 'fingertip' || state.fingertipAvailable) && { type, value: node.value }, restore);
   }
   const pointAction = (axis, number) => ({
     type: 'manual-center',
@@ -458,7 +478,7 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
     value: { ...(state.manualCenter ?? { x: .5, y: .5 }), [axis]: number },
   });
   const ranges = [
-    trackRange(opacity, () => state.opacity, anatomy, value => ({ type: 'opacity', value })),
+    trackRange(opacity, () => state.opacity, canEditAppearance, value => ({ type: 'opacity', value })),
     trackRange(split, () => state.split, canSplit, value => ({ type: 'split', value })),
     trackRange(x, () => state.manualCenter?.x, canEditCenter, value => pointAction('x', value)),
     trackRange(y, () => state.manualCenter?.y, canEditCenter, value => pointAction('y', value)),
@@ -467,7 +487,7 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
   listen(enable, 'click', allowed => allowed && !state.enabled && { type: 'enable' });
   listen(disable, 'click', allowed => allowed && state.enabled && { type: 'disable' });
   listen(retry, 'click', allowed => allowed && canRetry() && { type: 'retry' });
-  listen(reset, 'click', allowed => allowed && anatomy() && { type: 'reset-fit' });
+  listen(reset, 'click', allowed => allowed && anatomy() && state.fitResetAvailable && { type: 'reset-fit' });
   listen(clear, 'click', allowed => allowed && canEditCenter() && state.manualCenter !== null && { type: 'manual-center', value: null });
 
   update();
