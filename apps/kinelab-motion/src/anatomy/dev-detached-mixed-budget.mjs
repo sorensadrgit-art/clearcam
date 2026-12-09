@@ -18,7 +18,8 @@ const noop = () => {};
  * `guides` is a replacement T24 scene from this tick's actual Body paint,
  * never retained by this fixture; null means there is no scene to present.
  * Only the injected Face detector calls beginInference(frameId), at the
- * actual borrow start, then calls its returned function when the work ends.
+ * actual borrow start, then calls its returned function at settlement,
+ * including on rejection. Hide retires publication, not source accounting.
  */
 export function createDevelopmentMixedBudget(options) {
   if (options?.developmentFixture !== true) return null;
@@ -30,46 +31,75 @@ export function createDevelopmentMixedBudget(options) {
   scheduler.reset(sessionToken);
   budget.begin(sessionToken, 'auto');
   let surface, mirrored, painted;
-  let visible = false, armed = false, disposed = false, ticking = false, epoch = 0, lastStartMs = -Infinity;
+  let visible = false, armed = false, disposed = false, ticking = false, withdrawing = false;
+  let epoch = 0, lastStartMs = -Infinity;
 
-  function hide() {
-    if (!visible) return;
+  function drainWithdrawal() {
+    if (!withdrawing) return;
+    try {
+      if (!disposed) {
+        try { if (scheduler.status !== 'off') scheduler.tick(); }
+        finally { if (!disposed) surface?.clear(); }
+      }
+    } finally {
+      try {
+        // A lease or canvas callback during withdrawal can escalate to stop.
+        if (disposed) {
+          try { scheduler.dispose(); }
+          finally { surface?.dispose(); }
+        }
+      } finally { withdrawing = false; }
+    }
+  }
+
+  function withdraw() {
+    if (withdrawing) return;
     visible = armed = false;
     epoch++;
-    try { scheduler.tick(); } finally { surface?.clear(); }
+    withdrawing = true;
+    // T08 ignores nested ticks during its transition, and clearing mid-stroke
+    // can leave pixels. Drain after the current operation returns, but before
+    // the outer tick returns or a queued dispatch microtask runs.
+    if (!ticking) drainWithdrawal();
   }
 
   function beginInference(frameId) {
     if (!visible || !Number.isSafeInteger(frameId) || frameId < 0) return noop;
-    const activation = epoch;
     const started = clock();
-    if (activation !== epoch || !Number.isFinite(started) || started < 0 || started < lastStartMs) return noop;
+    if (disposed || !Number.isFinite(started) || started < 0 || started < lastStartMs) return noop;
     lastStartMs = started;
     let reported = false;
     return () => {
-      if (reported || activation !== epoch) return;
+      if (reported || disposed) return;
       reported = true;
       const finished = clock();
-      if (activation !== epoch) return;
-      if (!budget.observe(sessionToken, frameId, finished - started).maxPending) hide();
+      if (disposed) return;
+      // One immutable source token per fixture. Count a hidden borrow here;
+      // the adapter separately fences retired results and owns lease disposal.
+      if (!budget.observe(sessionToken, frameId, finished - started).maxPending && (visible || ticking)) withdraw();
     };
   }
 
   function tick(packet) {
-    if (disposed) return HIDDEN;
-    const policy = budget.current();
-    if (packet?.visible !== true || !policy.maxPending) {
-      hide();
+    if (disposed || withdrawing) return HIDDEN;
+    if (ticking) {
+      if (packet?.visible !== true) withdraw();
       return HIDDEN;
     }
-    if (ticking) return HIDDEN;
     ticking = true;
+    const activation = epoch;
     try {
-      const activation = epoch;
+      const show = packet?.visible === true;
+      if (activation !== epoch) return HIDDEN;
+      if (!show || !budget.current().maxPending) {
+        if (visible) withdraw();
+        return HIDDEN;
+      }
       const nowMs = clock();
       if (activation !== epoch || !Number.isFinite(nowMs) || nowMs < 0) return HIDDEN;
       const { body, takeOwnedFrame, viewportWidth, viewportHeight } = packet;
       mirrored = packet.mirrored === true;
+      if (activation !== epoch) return HIDDEN;
       if (!surface) {
         const layer = createDevelopmentBodySurface({ canvas, video, sessionToken, clock,
           readOptions: () => ({ mirrored }),
@@ -90,6 +120,7 @@ export function createDevelopmentMixedBudget(options) {
       if (activation !== epoch) return HIDDEN;
       // A fresh visibility activation must complete T08's readiness handshake
       // even when the previous activation's start still limits dispatch.
+      const policy = budget.current();
       if (!armed || policy.tier !== 'low' || nowMs - lastStartMs >= policy.intervalMs) {
         armed = scheduler.status === 'ready';
         scheduler.tick(FACE);
@@ -105,22 +136,27 @@ export function createDevelopmentMixedBudget(options) {
       if (!bodyVisible || !painted) return { bodyVisible, guides: null };
       const scene = buildDevelopmentMuscleScene({ developmentFixture: true, config: GUIDES,
         observation: body, sessionToken, frameId: body.frameId, nowMs, viewportWidth, viewportHeight, mirrored });
-      const guides = scene && { ...scene, groups: scene.groups.slice(0, policy.maxSceneItems) };
+      const guides = scene && { ...scene, groups: scene.groups.slice(0, budget.current().maxSceneItems) };
       return { bodyVisible, guides };
-    } finally { ticking = false; }
+    } finally {
+      try { drainWithdrawal(); } finally { ticking = false; }
+    }
   }
 
   function dispose() {
     if (disposed) return;
     disposed = true;
-    visible = false;
-    epoch++;
     budget.stop(sessionToken);
-    try { scheduler.dispose(); } finally { surface?.dispose(); }
+    withdraw();
   }
 
   return Object.freeze({ tick, beginInference, dispose,
-    get visionStatus() { return scheduler.status; },
-    read(body) { return scheduler.read('face', body); },
+    get visionStatus() { return visible ? scheduler.status : 'off'; },
+    read(body) {
+      if (!visible) return null;
+      const activation = epoch;
+      const result = scheduler.read('face', body);
+      return activation === epoch ? result : null;
+    },
   });
 }

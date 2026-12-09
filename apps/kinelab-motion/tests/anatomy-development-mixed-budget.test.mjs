@@ -41,15 +41,19 @@ async function until(predicate, message) {
 }
 
 function harness() {
-  let time = 0, paints = 0, clears = 0, allocations = 0;
-  const starts = [], released = [], taken = [], closed = [], packs = [], reads = [];
+  let time = 0, paints = 0, clears = 0, allocations = 0, pixels = false;
+  const hooks = {}, starts = [], released = [], taken = [], closed = [], packs = [], reads = [];
+  const events = [];
   const ctx = { save() {}, restore() {}, setTransform() {}, beginPath() {}, rect() {}, clip() {},
-    moveTo() {}, lineTo() {}, arc() {}, fill() {}, stroke() { paints++; }, clearRect() { clears++; } };
+    moveTo() {}, lineTo() {}, arc() {}, fill() {},
+    stroke() { hooks.stroke?.(); paints++; pixels = true; events.push('paint'); },
+    clearRect() { clears++; pixels = false; events.push('clear'); },
+  };
   const canvas = { width: 1, height: 1, ownerDocument: { defaultView: { devicePixelRatio: 2 } },
-    getContext(kind) { assert.equal(kind, '2d'); allocations++; return ctx; } };
+    getContext(kind) { assert.equal(kind, '2d'); allocations++; hooks.context?.(); return ctx; } };
   const video = { videoWidth: 8, videoHeight: 6, clientWidth: 320, clientHeight: 320 };
   const view = { ...active };
-  const mixed = createDevelopmentMixedBudget({ developmentFixture: true, sessionToken: 7, clock: () => time,
+  const mixed = createDevelopmentMixedBudget({ developmentFixture: true, sessionToken: 7, clock() { hooks.clock?.(); return time; },
     canvas, video, vision: { origin, manifest: manifest(), reviewedManifest: manifest(),
       fetch(url) {
         const i = paths.indexOf(new URL(url).pathname.slice(1));
@@ -65,10 +69,12 @@ function harness() {
           detectForVideo(frame, sourceTime) {
             assert.equal(source, 'face', 'only the selected fixture lane may infer');
             const done = mixed.beginInference(frame.id);
-            return new Promise(resolve => starts.push({ frame, sourceTime, startTime: time, finish(at) {
+            return new Promise((resolve, reject) => starts.push({ frame, sourceTime, startTime: time, finish(at, kind, duplicate = false) {
               time = at;
               done();
-              resolve(faceOutput());
+              if (duplicate) done();
+              if (kind === 'reject') reject(new Error('synthetic detector rejection'));
+              else resolve(kind === 'null' ? null : faceOutput());
             } }));
           },
           close() { closed.push([generation, source]); },
@@ -84,7 +90,7 @@ function harness() {
     return exact => {
       assert.equal(exact, expected, 'the producer receives the exact completed Body');
       taken.push(id);
-      return { frame, body, dispose() { released.push(id); } };
+      return { frame, body, dispose() { released.push(id); events.push(`release:${id}`); hooks.release?.(id); } };
     };
   }
   function tick(at, body, takeOwnedFrame) {
@@ -96,8 +102,9 @@ function harness() {
     await until(() => mixed.visionStatus === 'ready', 'pinned fake pack did not become ready');
     tick(at);
   }
-  return { mixed, canvas, video, view, input, starts, taken, released, closed, packs, reads, tick, ready,
-    get paints() { return paints; }, get clears() { return clears; }, get allocations() { return allocations; } };
+  return { mixed, canvas, video, view, input, starts, taken, released, closed, packs, reads, tick, ready, hooks, events,
+    get paints() { return paints; }, get clears() { return clears; }, get allocations() { return allocations; },
+    get pixels() { return pixels; } };
 }
 
 test('slow fixture inference reduces optional start rate and guide detail without moving Body layout slots or core results', { timeout: 6000 }, async t => {
@@ -230,4 +237,137 @@ test('mixed ticks keep one latest pending lease, retire optional pixels/pack on 
   assert.deepEqual(h.closed.slice().sort(), [[1, 'face'], [1, 'hand'], [2, 'face'], [2, 'hand']]);
   assert.deepEqual(h.tick(400, queued, () => assert.fail('stopped must not take a lease')), { bodyVisible: false, guides: null });
   assert.equal(h.starts.length, 3);
+});
+
+const hidden = { visible: false };
+const hiddenResult = { bodyVisible: false, guides: null };
+
+// The fourth clock read is native scheduler.tick's admission check: wrapper,
+// T08 offer, native offer, native tick. Revoke while T08 is transitioning.
+test('hide during dispatch admission revokes T08 before its queued microtask', { timeout: 6000 }, async t => {
+  const h = harness();
+  t.after(h.mixed.dispose);
+  await h.ready();
+  const body = bodyFrame(1, 100);
+  let reads = 0, nested;
+  h.hooks.clock = () => {
+    if (++reads !== 4) return;
+    delete h.hooks.clock;
+    nested = h.mixed.tick(hidden);
+    assert.equal(h.mixed.read(body), null);
+  };
+  assert.deepEqual(h.tick(100, body, h.input(body)), hiddenResult);
+  assert.deepEqual(nested, hiddenResult);
+  assert.equal(reads, 4);
+  assert.deepEqual(h.released, [1], 'retire the lease before returning to the caller');
+  assert.equal(h.mixed.visionStatus, 'off');
+  await until(() => h.packs[0].released, 'withdrawn pack stayed live');
+  assert.deepEqual(h.starts, [], 'a revoked dispatch must not borrow');
+  assert.equal(h.mixed.read(body), null);
+  assert.equal(h.pixels, false);
+  h.mixed.tick(hidden);
+  assert.deepEqual(h.released, [1], 'repeat hide cannot retire the lease again');
+});
+
+test('hide during first getContext cannot enable Vision or paint a superseded Body', { timeout: 6000 }, async t => {
+  const h = harness();
+  t.after(h.mixed.dispose);
+  h.hooks.context = () => {
+    delete h.hooks.context;
+    h.mixed.tick(hidden);
+  };
+  const first = bodyFrame(1, 100);
+  assert.deepEqual(h.tick(100, first, h.input(first)), hiddenResult);
+  await turn();
+  assert.equal(h.mixed.visionStatus, 'off');
+  assert.deepEqual(h.reads, []);
+  assert.deepEqual(h.taken, []);
+  assert.equal(h.pixels, false);
+  assert.equal(h.paints, 0);
+  await h.ready(200);
+  const next = bodyFrame(2, 200);
+  assert.equal(h.tick(200, next, h.input(next)).guides.groups.length, 7);
+  await turn();
+  h.starts[0].finish(201);
+  await turn();
+  assert.deepEqual(h.released, [2]);
+  assert.equal(h.mixed.read(next)?.frameId, 2);
+});
+
+test('hidden completions count once per live source across reject, null and success', { timeout: 6000 }, async t => {
+  const h = harness();
+  t.after(h.mixed.dispose);
+  await h.ready();
+  for (const [id, at, kind] of [[1, 100, 'reject'], [2, 200, 'null'], [3, 300, 'valid']]) {
+    const body = bodyFrame(id, at);
+    assert.equal(h.tick(at, body, h.input(body)).guides.groups.length, 7, 'duplicates must not advance the tier early');
+    await turn();
+    assert.equal(h.starts.length, id);
+    h.mixed.tick(hidden);
+    assert.equal(h.packs[id - 1].released, false);
+    assert.ok(!h.released.includes(id), 'borrow remains owned after hide');
+    h.starts.at(-1).finish(at + 13, kind, true);
+    await until(() => h.packs[id - 1].released, 'old pack did not drain');
+    assert.deepEqual(h.released, h.taken);
+    assert.equal(h.mixed.read(body), null, 'counting a late finish must not publish it');
+    await h.ready(at + 14);
+  }
+  const latest = bodyFrame(4, 400);
+  assert.equal(h.tick(400, latest, h.input(latest)).guides.groups.length, 4);
+  h.tick(499, latest);
+  await turn();
+  assert.equal(h.starts.length, 3);
+  h.tick(500, latest);
+  await turn();
+  assert.deepEqual(h.starts.map(run => [run.frame.id, run.sourceTime, run.startTime]),
+    [[1, 100, 100], [2, 200, 200], [3, 300, 300], [4, 400, 500]]);
+  h.mixed.dispose();
+  h.hooks.clock = () => assert.fail('a disposed owner may not sample its budget clock');
+  h.starts[3].finish(513, 'valid', true);
+  await until(() => h.packs[3].released, 'disposed pack did not drain');
+  assert.deepEqual(h.released, [1, 2, 3, 4]);
+  assert.equal(h.mixed.read(latest), null);
+});
+
+test('hide during a stroke clears after paint and rejects a reentrant show during lease release', { timeout: 6000 }, async t => {
+  const h = harness();
+  t.after(h.mixed.dispose);
+  await h.ready();
+  const body = bodyFrame(1, 100), next = bodyFrame(2, 110);
+  h.hooks.stroke = () => {
+    delete h.hooks.stroke;
+    assert.deepEqual(h.mixed.tick(hidden), hiddenResult);
+    assert.equal(h.mixed.visionStatus, 'off', 'public state fences immediately');
+  };
+  h.hooks.release = () => {
+    assert.deepEqual(h.tick(110, next, () => assert.fail('cannot acquire while withdrawing')), hiddenResult);
+  };
+  assert.deepEqual(h.tick(100, body, h.input(body)), hiddenResult);
+  assert.deepEqual(h.events, ['paint', 'release:1', 'clear']);
+  assert.equal(h.pixels, false);
+  await until(() => h.packs[0].released, 'renderer-triggered hide did not drain');
+  assert.deepEqual(h.starts, []);
+  assert.deepEqual(h.taken, [1]);
+  h.mixed.tick(hidden);
+  assert.equal(h.clears, 1);
+});
+
+test('read cannot return a completed observation when its clock hides the fixture', async t => {
+  const h = harness();
+  t.after(h.mixed.dispose);
+  await h.ready();
+  const body = bodyFrame(1, 100);
+  h.tick(100, body, h.input(body));
+  await turn();
+  h.starts[0].finish(101);
+  await turn();
+  assert.equal(h.mixed.read(body)?.frameId, 1);
+  h.hooks.clock = () => {
+    delete h.hooks.clock;
+    h.mixed.tick(hidden);
+  };
+  assert.equal(h.mixed.read(body), null);
+  assert.equal(h.mixed.visionStatus, 'off');
+  assert.equal(h.pixels, false);
+  assert.deepEqual(h.released, [1]);
 });
