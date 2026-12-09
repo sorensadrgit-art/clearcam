@@ -301,3 +301,256 @@ test('Canvas2D sink draws transformed strokes and clears in backing pixels witho
   assert.equal(context.globalAlpha, 0.2);
   assert.equal(stacks.length, 0);
 });
+
+// Canvas operations may invoke synchronous hooks before or after touching the backing pixels.
+// Keep the mock's current path separate from the saved drawing state, as in Canvas2D.
+function hookedCanvas() {
+  const pixels = [], stack = [], hooks = {}, lifecycle = [];
+  let path = [];
+  let state = { matrix: [1, 0, 0, 1, 0, 0], color: '#000', alpha: 0.4 };
+  const fire = name => { const hook = hooks[name]; delete hooks[name]; hook?.(); };
+  const ctx = {
+    canvas: { width: 320, height: 240 },
+    get globalAlpha() { return state.alpha; }, set globalAlpha(value) { state.alpha = value; },
+    set strokeStyle(value) { state.color = value; },
+    save() { stack.push({ ...state }); }, restore() { state = stack.pop(); },
+    setTransform(...matrix) { state.matrix = matrix; }, setLineDash() {},
+    clearRect() { fire('beforeClear'); pixels.length = 0; fire('afterClear'); },
+    beginPath() { fire('beforeBegin'); path = []; },
+    moveTo(...point) { path.push(point); }, lineTo(...point) { path.push(point); },
+    stroke() {
+      fire('beforeStroke');
+      if (path.length) pixels.push({ color: state.color, matrix: state.matrix });
+      fire('afterStroke');
+    },
+  };
+  const color = id => id === B ? '#1688aa' : '#ca5331';
+  function create(owner = 'old') {
+    const canvas = createDevHeadLayerCanvasSink(ctx);
+    return createDevHeadLayerDisplay({ enabled: true, sink: {
+      clear: canvas.clear,
+      acquire(mark) {
+        lifecycle.push([owner, 'acquire', mark.id]);
+        const lease = canvas.acquire(mark);
+        return { draw: lease.draw, release() { lifecycle.push([owner, 'release', mark.id]); lease.release(); } };
+      },
+    } });
+  }
+  return { ctx, hooks, stack, lifecycle, create, snapshot: () => pixels.slice(),
+    marks: () => pixels.map(({ color: value }) => value === color(B) ? B : value === color(M) ? M : value) };
+}
+
+async function warmCanvas(rig, selection) {
+  const display = rig.create();
+  assert.equal(display.draw(frame(selection)), false);
+  await nextTurn();
+  assert.deepEqual(rig.marks(), []);
+  assert.equal(display.draw(frame(selection)), true);
+  return display;
+}
+
+for (const prewarmed of [false, true]) {
+  test(`reentrant native clear preserves newest ${prewarmed ? 'ready frame' : 'pending selection'}`, async () => {
+    const rig = hookedCanvas();
+    const display = await warmCanvas(rig, prewarmed ? BOTH : BRAIN);
+    const current = frame(MUSCLE, { follow: { translateX: 84 } });
+    let nested;
+    rig.hooks[prewarmed ? 'beforeClear' : 'afterClear'] = () => { nested = display.draw(current); };
+    const outer = display.draw(frame(BRAIN));
+    const initial = rig.marks();
+    const events = rig.lifecycle.slice();
+    await nextTurn();
+    const settled = rig.marks();
+    const next = display.draw(current);
+    assert.deepEqual({ outer, nested, initial, settled, events, next, final: rig.marks() }, {
+      outer: false, nested: prewarmed, initial: prewarmed ? [M] : [], settled: prewarmed ? [M] : [],
+      events: prewarmed ? [['old', 'acquire', B], ['old', 'acquire', M], ['old', 'release', B]]
+        : [['old', 'acquire', B], ['old', 'release', B], ['old', 'acquire', M]],
+      next: true, final: [M],
+    });
+    display.dispose();
+  });
+}
+
+for (const terminate of ['loss', 'dispose']) {
+  test(`an in-flight Canvas stroke cannot repaint after ${terminate}`, async () => {
+    const rig = hookedCanvas();
+    const display = await warmCanvas(rig, BRAIN);
+    rig.hooks.beforeStroke = () => terminate === 'loss' ? display.draw(null) : display.dispose();
+    const outer = display.draw(frame(BRAIN));
+    const immediate = rig.marks();
+    await nextTurn();
+    assert.deepEqual({ outer, immediate, settled: rig.marks(), events: rig.lifecycle }, {
+      outer: false, immediate: [], settled: [], events: [['old', 'acquire', B], ['old', 'release', B]],
+    });
+    display.dispose();
+  });
+}
+
+test('an old Canvas stroke cannot append its sibling after a newer pose paints', async () => {
+  const rig = hookedCanvas();
+  const display = await warmCanvas(rig, BOTH);
+  const old = rig.snapshot();
+  let fresh;
+  rig.hooks.afterStroke = () => {
+    assert.equal(display.draw(frame(BOTH, { follow: { translateX: 100 } })), true);
+    fresh = rig.snapshot();
+  };
+  const outer = display.draw(frame(BOTH));
+  assert.equal(outer, false);
+  assert.notDeepEqual(fresh, old);
+  assert.deepEqual(rig.marks(), [B, M]);
+  assert.deepEqual(rig.snapshot(), fresh);
+  display.dispose();
+});
+
+for (const prewarmed of [false, true]) {
+  test(`disposed stroke cannot contaminate a ${prewarmed ? 'ready' : 'loading'} same-Canvas replacement`, async () => {
+    const rig = hookedCanvas();
+    const old = await warmCanvas(rig, BRAIN);
+    const replacement = rig.create('new');
+    if (prewarmed) {
+      assert.equal(replacement.draw(frame(MUSCLE)), false);
+      await nextTurn();
+    }
+    let nested;
+    rig.hooks.beforeStroke = () => { old.dispose(); nested = replacement.draw(frame(MUSCLE)); };
+    const outer = old.draw(frame(BRAIN));
+    const immediate = rig.marks();
+    await nextTurn();
+    const settled = rig.marks();
+    old.dispose();
+    const next = replacement.draw(frame(MUSCLE));
+    assert.deepEqual({ outer, nested, immediate, settled, next, final: rig.marks() }, {
+      outer: false, nested: prewarmed, immediate: prewarmed ? [M] : [], settled: prewarmed ? [M] : [],
+      next: true, final: [M],
+    });
+    replacement.dispose();
+    assert.deepEqual(rig.marks(), []);
+  });
+}
+
+test('post-stroke path failure still restores Canvas state and clears the incomplete frame', async () => {
+  const rig = hookedCanvas();
+  const display = await warmCanvas(rig, BRAIN);
+  rig.hooks.afterStroke = () => { rig.hooks.beforeBegin = () => { throw Error('final beginPath failed'); }; };
+  const outer = display.draw(frame(BRAIN));
+  assert.deepEqual({ outer, marks: rig.marks(), depth: rig.stack.length, alpha: rig.ctx.globalAlpha, events: rig.lifecycle }, {
+    outer: false, marks: [], depth: 0, alpha: 0.4, events: [['old', 'acquire', B], ['old', 'release', B]],
+  });
+  display.dispose();
+});
+
+for (const end of ['loss', 'dispose']) {
+  test(`an erase fault during reconciliation cannot strand pixels after ${end}`, async () => {
+    const rig = hookedCanvas();
+    const display = await warmCanvas(rig, BRAIN);
+    let faults = 0;
+    rig.hooks.beforeStroke = () => {
+      if (end === 'dispose') display.dispose();
+      else display.draw(null);
+      rig.hooks.beforeClear = () => { faults++; throw Error('one-shot unwind clear'); };
+    };
+    const returned = display.draw(frame(BRAIN));
+    const immediate = rig.marks();
+    await nextTurn();
+    assert.equal(display.draw(null), false);
+    display.dispose();
+    assert.deepEqual({ returned, faults, immediate, settled: rig.marks(), lifecycle: rig.lifecycle }, {
+      returned: false, faults: 1, immediate: [], settled: [], lifecycle: [['old', 'acquire', B], ['old', 'release', B]],
+    });
+  });
+}
+
+for (const fault of ['erase', 'path']) {
+  test(`one-shot ${fault} failure during reconciliation preserves all of the accepted replacement`, async () => {
+    const rig = hookedCanvas();
+    const old = await warmCanvas(rig, BRAIN);
+    const replacement = rig.create('new');
+    const input = frame(BOTH, { follow: { translateX: 78 } });
+    replacement.draw(input);
+    await nextTurn();
+    let nested, expected, faults = 0;
+    const fail = () => { faults++; throw Error(`one-shot unwind ${fault}`); };
+    rig.hooks.beforeClear = () => {
+      nested = replacement.draw(input);
+      expected = rig.snapshot();
+      if (fault === 'erase') rig.hooks.beforeClear = fail;
+      else rig.hooks.afterStroke = () => { rig.hooks.beforeBegin = fail; };
+    };
+    const outer = old.draw(frame(BRAIN));
+    const pixels = rig.snapshot();
+    old.dispose();
+    await nextTurn();
+    assert.deepEqual({ outer, nested, faults, pixels, settled: rig.snapshot(), alpha: rig.ctx.globalAlpha,
+      saves: rig.stack.length, marks: rig.marks(), lifecycle: rig.lifecycle }, {
+      outer: false, nested: true, faults: 1, pixels: expected, settled: expected, alpha: 0.4, saves: 0, marks: [B, M],
+      lifecycle: [['old', 'acquire', B], ['new', 'acquire', B], ['new', 'acquire', M], ['old', 'release', B]],
+    });
+    assert.equal(replacement.draw(input), true, 'reconciliation may not retire the replacement leases');
+    replacement.dispose();
+  });
+}
+
+test('recurring pass-through clears have a fixed caller budget and safely blank without retiring leases', async () => {
+  const rig = hookedCanvas();
+  const display = await warmCanvas(rig, BOTH);
+  const erase = rig.ctx.clearRect;
+  const watchdog = 48; // Only prevents the known RED from hanging; GREEN must finish far earlier.
+  let requests = 0, calls = 0, inside = false;
+  rig.ctx.clearRect = function (...args) {
+    calls++;
+    if (!inside && requests < watchdog) {
+      inside = true;
+      try { display.draw(frame(BOTH, { follow: { translateX: ++requests } })); }
+      finally { inside = false; }
+    }
+    return erase.apply(this, args);
+  };
+  assert.equal(display.draw(frame(BOTH)), false);
+  rig.ctx.clearRect = erase;
+  assert.ok(requests <= 5 && calls <= 9, `renderer exceeded its own budget: ${requests} hooks, ${calls} clears`);
+  assert.deepEqual(rig.marks(), []);
+  await nextTurn();
+  assert.deepEqual(rig.marks(), []);
+  assert.deepEqual(rig.lifecycle, [['old', 'acquire', B], ['old', 'acquire', M]]);
+  assert.equal(display.draw(frame(BOTH)), true, 'next explicit tick uses the prewarmed leases');
+  assert.deepEqual(rig.marks(), [B, M]);
+  display.dispose();
+});
+
+for (const recovery of ['loss', 'dispose', 'replacement']) {
+  test(`an unknown bitmap after repeated erase faults requires a proven clean before ${recovery}`, async () => {
+    const rig = hookedCanvas();
+    const display = await warmCanvas(rig, BRAIN);
+    const erase = rig.ctx.clearRect;
+    rig.hooks.beforeStroke = () => {
+      display.draw(null);
+      rig.ctx.clearRect = () => { throw Error('clear unavailable'); };
+    };
+    assert.equal(display.draw(frame(BRAIN)), false);
+    assert.equal(display.draw(null), false);
+    if (recovery === 'replacement') {
+      const replacement = rig.create('new');
+      const input = frame(MUSCLE);
+      assert.equal(replacement.draw(input), false);
+      await nextTurn();
+      assert.equal(replacement.draw(input), false, 'a new owner cannot report success on an unknown bitmap');
+      assert.ok(!rig.marks().includes(M));
+      rig.ctx.clearRect = erase;
+      replacement.draw(input);
+      await nextTurn();
+      assert.equal(replacement.draw(input), true);
+      assert.deepEqual(rig.marks(), [M]);
+      display.dispose();
+      assert.deepEqual(rig.marks(), [M], 'old teardown cannot erase a healthy new owner');
+      replacement.dispose();
+    } else {
+      rig.ctx.clearRect = erase;
+      if (recovery === 'loss') assert.equal(display.draw(null), false);
+      else display.dispose();
+      assert.deepEqual(rig.lifecycle, [['old', 'acquire', B], ['old', 'release', B]]);
+    }
+    assert.deepEqual(rig.marks(), []);
+  });
+}
