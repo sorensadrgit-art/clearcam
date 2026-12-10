@@ -7,7 +7,7 @@ import { createStockBaseWitness, validCaptureId } from './dev-stock-visual-base.
 import { createStockVisualDb, createStockVideoProbe } from './dev-stock-visual-db.mjs';
 import { createStockVisualAuthority } from './dev-stock-visual-authority.mjs';
 import { selectVisualFrame } from './select-visual-frame.mjs';
-import { encodeVisualFrame, hasRecordingGrant, MAX_VISUAL_TIME_MS, ownValue } from './visual-frame.mjs';
+import { encodeVisualFrame, MAX_VISUAL_TIME_MS, ownValue } from './visual-frame.mjs';
 
 const STOCK_LOCK = 'kinelab-motion-stock-visual-v1';
 const CHANGES = 'kinelab-motion-stock-visual-retirement-v2';
@@ -70,7 +70,7 @@ export function createDevStockVisualReplay({ localPreview, cooperatingRealm, coo
   const payload = createStockVisualDb(indexedDB);
   const probeVideo = createStockVideoProbe(indexedDB);
   const captures = new Map(), selections = new WeakMap();
-  let recording, view, armed, disposed = false, channel;
+  let recording, view, armed, starting = false, disposed = false, channel;
 
   const native = () => realm && typeof locks?.request === 'function' && typeof indexedDB?.open === 'function' &&
     typeof crypto?.randomUUID === 'function';
@@ -212,18 +212,31 @@ export function createDevStockVisualReplay({ localPreview, cooperatingRealm, coo
   }
 
   function start(options) {
+    if (starting) return result('busy');
+    starting = true;
+    try { return startOnce(options); }
+    finally { starting = false; }
+  }
+
+  function startOnce(options) {
+    const intent = armed;
     if (ownValue(options, 'manualRecording') !== true) return result('skipped');
     if (!(recorder instanceof SessionRecorder)) return result('unavailable');
     if (recording || recorder.isRecording) return result('busy');
-    const intent = armed, mediaStream = ownValue(options, 'mediaStream');
+    // Snapshot both own-data flags before crossing stock REC. Descriptor traps
+    // and recorder callbacks may re-enter; never observe a grant after REC.
+    const consent = localPreview === true && ownValue(options, 'consent') === true;
+    const mediaStream = ownValue(options, 'mediaStream'), exerciseId = ownValue(options, 'exerciseId');
+    if (recording || recorder.isRecording) return result('busy');
+    const previousFrames = recorder.frames;
     try {
-      recorder.start({ exerciseId: ownValue(options, 'exerciseId'), mediaStream });
-      if (!recorder.isRecording) return result('unavailable');
+      recorder.start({ exerciseId, mediaStream });
+      if (!recorder.isRecording || recorder.frames === previousFrames) return result('unavailable');
     } catch { return result('unavailable'); }
     const state = { receipt: handle(), baseId: recorder.sessionId, startTimeMs: recorder.startTimeMs,
       stockFrames: recorder.frames, phase: 'recording', visualStatus: 'skipped' };
     recording = state;
-    if (localPreview === true && hasRecordingGrant(options)) {
+    if (consent) {
       state.visualStatus = 'unavailable';
       if (visuals() && Number.isFinite(state.startTimeMs) && state.startTimeMs >= 0 && validBaseId(state.baseId)) {
         if (mediaStream != null || recorder.isRecordingVideo || recorder.videoMimeType !== null || !nativeMediaPath(state.baseId)) {
@@ -233,7 +246,8 @@ export function createDevStockVisualReplay({ localPreview, cooperatingRealm, coo
         else {
           try {
             const captureId = makeId();
-            if (validCaptureId(captureId)) {
+            if (validCaptureId(captureId) && !disposed && armed === intent && recording === state &&
+                recorder.isRecording && ownsRecorder(state)) {
               Object.assign(state, { captureId, cancel: new AbortController(), frames: [], visualStatus: 'checking-media' });
               captures.set(state.receipt, state);
               state.visualReady = capturePermit(state);

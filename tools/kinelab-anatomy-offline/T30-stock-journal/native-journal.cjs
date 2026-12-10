@@ -238,6 +238,149 @@ async function main() {
       }, first.id);
       assert.deepEqual(denied, ['authority-unavailable', 'authority-unavailable', 'pending', 'authority-unavailable', [], [first.id], 'loaded']);
     });
+
+    for (const scenario of ['late event', 'late descriptor', 'reentrant start', 'revoked arm', 'disposed arm']) {
+      await witness(`REC admission: ${scenario}`, async p => {
+        const observed = await p.evaluate(async scenario => {
+          const f = fixture, recorder = f.recorder, nativeStart = recorder.start;
+          await f.prepare();
+          const click = { manualRecording: true };
+          const observations = [];
+          if (!scenario.startsWith('late')) click.consent = true;
+          if (scenario === 'late event') window.addEventListener('fixture-grant', () => {
+            observations.push([Object.hasOwn(click, 'consent'), recorder.isRecording]);
+            click.consent = true;
+          }, { once: true });
+          const options = new Proxy(click, { getOwnPropertyDescriptor(target, key) {
+            if (scenario === 'late descriptor' && key === 'consent') {
+              observations.push([Object.hasOwn(target, key), recorder.isRecording]);
+              if (recorder.isRecording) Object.defineProperty(target, key, { value: true, configurable: true });
+            }
+            if (scenario === 'reentrant start' && key === 'mediaStream') {
+              observations.push(f.visual.start({ manualRecording: true, consent: false }).status);
+            }
+            return Reflect.getOwnPropertyDescriptor(target, key);
+          } });
+          if (scenario !== 'late descriptor') recorder.start = function(args) {
+            nativeStart.call(this, args);
+            if (scenario === 'late event') window.dispatchEvent(new Event('fixture-grant'));
+            if (scenario === 'revoked arm') f.visual.revoke();
+            if (scenario === 'disposed arm') f.visual.dispose();
+          };
+          let s;
+          try { s = f.visual.start(options); } finally { recorder.start = nativeStart; }
+          for (const ms of [0, 180, 400]) recorder.recordFrame({ timestampMs: s.startTimeMs + ms, reps: 4 });
+          const ready = await s.visualReady;
+          let calls = 0;
+          const offered = f.visual.offer(s.receipt, 10, () => { calls++; return f.data(10); });
+          const ended = await f.visual.finish(s.receipt);
+          const { visualStatus } = await ended.completion;
+          return { observations, start: s.status, ready: ready ?? null, offered, calls, saved: ended.status,
+            visualStatus, frameCount: f.stock.getSession(ended.sessionData.id)?.frameCount,
+            opens: nativeOpens.slice(), rows: (await f.rows()).length };
+        }, scenario);
+        const expected = {
+          'late event': [[[false, true]], null, 'stale', 0, 'skipped', 0],
+          'late descriptor': [[[false, false]], null, 'stale', 0, 'skipped', 0],
+          'reentrant start': [['busy'], 'ready', 'accepted', 1, 'saved', 1],
+          'revoked arm': [[], null, 'stale', 0, 'unarmed', 0],
+          'disposed arm': [[], null, 'stale', 0, 'unavailable', 0],
+        }[scenario];
+        console.log(JSON.stringify({ case: `REC admission: ${scenario}`, observed }));
+        assert.deepEqual([observed.start, observed.saved, observed.frameCount], ['started', 'saved', 3]);
+        assert.deepEqual([observed.observations, observed.ready, observed.offered, observed.calls,
+          observed.visualStatus, observed.rows], expected);
+        if (scenario === 'reentrant start') {
+          assert.deepEqual(observed.opens[0], ['kinelab_motion_stock_visual_authority_v1', true]);
+        } else assert.deepEqual(observed.opens, []);
+      });
+    }
+
+    for (const caseName of ['confirmed absent', 'returned present', 'listing rejects', 'generic native abort']) {
+      await witness(`raced catalog: ${caseName}`, async (p, newPage) => {
+        const authority = 'kinelab_motion_stock_visual_authority_v1';
+        const first = await p.evaluate(() => fixture.capture());
+        assert.equal(first.visualStatus, 'saved');
+        const peer = await newPage();
+        const observed = await peer.evaluate(async ({ authority, caseName, id }) => {
+          const f = fixture, proto = IDBFactory.prototype, open = proto.open, enumerate = proto.databases;
+          const stale = (await f.visual.select(id)).baseRecord;
+          const [orphan] = await f.rows();
+          const opensAt = nativeOpens.length;
+          const lifecycle = [];
+          let deletion, recreation, listing = 0, ran = false;
+          proto.databases = async function() {
+            if (++listing === 2) {
+              const { held } = await navigator.locks.query();
+              lifecycle.push(['recheck', held.some(lock => lock.name === f.stockLock && lock.mode === 'exclusive')]);
+              if (caseName === 'listing rejects') throw new DOMException('fixture denied', 'UnknownError');
+              if (caseName === 'returned present') await recreation;
+            }
+            return enumerate.call(this);
+          };
+          proto.open = function(name, ...args) {
+            if (name !== authority || ran) return open.call(this, name, ...args);
+            ran = true;
+            deletion = new Promise((resolve, reject) => {
+              const request = this.deleteDatabase(authority);
+              request.onsuccess = resolve;
+              request.onerror = () => reject(request.error);
+            });
+            const request = open.call(this, name, ...args);
+            request.addEventListener('upgradeneeded', event => {
+              lifecycle.push(['upgrade', event.oldVersion, event.isTrusted]);
+              if (caseName === 'generic native abort') request.transaction.abort();
+            });
+            request.addEventListener('error', event => {
+              lifecycle.push(['error', request.error.name, event.isTrusted]);
+              if (caseName === 'returned present') recreation = new Promise((resolve, reject) => {
+                // A fixture actor restores the catalog name before it is re-listed.
+                const other = open.call(this, authority, 1);
+                other.onsuccess = () => { other.result.close(); resolve(); };
+                other.onerror = () => reject(other.error);
+              });
+            });
+            return request;
+          };
+          let ended;
+          try { ended = await f.visual.finish(f.start({ ms: 1, consent: false }).receipt); }
+          finally { proto.open = open; proto.databases = enumerate; }
+          await deletion;
+          const persisted = localStorage.getItem(f.key(ended.sessionData.id));
+          const { videoBlob, ...expected } = ended.sessionData;
+          const baseBytes = persisted === JSON.stringify(expected);
+          const catalog = (await indexedDB.databases()).some(db => db.name === authority);
+          const openCount = nativeOpens.slice(opensAt).filter(([name]) => name === authority).length;
+          const completion = await ended.completion;
+          let recovered;
+          if (caseName === 'confirmed absent') {
+            const old = await f.visual.select(id);
+            const deleted = await f.visual.deleteSession(id);
+            const cleaned = await deleted.completion;
+            const successor = await f.capture(); // same stock id and bytes as the deleted generation
+            const staleDelete = await f.visual.deleteSession(id, { baseRecord: stale });
+            const staleErase = await f.visual.erase({ confirmed: true, baseRecord: stale });
+            const swept = await f.visual.sweep();
+            const rows = await f.rows();
+            recovered = [old.status, cleaned.cleanupStatus, successor.visualStatus, staleDelete.status, staleErase,
+              swept, rows.length, rows[0]?.captureId !== orphan.captureId, (await f.open(id)).status];
+          }
+          return { status: ended.status, completion, baseBytes, catalog, openCount, lifecycle, recovered };
+        }, { authority, caseName, id: first.id });
+        console.log(JSON.stringify({ case: `raced catalog: ${caseName}`, observed }));
+        assert.equal(observed.openCount, caseName === 'returned present' ? 2 : 1); // extra open is fixture recreation only
+        assert.deepEqual(observed.lifecycle.slice(0, 2), [['upgrade', 0, true], ['error', 'AbortError', true]]);
+        assert.deepEqual(observed.lifecycle.slice(2), caseName === 'generic native abort' ? [] : [['recheck', true]]);
+        assert.equal(observed.catalog, caseName === 'returned present');
+        if (caseName === 'confirmed absent') {
+          assert.deepEqual([observed.status, observed.baseBytes, observed.completion.visualStatus], ['saved', true, 'skipped']);
+          assert.deepEqual(observed.recovered, ['unbound', 'clean', 'saved', 'stale', 'unbound', 'clean', 1, true, 'loaded']);
+        } else {
+          assert.deepEqual([observed.status, observed.baseBytes, observed.completion.cleanupStatus],
+            ['authority-unavailable', false, 'pending']);
+        }
+      });
+    }
   } finally { await browser.close(); }
   process.exitCode = failures ? 1 : 0;
 }

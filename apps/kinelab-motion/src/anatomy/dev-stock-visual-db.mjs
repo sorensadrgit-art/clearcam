@@ -55,6 +55,7 @@ function presence(factory, name, access) {
 function connect(factory, schema, create, access) {
   return new Promise(resolve => {
     let settled = false, upgradeFailure;
+    let rejectedMissing = false, missingAbort = false;
     const finish = (value, db) => {
       if (settled) { db?.close(); return; }
       settled = true;
@@ -66,11 +67,25 @@ function connect(factory, schema, create, access) {
       if (!allowed(access)) return finish('stale');
       const request = factory.open(schema.name, 1);
       request.onblocked = () => finish('unavailable');
-      request.onerror = () => finish(upgradeFailure ?? failure(request.error));
+      request.onerror = event => {
+        if (!allowed(access)) return finish('stale');
+        // A request AbortError on its own proves nothing about existence.
+        if (event?.isTrusted && event.target === request && rejectedMissing && missingAbort &&
+            request.error?.name === 'AbortError' && !upgradeFailure) return finish('raced-miss');
+        finish(upgradeFailure ?? failure(request.error));
+      };
       request.onupgradeneeded = event => {
         try {
-          if (settled || !allowed(access) || !create || event.oldVersion !== 0) {
-            request.transaction.abort();
+          const tx = request.transaction;
+          if (!settled && allowed(access) && !create && event.isTrusted && event.target === request &&
+              event.oldVersion === 0 && event.newVersion === 1 && tx.mode === 'versionchange') {
+            tx.addEventListener('abort', abort => {
+              missingAbort = abort.isTrusted && abort.target === tx && tx.error === null;
+            }, { once: true });
+            tx.abort();
+            rejectedMissing = true;
+          } else if (settled || !allowed(access) || !create || event.oldVersion !== 0) {
+            tx.abort();
           } else request.result.createObjectStore(schema.store, { keyPath: schema.keyPath });
         } catch (error) {
           upgradeFailure = failure(error);
@@ -135,6 +150,12 @@ export function createVisualNativeStore(factory, schema) {
     const existing = await presence(factory, schema.name, access);
     if (existing !== 'present' && !(create && existing === 'missing')) return status(existing);
     const connection = await connect(factory, schema, create, access);
+    if (connection.status === 'raced-miss') {
+      // The same fence still owns the stock write. Never probe with a second
+      // open, and do not treat a recreated catalog or an unknown listing as empty.
+      const rechecked = await presence(factory, schema.name, access);
+      return status(rechecked === 'present' ? 'unavailable' : rechecked);
+    }
     if (!connection.db) return status(connection.status);
     try { return await transaction(connection.db, schema, mode, access, fn); }
     finally { connection.db.close(); }
