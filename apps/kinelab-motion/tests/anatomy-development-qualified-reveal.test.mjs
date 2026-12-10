@@ -98,7 +98,10 @@ function fixture(canvas = targetCanvas()) {
       const seen = [];
       function visit(node) {
         if (!node.visible) return;
-        if (node instanceof Mesh) seen.push(node.material);
+        if (node instanceof Mesh) {
+          node.onBeforeRender?.(node.material);
+          seen.push(node.material);
+        }
         for (const child of node.children) visit(child);
       }
       visit(scene);
@@ -371,6 +374,150 @@ test('a later material write superseding an earlier slot rejects the entire jour
     assert.deepEqual(f.trace.borrowed, []);
     assert.deepEqual(f.trace.materials.map(m => m.disposals), [1]);
   } finally { f.a.material = f.originalA; scene.dispose(); }
+});
+
+test('admitted render hooks cannot select an unproved mask after preflight', async () => {
+  const f = fixture(), scene = await open(f);
+  try {
+    const shaderProof = prove(f, scene, 'split');
+    let shaderDispatched = false;
+    const hook = material => { shaderDispatched ||= material instanceof f.three.ShaderMaterial; };
+    f.a.onBeforeRender = hook;
+    scene.reveal.update({ mode: 'split', split: 0.25, shaderProof });
+    assert.equal(rendered(f, scene).color, 0xe6e6e6);
+    assert.equal(scene.reveal.presentation.mode, 'solid');
+    assert.equal(shaderDispatched, false);
+    assert.equal(f.a.onBeforeRender, hook);
+  } finally { scene.dispose(); }
+});
+
+test('an installation callback that adds a render hook changes the masked draw to solid', async () => {
+  const f = fixture(), scene = await open(f);
+  try {
+    const shaderProof = prove(f, scene, 'split');
+    let shaderDispatched = false;
+    f.hooks.assign = next => {
+      if (next?.[0] instanceof f.three.ShaderMaterial) {
+        f.a.onBeforeRender = material => { shaderDispatched ||= material instanceof f.three.ShaderMaterial; };
+      }
+    };
+    scene.reveal.update({ mode: 'split', split: 0.25, shaderProof });
+    assert.equal(rendered(f, scene).color, 0xe6e6e6);
+    assert.equal(shaderDispatched, false);
+    assert.equal(f.trace.draws.length, 1);
+  } finally { scene.dispose(); }
+});
+
+test('a mesh added during preflight cannot bring an unjournaled material into a masked submission', async () => {
+  const f = fixture(), scene = await open(f);
+  const original = f.unrelated.material;
+  try {
+    const shaderProof = prove(f, scene, 'split');
+    f.hooks.link = () => {
+      if (!f.unrelated.parent) f.a.parent.add(f.unrelated);
+      return true;
+    };
+    scene.reveal.update({ mode: 'split', split: 0.25, shaderProof });
+    const shade = rendered(f, scene);
+    assert.equal(shade.color, 0xe6e6e6);
+    assert.equal(f.canvas.front[2], shade);
+    assert.equal(f.unrelated.material, original);
+    assert.equal(f.trace.draws.length, 1);
+  } finally { scene.dispose(); }
+});
+
+test('rollback rechecks and repairs an earlier slot reinstated by a later restoration callback', async () => {
+  const f = fixture(), scene = await open(f);
+  let installed, reinserted = false;
+  try {
+    f.hooks.render = () => { installed = f.a.material; };
+    f.hooks.assign = value => {
+      if (value === f.originalB && installed && !reinserted) {
+        reinserted = true;
+        assert.equal(f.a.material, f.originalA);
+        f.a.material = installed;
+      }
+    };
+    scene.reveal.update({ mode: 'whole' });
+    assert.equal(scene.draw(placement), true);
+    assert.equal(reinserted, true);
+    assert.equal(f.a.material, f.originalA);
+    assert.equal(f.b.material, f.originalB);
+    assert.equal(scene.reveal.reset(), true);
+    assert.equal(installed.disposals, 1);
+    delete f.hooks.render;
+    assert.equal(scene.draw(placement), true);
+    assert.deepEqual(f.canvas.front, [f.originalA, f.originalB]);
+  } finally { scene.dispose(); }
+});
+
+test('a foreign array harboring an owned material quarantines without overwriting that writer', async () => {
+  const f = fixture(), scene = await open(f);
+  let inserted, installed;
+  try {
+    f.hooks.render = () => { installed = f.a.material; };
+    f.hooks.assign = value => {
+      if (value === f.originalB && installed && !inserted) {
+        inserted = [f.unrelated.material, installed];
+        f.a.material = inserted;
+      }
+    };
+    scene.reveal.update({ mode: 'whole' });
+    assert.equal(scene.draw(placement), false);
+    assert.equal(scene.reveal.presentation, null);
+    assert.equal(f.canvas.front, null);
+    assert.equal(f.a.material, inserted);
+    assert.equal(f.b.material, f.originalB);
+    assert.equal(installed.disposals, 1);
+    assert.equal(scene.reveal.reset(), false);
+    assert.equal(scene.reveal.update({ mode: 'solid' }), false);
+    assert.equal(scene.draw(placement), false);
+    assert.equal(f.trace.draws.length, 1);
+    assert.deepEqual(f.trace.borrowed, []);
+  } finally { f.a.material = f.originalA; scene.dispose(); }
+  const successor = fixture(f.canvas), next = await open(successor);
+  try {
+    assert.equal(next.draw(placement), true);
+    assert.equal(scene.clear(), false);
+    scene.dispose();
+    assert.deepEqual(f.canvas.front, [successor.originalA, successor.originalB]);
+  } finally { next.dispose(); }
+});
+
+test('material disposal during reset can neither submit nor smuggle a retired identity into borrowed mode', async () => {
+  const f = fixture(), scene = await open(f);
+  try {
+    scene.reveal.update({ mode: 'whole' });
+    const prior = rendered(f, scene);
+    let nested;
+    f.hooks.dispose = material => {
+      f.a.material = material;
+      nested = scene.draw(placement);
+    };
+    assert.equal(scene.reveal.reset(), false);
+    assert.equal(nested, false);
+    assert.equal(scene.draw(placement), false);
+    assert.equal(f.canvas.front, null);
+    assert.equal(f.trace.draws.length, 1);
+    assert.equal(prior.disposals, 1);
+  } finally { f.a.material = f.originalA; scene.dispose(); }
+});
+
+test('detach repairs a known exact loan reinstalled by disposal before handing back the pack', async () => {
+  const f = fixture(), scene = await open(f);
+  scene.reveal.update({ mode: 'whole' });
+  const prior = rendered(f, scene);
+  let nested;
+  f.hooks.dispose = material => {
+    f.a.material = material;
+    nested = scene.draw(placement);
+  };
+  scene.dispose(); scene.dispose();
+  assert.equal(nested, false);
+  assert.deepEqual(f.trace.closed.slice(0, 2), [['pack', true, true], 'renderer']);
+  assert.equal(f.a.material, f.originalA);
+  assert.equal(prior.disposals, 1);
+  assert.equal(f.canvas.front, null);
 });
 
 test('failed construction and malformed updates clear rather than revive the old effect', async () => {

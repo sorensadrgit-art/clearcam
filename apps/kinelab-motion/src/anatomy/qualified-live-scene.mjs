@@ -274,7 +274,8 @@ export async function createQualifiedLiveScene(options) {
     // the individual meshes/materials, so even reentrant disposal is safe.
     if (!renderer) return null;
     if (revealModule) reveal = revealModule.createQualifiedReveal(three,
-      () => !stopped && renderer.isPaintReady() && !stopped, shader, guardRevealProof);
+      () => !stopped && renderer.isPaintReady() && !stopped, shader, guardRevealProof,
+      [...revealRoots.values()], () => { if (!stopped && !drawing) renderer.clear(); });
     if (!renderer.setScene({ root, ownedResources: [{ dispose() {
       try { reveal?.dispose(); } finally { retirePacks(); }
     } }] })) return null;
