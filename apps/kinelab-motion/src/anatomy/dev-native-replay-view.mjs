@@ -6,6 +6,7 @@ import { MAX_VISUAL_TIME_MS, ownValue } from './visual-frame.mjs';
 
 const allowed = options => ownValue(options, 'localPreview') === true && ownValue(options, 'consent') === true;
 const validTime = time => Number.isFinite(time) && time >= 0 && time <= MAX_VISUAL_TIME_MS;
+const validAxis = size => Number.isSafeInteger(size) && size >= 1 && size <= 4096;
 const result = status => ({ status });
 
 /**
@@ -21,9 +22,11 @@ const result = status => ({ status });
  * This owns a detached stock replay bridge, never the active recording bridge.
  * Pass its same-context stock read ports (especially the same VideoStore), not
  * a recorder, raw media, a substitute runtime, or a caller-created sidecar.
+ * The canvas is dedicated to this view and must support transparent 2D readback.
  */
 export function createDevNativeReplayView({ canvas, stock } = {}) {
-  let current, surface, painting = false, disposed = false;
+  let current, surface, context, painting = false, disposed = false;
+  let needsScrub = true; // A handed-in canvas may already contain pixels.
   if (canvas) canvas.hidden = true;
 
   function hide() {
@@ -36,9 +39,35 @@ export function createDevNativeReplayView({ canvas, stock } = {}) {
     // actual stroke executes. Do not consume the renderer's occupied flag
     // mid-draw; the paint transaction will scrub on unwind, still hidden.
     if (painting || !surface) return;
-    const prior = surface;
-    if (disposed) surface = null;
-    try { disposed ? prior.dispose() : prior.clear(); } catch { /* Already hidden. */ }
+    const prior = surface, ctx = context;
+    if (disposed) { surface = null; context = null; }
+    try {
+      if (ctx.isContextLost?.()) needsScrub = true;
+      if (disposed) prior.dispose();
+      else prior.clear();
+      if (ctx.isContextLost?.()) needsScrub = true;
+    } catch { needsScrub = true; }
+  }
+
+  function blankBitmap() {
+    const ctx = context, { width, height } = canvas;
+    const mayReset = !needsScrub;
+    needsScrub = true; // Stay fenced if preparation fails or this paint loses ownership.
+    if (!validAxis(width) || !validAxis(height) || ctx.isContextLost?.()) return false;
+    const reset = mayReset && ctx.reset;
+    if (typeof reset === 'function') {
+      // Canvas2D reset clears the backing bitmap regardless of transform or
+      // clipping. A healthy replacement needs no pixel readback.
+      reset.call(ctx);
+    } else {
+      // For first use, uncertain cleanup or contexts without reset, clear
+      // independently of the renderer's occupied bit and verify all alpha.
+      ctx.clearRect(0, 0, width, height);
+      const { data } = ctx.getImageData(0, 0, width, height);
+      if (data.length !== width * height * 4) return false;
+      for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) return false;
+    }
+    return canvas.width === width && canvas.height === height && !ctx.isContextLost?.();
   }
 
   function release(runtime) {
@@ -55,6 +84,8 @@ export function createDevNativeReplayView({ canvas, stock } = {}) {
     const prior = current;
     current = next;
     if (!prior) return;
+    // A different receipt must never reuse an unverified backing bitmap.
+    needsScrub = true;
     try { clear(); }
     finally { detach(prior); }
   }
@@ -137,7 +168,7 @@ export function createDevNativeReplayView({ canvas, stock } = {}) {
     const lease = owner.lease;
     const ownsPaint = () => current === owner && owner.wanted === request && owner.lease === lease;
     const fresh = () => ownsPaint() && paired(owner) && owner.player.playbackTimeMs === request.time && ownsPaint();
-    let published = false;
+    let published = false, drew = false;
     painting = true;
     try {
       // Keep the shared renderer's visibility flag local. The real canvas is
@@ -145,22 +176,31 @@ export function createDevNativeReplayView({ canvas, stock } = {}) {
       hide();
       if (!fresh()) return;
       if (!surface) {
-        const acquired = createReplayReferenceSurface({
-          getContext: kind => canvas.getContext(kind),
+        const ctx = canvas.getContext('2d');
+        if (!ctx || !fresh()) return;
+        surface = createReplayReferenceSurface({
+          getContext: () => ctx,
           get width() { return canvas.width; },
           get height() { return canvas.height; },
         });
-        if (!fresh()) { acquired.dispose(); return; }
-        surface = acquired;
+        context = ctx;
       }
-      if (!surface.draw(frame) || !fresh()) return;
+      // Even a successful ordinary clear may have left pixels behind. Each
+      // candidate paint must start on a blank backing, including same-clock ticks.
+      if (!blankBitmap() || !fresh()) return;
+      needsScrub = false;
+      drew = true;
+      if (!surface.draw(frame) || context.isContextLost?.() || !fresh()) return;
       canvas.hidden = false;
       published = fresh();
     } finally {
       painting = false;
       // A replacement drain cannot draw until this synchronous paint and
-      // rollback unwind. Clear the abandoned pixels before yielding to it.
-      if (!published) clear();
+      // rollback unwind. Keep the scrub fence even if best-effort clear fails.
+      if (!published && (drew || disposed)) {
+        needsScrub = true;
+        clear();
+      }
     }
   }
 

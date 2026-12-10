@@ -8,6 +8,9 @@ import { AnatomyController } from '../src/anatomy/controller.mjs';
 import { createFaceTracker } from '../src/anatomy/face-tracker.mjs';
 import { createHandTracker } from '../src/anatomy/hand-tracker.mjs';
 import { createObservation } from '../src/anatomy/observation.mjs';
+import { computeFrameAngles } from '../src/biomechanics/frame-angles.mjs';
+import { exportToCSV, exportToJSON } from '../src/sessions/export-helpers.mjs';
+import { cameraTiltFromGravity, correctImageRoll } from '../src/tracking/device-level.mjs';
 
 const importAccesses = [];
 const ambient = ['fetch', 'navigator', 'document'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
@@ -191,9 +194,9 @@ function setup(t, fixtureOptions) {
   t.after(() => controller.dispose());
   return { ...fx, options, controller,
     get surface() { return surface; },
-    attach: () => controller.attach({ sessionToken: TOKEN, canvas: fx.canvas, video: {} }),
-    face(frameId, pose = { inputConvention: AUTHORED, matrix: POSE, jawOpen: 1 }, image = FACE) {
-      const pixelRow = observation('face', frameId, image);
+    attach: (sessionToken = TOKEN) => controller.attach({ sessionToken, canvas: fx.canvas, video: {} }),
+    face(frameId, pose = { inputConvention: AUTHORED, matrix: POSE, jawOpen: 1 }, image = FACE, sessionToken = TOKEN) {
+      const pixelRow = observation('face', frameId, image, { sessionToken });
       poses.set(pixelRow, pose);
       return pixelRow;
     },
@@ -346,6 +349,289 @@ test('current authored calibration changes fit without acquiring unselected laye
   }
   assert.equal(h.calls.draws.length, 1);
   assert.equal(h.calls.reads.length, 1);
+});
+
+test('opted-in fit updates and resets submitted Head and articulated Hand transforms on the same capture', async t => {
+  const h = setup(t);
+  h.options.fitCameraKey = 'fixture-camera-a';
+  h.options.hand.rigs.left.segments.push({ id: 'next', from: 5, to: 6, pivot: [0.125, 0.0625, 0],
+    spanM: 0.25, supportParent: 'ray' });
+  h.options.mappings = [...MAPPINGS, { layer: 'hands', side: 'left', segmentId: 'next', assetId: UNMAPPED }];
+  for (const rows of [h.scene.manifest.assets, h.scene.reviewedAssets]) rows.at(-1).side = 'left';
+  const left = [...LEFT_IMAGE];
+  left[6] = point(0.4375);
+  const detect = await attachHands(t, h, [[left, 'Left'], [RIGHT_IMAGE, 'Right']]);
+  let view = VIEW;
+  h.options.readViewport = () => view;
+  assert.equal(await h.attach(), true);
+  const body = bodyAt(1);
+  const face = h.face(1);
+  const hand = await detect(body);
+  const before = structuredClone([body, face, hand, h.options.config, FIT, h.options.hand.rigs, POSE, HINGE]);
+  h.offer(body, [face, hand]);
+  const neutral = h.calls.draws.at(-1);
+  const fit = h.surface.fit;
+  const ticket = fit?.ticket();
+  const headUpdate = fit?.apply('head', { scale: 1.5, offsetXCssPx: 12, offsetYCssPx: -8 }, ticket);
+  const rawHand = { scale: 0.25, offsetXCssPx: 70, offsetYCssPx: 70 };
+  const handUpdate = fit?.apply('hand', rawHand, ticket);
+  rawHand.scale = 2;
+  h.controller.render(100);
+  const fitted = h.calls.draws.at(-1);
+  assert.deepEqual(ids(fitted), [SKULL, JAW, LEFT, RIGHT, UNMAPPED]);
+  markers(fitted, LEFT, [125, 62.5, 0], [112, 128, 0]);
+  markers(fitted, LEFT, [375, 62.5, 0], [124, 128, 0]);
+  markers(fitted, UNMAPPED, [0.125, 0.0625, 0], [124, 128, 0]);
+  markers(fitted, UNMAPPED, [0.375, 0.0625, 0], [130, 128, 0]);
+  markers(fitted, RIGHT, [0.375, 0.0625, 0], [196, 128, 0]);
+  markers(fitted, SKULL, FIT.model.pivot, [116, 112, 0]);
+  markers(fitted, SKULL, [0.25, 0, 0], [116, 76, 0]);
+  markers(fitted, JAW, HINGE.pivot, [98, 112, 9]);
+  markers(fitted, JAW, [0.125, 0.1875, 0.03125], [98, 112, 45]);
+  assert.deepEqual([headUpdate, handUpdate], [true, true]);
+  assert.equal(fit.apply('body', rawHand, ticket), false);
+
+  view = { ...VIEW, fit: 'cover', mirrored: true, dpr: 2 };
+  h.controller.render(100);
+  const mirrored = h.calls.draws.at(-1);
+  assert.deepEqual(ids(mirrored), ids(fitted));
+  markers(mirrored, SKULL, FIT.model.pivot, [172, 120, 0]);
+  markers(mirrored, LEFT, [125, 62.5, 0], [224, 128, 0]);
+  markers(mirrored, LEFT, [375, 62.5, 0], [208, 128, 0]);
+  markers(mirrored, UNMAPPED, [0.125, 0.0625, 0], [208, 128, 0]);
+  markers(mirrored, RIGHT, [0.375, 0.0625, 0], [112, 128, 0]);
+
+  assert.equal(fit.reset(ticket), true);
+  assert.notEqual(fit.ticket(), ticket);
+  assert.equal(fit.apply('head', { scale: 2 }, ticket), false);
+  assert.equal(fit.reset(ticket), false);
+  view = VIEW;
+  h.controller.render(100);
+  assert.deepEqual(h.calls.draws.at(-1), neutral); // Includes sign of zero in the matrix.
+  assert.deepEqual([body, face, hand, h.options.config, FIT, h.options.hand.rigs, POSE, HINGE], before);
+  assert.equal(h.calls.reads.length, 5, 'fit and reset never reload an asset');
+});
+
+test('nonneutral Head fit clears the independent rolled-pivot case whose 2 CSS px offset rounds away', async t => {
+  const h = setup(t);
+  const pivot = [0, 2 ** 20, 0];
+  h.options.fitCameraKey = 'fixture-camera-a';
+  h.options.mappings = [MAPPINGS[0]];
+  h.options.head.fit = { ...FIT, model: { ...FIT.model, pivot } };
+  assert.equal(await h.attach(), true);
+  h.offer(bodyAt(1), [h.face(1, undefined, [point(0.5, 0.625), FACE[1], FACE[2]])]);
+  const neutral = h.calls.draws.at(-1);
+  const row = markers(neutral, SKULL, pivot, [128, 120, 0]);
+  const eyeX = row.matrix[3] + neutral.center[0];
+  const product = Math.fround(row.matrix[1] * row.units) * Math.fround(pivot[1] / row.units);
+  assert.equal(eyeX, 201326720);
+  for (const term of [product, Math.fround(product)]) {
+    assert.equal(Math.fround(term + Math.fround(eyeX)), 128);
+    assert.equal(Math.fround(term + Math.fround(eyeX + 2)), 128);
+  }
+  const fit = h.surface.fit;
+  assert.equal(fit.apply('head', { offsetXCssPx: 2 }, fit.ticket()), true);
+  h.controller.render(100);
+  assert.deepEqual(h.calls.front, [], 'inspect the current buffer after clear, not the previous draw');
+  assert.equal(h.calls.draws.length, 1, 'no unsafe replacement is submitted');
+  assert.equal(fit.reset(fit.ticket()), true);
+  h.controller.render(100);
+  assert.deepEqual(h.calls.front, [SKULL]);
+  assert.deepEqual(h.calls.draws.at(-1), neutral); // Legacy matrix, including signed zero.
+});
+
+test('fitted jaw checks its own hinge in asset units without hiding an independently safe Head', async t => {
+  const h = setup(t);
+  const hinge = [0.5, 0.0625, 0.03125];
+  const units = 1e-39;
+  h.options.fitCameraKey = 'fixture-camera-a';
+  h.options.head.jaw = { ...HINGE, pivot: hinge };
+  for (const rows of [h.scene.manifest.assets, h.scene.reviewedAssets]) {
+    rows.find(row => row.id === JAW).metersPerUnit = units;
+  }
+  assert.equal(await h.attach(), true);
+  h.offer(bodyAt(1), [h.face(1)]);
+  const neutral = h.calls.draws.at(-1);
+  assert.deepEqual(h.calls.front, [SKULL, JAW]);
+  assert.ok(Number.isFinite(Math.fround(FIT.model.pivot[0] / units)), 'the rigid pivot alone would pass');
+  assert.equal(Math.fround(hinge[0] / units), Infinity, 'the articulated asset vertex cannot upload');
+  const fit = h.surface.fit;
+  assert.equal(fit.apply('head', { offsetXCssPx: 12 }, fit.ticket()), true);
+  h.controller.render(100);
+  assert.deepEqual(h.calls.front, [SKULL]);
+  markers(h.calls.draws.at(-1), SKULL, FIT.model.pivot, [116, 120, 0]);
+  assert.equal(fit.reset(fit.ticket()), true);
+  h.controller.render(100);
+  assert.deepEqual(h.calls.draws.at(-1), neutral);
+});
+
+test('ordinary fitted jaw preserves hinge and articulation through asset units, mirror and DPR', async t => {
+  const h = setup(t);
+  h.options.fitCameraKey = 'fixture-camera-a';
+  h.options.readViewport = () => ({ ...VIEW, mirrored: true, dpr: 2 });
+  for (const rows of [h.scene.manifest.assets, h.scene.reviewedAssets]) {
+    rows.find(row => row.id === JAW).metersPerUnit = 0.001;
+  }
+  assert.equal(await h.attach(), true);
+  const fit = h.surface.fit;
+  assert.equal(fit.apply('head', { scale: 1.5, offsetXCssPx: 12, offsetYCssPx: -8 }, fit.ticket()), true);
+  h.offer(bodyAt(1), [h.face(1)]);
+  const draw = h.calls.draws.at(-1);
+  assert.deepEqual(h.calls.front, [SKULL, JAW]);
+  markers(draw, SKULL, FIT.model.pivot, [164, 112, 0]);
+  markers(draw, JAW, [125, 62.5, 31.25], [182, 112, 9]);
+  markers(draw, JAW, [125, 187.5, 31.25], [182, 112, 45]);
+});
+
+test('Hand fit clears a link whose otherwise valid neutral pivot loses the fitted offset in Float32', async t => {
+  const h = setup(t);
+  h.options.fitCameraKey = 'fixture-camera-a';
+  const pivot = [2 ** 20, 0.0625, 0];
+  h.options.hand.rigs.right.segments[0].pivot = pivot;
+  const detect = await attachHands(t, h);
+  assert.equal(await h.attach(), true);
+  const body = bodyAt(1);
+  h.offer(body, [h.face(1), await detect(body)]);
+  const neutral = h.calls.draws.at(-1);
+  const row = markers(neutral, RIGHT, pivot, [176, 96, 0]);
+  assert.equal(Math.fround(row.matrix[3] + neutral.center[0] + 2), Math.fround(row.matrix[3] + neutral.center[0]));
+  const fit = h.surface.fit;
+  assert.equal(fit.apply('hand', { offsetXCssPx: 2 }, fit.ticket()), true);
+  h.controller.render(100);
+  assert.deepEqual(h.calls.front, [SKULL, JAW, LEFT]);
+  assert.equal(fit.reset(fit.ticket()), true);
+  h.controller.render(100);
+  assert.deepEqual(h.calls.draws.at(-1), neutral);
+});
+
+test('neutral opt-in submits the exact default bytes, including a legacy authored head fit', async t => {
+  const draws = [];
+  for (const key of [undefined, 'fixture-camera-a']) {
+    const h = setup(t);
+    h.options.fitCameraKey = key;
+    h.options.head.fit = { ...FIT, scale: 0.75, offsetX: -7, offsetY: 3 };
+    assert.equal(await h.attach(), true);
+    h.offer(bodyAt(1), [h.face(1)]);
+    assert.equal(Boolean(h.surface.fit), key !== undefined);
+    draws.push(h.calls.draws.at(-1));
+  }
+  assert.deepEqual(draws[0], draws[1]);
+});
+
+test('fit updates do not change same-frame gravity correction, computed measurements or export bytes', async t => {
+  const h = setup(t);
+  h.options.fitCameraKey = 'fixture-camera-a';
+  assert.equal(await h.attach(), true);
+  const image = bodyAt(1).landmarks.image.slice();
+  image[11] = point(0.4, 0.25);
+  image[13] = point(0.4, 0.5);
+  const body = observation('body', 1, image);
+  const gravity = Object.freeze({ x: 2, y: 9, z: 1 });
+  function stock() {
+    const tilt = cameraTiltFromGravity(gravity);
+    const landmarks = correctImageRoll(body.landmarks.image, tilt.rollDeg, body.width, body.height);
+    const measures = computeFrameAngles({ landmarks, width: body.width, height: body.height, mode: '2d' });
+    const session = { frames: [{ timeMs: body.timeMs, ...measures, landmarks }] };
+    return { tilt, landmarks, measures, json: exportToJSON(session), csv: exportToCSV(session) };
+  }
+  const before = stock();
+  assert.notEqual(before.tilt.rollDeg, 0);
+  assert.equal(before.measures.sources.leftElbow, '2d');
+  assert.ok(Math.abs(before.measures.angles.leftElbow - 90) < 1e-6);
+  assert.notDeepEqual(before.landmarks, body.landmarks.image);
+  const fit = h.surface.fit;
+  fit?.apply('head', { scale: 2, offsetYCssPx: -32 }, fit.ticket());
+  h.offer(body, [h.face(1)]);
+  markers(h.calls.draws.at(-1), SKULL, [0.25, 0, 0], [104, 40, 0]);
+  assert.deepEqual(stock(), before);
+  assert.equal(fit.reset(fit.ticket()), true);
+  h.controller.render(100);
+  assert.deepEqual(stock(), before);
+});
+
+test('fit edits are not accepted from inside a draw or across normalization-time retirement', async t => {
+  const h = setup(t);
+  h.options.fitCameraKey = 'fixture-camera-a';
+  let nested;
+  h.options.readViewport = () => {
+    nested = h.surface.fit?.reset(h.surface.fit.ticket());
+    return VIEW;
+  };
+  assert.equal(await h.attach(), true);
+  h.offer(bodyAt(1), [h.face(1)]);
+  assert.equal(nested, false);
+  const fit = h.surface.fit;
+  const ticket = fit.ticket();
+  let retired = 0;
+  const raw = new Proxy({ scale: 2 }, { getPrototypeOf(target) {
+    retired++;
+    h.controller.reset(TOKEN + 1);
+    return Reflect.getPrototypeOf(target);
+  } });
+  assert.equal(fit.apply('head', raw, ticket), false);
+  assert.equal(retired, 1);
+  assert.equal(fit.ticket(), null);
+  assert.deepEqual(h.calls.front, []);
+});
+
+test('fit capability and rendered evidence retire across same-camera restart, physical flip and return', async t => {
+  const h = setup(t);
+  for (const [step, cameraKey] of ['fixture-camera-a', 'fixture-camera-a', 'fixture-camera-b', 'fixture-camera-a'].entries()) {
+    const generation = TOKEN + step;
+    const frame = step + 1;
+    const prior = h.surface;
+    const ticket = prior?.fit?.ticket();
+    h.controller.reset(generation);
+    h.options.fitCameraKey = cameraKey;
+    assert.equal(await h.attach(generation), true);
+    const fit = h.surface.fit;
+    if (prior) {
+      const stale = bodyAt(frame, { sessionToken: generation - 1 });
+      const staleFace = h.face(frame, undefined, FACE, generation - 1);
+      const callsBefore = h.calls.draws.length;
+      assert.equal(prior.fit.ticket(), null);
+      assert.equal(prior.fit.apply('head', { scale: 2 }, ticket), false);
+      assert.equal(fit.apply('head', { scale: 2 }, ticket), false);
+      assert.equal(fit.reset(ticket), false);
+      assert.equal(prior.draw({ config: CONFIG, nowMs: stale.timeMs, observations: [stale, staleFace] }), false);
+      h.offer(stale, [staleFace]);
+      assert.equal(h.calls.draws.length, callsBefore);
+      assert.deepEqual(h.calls.front, []);
+    }
+    h.offer(bodyAt(frame, { sessionToken: generation }), [h.face(frame, undefined, FACE, generation)]);
+    markers(h.calls.draws.at(-1), SKULL, FIT.model.pivot, [104, 120, 0]);
+    fit?.apply('head', { offsetXCssPx: 19 }, fit.ticket());
+    h.controller.render(frame * 100);
+    markers(h.calls.draws.at(-1), SKULL, FIT.model.pivot, [123, 120, 0]);
+  }
+});
+
+test('active fit cannot keep or resurrect old slots after evidence loss, a failed viewport or WebGL loss', async t => {
+  const h = setup(t);
+  h.options.fitCameraKey = 'fixture-camera-a';
+  let view = VIEW;
+  h.options.readViewport = () => view;
+  assert.equal(await h.attach(), true);
+  const fit = h.surface.fit;
+  const ticket = fit?.ticket();
+  fit?.apply('head', { offsetXCssPx: 19 }, ticket);
+  h.offer(bodyAt(1), [h.face(1)]);
+  markers(h.calls.draws.at(-1), SKULL, FIT.model.pivot, [123, 120, 0]);
+  h.offer(bodyAt(2), [observation('face', 2, null, { quality: 'lost' })]);
+  assert.deepEqual(h.calls.front, []);
+  view = { ...VIEW, sourceWidth: 64 };
+  h.offer(bodyAt(3), [h.face(3)]);
+  assert.deepEqual(h.calls.front, []);
+  view = VIEW;
+  h.offer(bodyAt(4), [h.face(4)]);
+  assert.deepEqual(h.calls.front, [SKULL, JAW]);
+  assert.equal(h.loseContext(), true);
+  assert.deepEqual(h.calls.front, []);
+  assert.equal(fit.apply('head', { scale: 2 }, ticket), false);
+  h.offer(bodyAt(5), [observation('face', 5, null, { quality: 'lost' })]);
+  h.restoreContext();
+  h.controller.render(500);
+  assert.deepEqual(h.calls.front, []);
 });
 
 test('independent rigid head layers share the authored head frame without acquiring a new layer on a tick', async t => {

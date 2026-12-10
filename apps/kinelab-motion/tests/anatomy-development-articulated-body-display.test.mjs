@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import test from 'node:test';
 import { createDevelopmentBodyChainDisplay } from '../src/anatomy/dev-body-chain-display.mjs';
 import { createDevelopmentBodySurface } from '../src/anatomy/dev-body-surface.mjs';
@@ -202,6 +203,98 @@ for (const [action, retire] of [
     assert.equal(f.pixels.clears.length, 1);
   });
 }
+
+test('a real shared-source abort clears before returning even when an earlier listener stops propagation', () => {
+  const controller = new AbortController();
+  let siblingCalls = 0;
+  controller.signal.addEventListener('abort', event => { siblingCalls++; event.stopImmediatePropagation(); });
+  const f = fixture({ signal: controller.signal });
+  assert.equal(f.draw([pose()]), true);
+  assert.ok(f.pixels.lines.length > 0);
+  controller.abort();
+  assert.equal(siblingCalls, 1);
+  assert.equal(controller.signal.aborted, true);
+  assert.deepEqual(f.pixels.lines, [], 'must clear on abort, without another draw or explicit disposal');
+});
+
+test('a config getter can abort a shared source and throw the original error with no pixels left', () => {
+  const controller = new AbortController();
+  controller.signal.addEventListener('abort', event => event.stopImmediatePropagation());
+  const f = fixture({ signal: controller.signal });
+  assert.equal(f.draw([pose()]), true);
+  assert.ok(f.pixels.lines.length > 0);
+  const failure = new Error('fixture config aborted');
+  const next = pose(side, { frameId: 2, timeMs: 120 });
+  assert.throws(() => f.draw([next], { nowMs: 120, config: { ...config, get mode() {
+    controller.abort();
+    throw failure;
+  } } }), error => error === failure);
+  assert.equal(controller.signal.aborted, true);
+  assert.deepEqual(f.pixels.lines, [], 'throwing before the next ownership check must not retain pixels');
+});
+
+test('a synthetic abort event on the source neither clears nor retires the sink', () => {
+  const controller = new AbortController();
+  const f = fixture({ signal: controller.signal });
+  assert.equal(f.draw([pose()]), true);
+  const drawn = f.pixels.lines;
+  assert.ok(drawn.length > 0);
+  controller.signal.dispatchEvent(new Event('abort'));
+  assert.equal(controller.signal.aborted, false);
+  assert.deepEqual(f.pixels.lines, drawn);
+  assert.equal(f.draw([pose(side, { frameId: 2, timeMs: 120 })], { nowMs: 120 }), true);
+  controller.abort();
+  assert.deepEqual(f.pixels.lines, []);
+});
+
+test('default-off and pre-aborted construction allocate no context or abort listener', () => {
+  const pixels = recordingCanvas();
+  const active = new AbortController();
+  const dead = AbortSignal.abort();
+  assert.equal(createDevelopmentBodyChainDisplay({ canvas: pixels.canvas, sessionToken: 7, signal: active.signal }), null);
+  assert.equal(createDevelopmentBodyChainDisplay({ canvas: pixels.canvas, sessionToken: 7, signal: dead,
+    developmentFixture: true }), null);
+  assert.equal(pixels.allocations, 0);
+  assert.deepEqual(getEventListeners(active.signal, 'abort'), []);
+  assert.deepEqual(getEventListeners(dead, 'abort'), []);
+});
+
+test('explicit disposal removes the owned dependent listener without touching shared listeners', t => {
+  const controller = new AbortController();
+  const sibling = () => {};
+  controller.signal.addEventListener('abort', sibling);
+  const compose = AbortSignal.any;
+  let dependent;
+  t.mock.method(AbortSignal, 'any', function (signals) {
+    dependent = compose.call(this, signals);
+    return dependent;
+  });
+  const f = fixture({ signal: controller.signal });
+  assert.deepEqual(getEventListeners(controller.signal, 'abort'), [sibling]);
+  assert.equal(getEventListeners(dependent, 'abort').length, 1);
+  assert.equal(f.draw([pose()]), true);
+  f.display.dispose();
+  assert.deepEqual(getEventListeners(dependent, 'abort'), []);
+  assert.deepEqual(getEventListeners(controller.signal, 'abort'), [sibling]);
+  assert.deepEqual(f.pixels.lines, []);
+  controller.abort();
+  assert.equal(f.pixels.clears.length, 1);
+  assert.equal(f.draw([pose(side, { frameId: 2, timeMs: 120 })], { nowMs: 120 }), false);
+});
+
+test('a supplied signal fails closed before context lookup on a runtime without native composition', () => {
+  const nativeAny = Object.getOwnPropertyDescriptor(AbortSignal, 'any');
+  Object.defineProperty(AbortSignal, 'any', { value: undefined });
+  try {
+    const pixels = recordingCanvas();
+    assert.equal(createDevelopmentBodyChainDisplay({ canvas: pixels.canvas, sessionToken: 7,
+      signal: new AbortController().signal, developmentFixture: true }), null);
+    assert.equal(pixels.allocations, 0);
+    assert.equal(fixture().draw([pose()]), true, 'explicit disposal remains available without a source signal');
+  } finally {
+    Object.defineProperty(AbortSignal, 'any', nativeAny);
+  }
+});
 
 test('a nested accepted loss leaves no pixels from the older in-flight draw and keeps its watermark', () => {
   const f = fixture();
