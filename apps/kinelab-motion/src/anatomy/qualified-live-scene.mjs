@@ -65,9 +65,11 @@ function readPlacements(placements, slots) {
  * { three, decodeGlb } or adds an own data method dispose() for local decoder state.
  * The binding can also arrive in a same-realm native Promise, not a custom thenable.
  * A binding lease is released once after in-flight decodes and pack disposers drain.
+ * An own fixtureReveal: true enables the detached caller-ticked material borrow.
+ * The caller must retire this scene before handing its canvas to a successor.
  */
 export async function createQualifiedLiveScene(options) {
-  let assetIds, createThree, canvas, cancellation, transport, plan;
+  let assetIds, createThree, canvas, cancellation, transport, plan, fixtureReveal;
   try {
     if (!options || ownData(options, 'enabled') !== true) return null;
     ({ assetIds, createThree, canvas, cancellation } = options);
@@ -81,6 +83,7 @@ export async function createQualifiedLiveScene(options) {
     if (!transport) return null;
     plan = planPacks(options.manifest, options.reviewedAssets, assetIds);
     if (!plan) return null;
+    fixtureReveal = ownData(options, 'fixtureReveal') === true;
   } catch { return null; }
 
   const abort = new AbortController();
@@ -91,7 +94,8 @@ export async function createQualifiedLiveScene(options) {
   const units = new Map();
   const assets = new Map();
   const slots = new Map();
-  let loader, renderer, detachAbort, binding, disposeBinding;
+  const revealRoots = fixtureReveal ? new Map() : null;
+  let loader, renderer, detachAbort, binding, disposeBinding, revealModule, reveal;
   let activeDecodes = 0;
   let closingPacks = 0;
   let packsRetired = false;
@@ -99,6 +103,7 @@ export async function createQualifiedLiveScene(options) {
   let leased = false;
   let handedOff = false;
   let drawing = false;
+  let resizing = false;
   let hasViewport = false;
 
   function unregister() {
@@ -140,10 +145,22 @@ export async function createQualifiedLiveScene(options) {
     abort.abort();
     withdraw(null);
     verified.clear();
-    renderer?.dispose();
-    if (!leased) retirePacks();
-    // If already leased, the renderer retires the loader after any in-progress draw.
+    // The opted-in draw must return its borrowed material identities before
+    // the renderer can release the decoded packs.
+    if (!reveal || !drawing) retireScene();
     slots.clear();
+    revealRoots?.clear();
+  }
+
+  function retireScene() {
+    if (reveal && handedOff) {
+      try { renderer.clear(); } catch { /* Retirement must still release the lease. */ }
+    }
+    renderer?.dispose();
+    if (!leased) {
+      reveal?.dispose();
+      retirePacks();
+    }
   }
 
   async function loadThree() {
@@ -240,14 +257,27 @@ export async function createQualifiedLiveScene(options) {
       slot.add(scale);
       root.add(slot);
       slots.set(id, slot);
+      revealRoots?.set(id, mesh);
     }
     if (stopped) return null;
-    const acquired = createAnatomyRenderer({ canvas, three });
+    if (fixtureReveal) {
+      revealModule = await Promise.race([import('./dev-qualified-reveal.mjs'), withdrawn]);
+      if (!revealModule || stopped) return null;
+    }
+    const shader = revealModule?.bindRevealShader(three);
+    const acquired = createAnatomyRenderer({ canvas, three: shader?.facade ?? three, ...(fixtureReveal ? { onStatus(status) {
+      if (status === 'context-lost') reveal?.lose();
+    } } : {}) });
     if (stopped) { acquired?.dispose(); return null; }
     renderer = acquired;
     // Only the loader owns decoded packs. The renderer owns its release, not
     // the individual meshes/materials, so even reentrant disposal is safe.
-    if (!renderer?.setScene({ root, ownedResources: [{ dispose: retirePacks }] })) return null;
+    if (!renderer) return null;
+    if (revealModule) reveal = revealModule.createQualifiedReveal(three,
+      () => !stopped && renderer.isPaintReady() && !stopped, shader, guardRevealProof);
+    if (!renderer.setScene({ root, ownedResources: [{ dispose() {
+      try { reveal?.dispose(); } finally { retirePacks(); }
+    } }] })) return null;
     leased = true;
     unregister();
     if (stopped || cancellation?.aborted) return null;
@@ -255,8 +285,9 @@ export async function createQualifiedLiveScene(options) {
     return Object.freeze({
       get status() { return stopped ? 'disposed' : renderer.status; },
       resize,
-      clear: () => invoke(() => renderer.clear()),
+      clear: () => invoke(clearFrame),
       draw, dispose,
+      ...(reveal ? { reveal: reveal.api } : {}),
     });
   } catch { return null; }
   finally {
@@ -265,20 +296,41 @@ export async function createQualifiedLiveScene(options) {
   }
 
   function invoke(operation) {
-    if (stopped || drawing) return false;
+    if (stopped || drawing || resizing) return false;
     try { return operation() && !stopped; } catch { dispose(); return false; }
+  }
+
+  function guardRevealProof(operation) {
+    if (stopped || drawing || resizing) return null;
+    drawing = true;
+    try { return operation(); }
+    finally {
+      drawing = false;
+      if (stopped) retireScene();
+    }
+  }
+
+  function clearFrame() {
+    reveal?.clear();
+    return renderer.clear();
   }
 
   function resize(viewport) {
     return invoke(() => {
-      hasViewport = renderer.resize(viewport);
-      if (!hasViewport && !stopped) renderer.clear();
-      return hasViewport;
+      resizing = !!reveal;
+      try {
+        const next = reveal ? revealModule.snapshotRevealViewport(viewport) : viewport;
+        if (stopped) return false;
+        hasViewport = renderer.resize(next);
+        reveal?.setViewport(hasViewport ? next : null);
+        if (!hasViewport && !stopped) clearFrame();
+        return hasViewport;
+      } finally { resizing = false; }
     });
   }
 
   function draw(placements) {
-    if (stopped || drawing || !hasViewport) return false;
+    if (stopped || drawing || resizing || !hasViewport) return false;
     drawing = true;
     try {
       const byId = readPlacements(placements, slots);
@@ -292,10 +344,16 @@ export async function createQualifiedLiveScene(options) {
         }
       }
       if (stopped) return false;
-      if (byId && renderer.draw()) return !stopped;
-      if (!stopped) renderer.clear();
+      if (byId) {
+        const painted = reveal ? reveal.draw([...byId.keys()].map(id => revealRoots.get(id)), renderer.draw) : renderer.draw();
+        if (painted) return !stopped;
+      }
+      if (!stopped) clearFrame();
       return false;
     } catch { dispose(); return false; }
-    finally { drawing = false; }
+    finally {
+      drawing = false;
+      if (reveal && stopped) retireScene();
+    }
   }
 }
