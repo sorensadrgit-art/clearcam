@@ -66,7 +66,9 @@ Strict existing software gate: **6/36** (T04, T05, T06, T07, T10, T29). Formal a
 
 ## Execution lanes and rulings
 
-Open owner [draft #53](https://github.com/sorensadrgit-art/clearcam/pull/53) is a separate rollback review against `main` at `565a8c3e9f30e9aceffc7be13b63bb1fd4d1259a`; no merge, deployment, rollback authorization, or inference about deployed source. This work does not touch that lane.
+The owner merged [#53](https://github.com/sorensadrgit-art/clearcam/pull/53) separately. GitHub `main` [`73bee93`](https://github.com/sorensadrgit-art/clearcam/commit/73bee9355b06463df237ee0c5943b5f3ef91b229) has exact tree `5abab1c22fccb50feedfa58f405174b2218f41e0`, matching the pre-#19 source anchor `d2b17e11a7299322a8c18045f078afc431833280` and `release/pre-t36-baseline`. This verifies repository source only; no deployment or deployed artifact was verified. Hermes did not merge or modify `main` or #53. T36 remains HOLD.
+
+Resumed from development `8d4aa28c5bbace7384d3435752f6b534b0ea94b9` with separate worktrees: T18 owns dormant qualified-placement fit/reset and its tests on `feat/kinelab-t18-detached-qualified-fit`; T11 owns only new caller-owned synthetic renderer witnesses on `feat/kinelab-t11-detached-renderer-lifecycle`, without importing or installing an unapproved runtime. Both are in progress, not yet published or approved. T19–T21 still sequence behind the qualified-surface contract; T30 remains outside the permitted scope and T32 waits.
 
 An initial Node 24 process run reached 1247/1248: the unchanged `anatomy-assets.test.mjs:842` assumes a real WebCrypto digest and decoder-driven release happen before the next `setImmediate`. The same failure was reproduced on unmodified development by deferring real digest completion one legal event-loop turn; plain baseline and repeat candidate passed. Keep the timing-sensitive test as a separate follow-up; no asset loader or test was weakened.
 
