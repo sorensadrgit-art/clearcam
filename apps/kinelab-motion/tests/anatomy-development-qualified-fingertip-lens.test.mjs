@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { createObservation } from '../src/anatomy/observation.mjs';
 import { createQualifiedLiveScene } from '../src/anatomy/qualified-live-scene.mjs';
+import { createAnatomyRenderer } from '../src/anatomy/renderer.mjs';
 
 const id = 'fixture-tip';
 const origin = 'http://127.0.0.1:8089';
@@ -391,6 +392,115 @@ test('a newer sibling admitted during descriptor validation wins without a stale
   const proof = b.reveal.proveShader('lens', siblingFixture.gl);
   assert.equal(b.draw(placements, controls(newer, proof)), true);
   point(siblingFixture.canvas.front, 75, 37.5);
+});
+
+for (const shared of [false, true]) test(`same-stamp replacement retains the capture deadline (${shared ? 'sibling' : 'local'})`, async t => {
+  const a = fixture(), b = shared ? fixture() : a, c = capture();
+  const original = await attach(a, c), replacement = shared ? await attach(b, c) : original;
+  t.after(() => { original.dispose(); if (shared) replacement.dispose(); });
+  const proof = original.reveal.proveShader('lens', a.gl);
+  const replacementProof = shared ? replacement.reveal.proveShader('lens', b.gl) : proof;
+  const frame = c.frame();
+  assert.equal(await original.fingertipLens.observe(frame), true);
+  assert.equal(original.draw(placements, controls(frame, proof)), true);
+  point(a.canvas.front, 75, 37.5);
+  c.settings.tipX = 0.33;
+  assert.equal(await replacement.fingertipLens.observe(frame), true);
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 265);
+  const before = b.trace.draws.length;
+  assert.equal(replacement.draw(placements, controls(frame, replacementProof)), true);
+  assert.equal(b.trace.draws.length, before + 1);
+  point(b.canvas.front, 20, 60);
+  assert.equal(await replacement.fingertipLens.observe(frame), false);
+  const newer = c.frame(2, 400);
+  assert.equal(await replacement.fingertipLens.observe(newer), true);
+  assert.equal(replacement.draw(placements, controls(newer, replacementProof)), true);
+  point(b.canvas.front, 67, 37.5);
+});
+
+test('validated caller expiry survives clear and denies replay before the sibling broker', async t => {
+  const a = fixture(), b = fixture(), c = capture();
+  const original = await attach(a, c), sibling = await attach(b, c);
+  t.after(() => { original.dispose(); sibling.dispose(); });
+  const first = original.reveal.proveShader('lens', a.gl), second = sibling.reveal.proveShader('lens', b.gl);
+  const receipts = [];
+  const detect = c.config.broker.detectForVideo;
+  c.config.broker.detectForVideo = (...args) => { receipts.push(args[2].frameId); return detect(...args); };
+  const frame = c.frame();
+  assert.equal(await original.fingertipLens.observe(frame), true);
+  assert.equal(original.draw(placements, controls(frame, first, { nowMs: 351 })), true);
+  point(a.canvas.front, 20, 60);
+  assert.equal(original.clear(), true);
+  const replay = await sibling.fingertipLens.observe(frame);
+  assert.equal(sibling.draw(placements, controls(frame, second)), true);
+  point(b.canvas.front, 20, 60);
+  assert.equal(replay, false);
+  assert.deepEqual(receipts, [1]);
+  const newer = c.frame(2, 401);
+  assert.equal(await sibling.fingertipLens.observe(newer), true);
+  assert.equal(original.draw(placements, controls(frame, first, { nowMs: 10000 })), true);
+  assert.equal(sibling.draw(placements, controls(newer, second)), true);
+  point(b.canvas.front, 75, 37.5);
+});
+
+test('expiry on a sibling also retires an in-flight claim before it can publish', async t => {
+  const a = fixture(), b = fixture(), c = capture();
+  const original = await attach(a, c), sibling = await attach(b, c);
+  t.after(() => { original.dispose(); sibling.dispose(); });
+  const proof = sibling.reveal.proveShader('lens', b.gl);
+  const detect = c.config.tracker.detect, handsFor = c.config.tracker.handsFor;
+  let release, candidateReads = 0;
+  c.config.tracker.detect = function (...args) {
+    const result = Reflect.apply(detect, this, args);
+    return new Promise(resolve => { release = () => resolve(result); });
+  };
+  c.config.tracker.handsFor = function (...args) { candidateReads++; return Reflect.apply(handsFor, this, args); };
+  const frame = c.frame();
+  const pending = original.fingertipLens.observe(frame);
+  assert.ok(release);
+  assert.equal(sibling.draw(placements, controls(frame, proof, { nowMs: 351 })), true);
+  point(b.canvas.front, 20, 60);
+  release();
+  assert.equal(await pending, false);
+  assert.equal(candidateReads, 0);
+  assert.equal(await original.fingertipLens.observe(frame), false);
+});
+
+test('renderer does not read inherited/accessor hooks; only an own data function can veto', t => {
+  let reads = 0, verdict = false, gateCalls = 0;
+  const getter = { get beforeQualifiedSubmit() { reads++; throw Error('optional hook must not be read'); } };
+  const hook = () => { gateCalls++; return verdict; };
+  for (const [label, options] of [
+    ['absent', {}],
+    ['inherited getter', Object.create(getter)],
+    ['own getter', getter],
+    ['inherited data', Object.create({ beforeQualifiedSubmit: hook })],
+    ['own nonfunction', { beforeQualifiedSubmit: true }],
+    ['own function', { beforeQualifiedSubmit: hook }],
+  ]) {
+    const f = fixture(), { three } = f.options.createThree();
+    const render = three.WebGLRenderer.prototype.render;
+    three.WebGLRenderer.prototype.render = function (...args) {
+      assert.ok(this instanceof three.WebGLRenderer);
+      return Reflect.apply(render, this, args);
+    };
+    const renderer = createAnatomyRenderer(Object.assign(options, { canvas: f.canvas, three }));
+    assert.ok(renderer, label);
+    t.after(renderer.dispose);
+    assert.equal(renderer.setScene({ root: f.mesh }), true);
+    assert.equal(renderer.resize(view), true);
+    const ignored = new Proxy({}, { get() { throw Error('draw packet read'); } });
+    const guarded = label === 'own function';
+    assert.equal(renderer.draw(ignored), !guarded, label);
+    assert.deepEqual(f.trace.draws, guarded ? [] : ['borrowed'], label);
+    if (guarded) {
+      verdict = true;
+      assert.equal(renderer.draw(ignored), true);
+      assert.deepEqual(f.trace.draws, ['borrowed']);
+    }
+  }
+  assert.equal(reads, 0);
+  assert.equal(gateCalls, 2);
 });
 
 test('absent qualification option preserves ordinary T19 stage and draw', async t => {

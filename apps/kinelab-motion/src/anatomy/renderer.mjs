@@ -45,12 +45,12 @@ async function isolate(callback) {
 
 /** Create a caller-ticked transparent surface; no video, styling, or animation ownership. */
 export function createAnatomyRenderer(options = {}) {
-  const { canvas, three, projection = createProjection, onStatus, beforeQualifiedSubmit } = options ?? {};
+  const { canvas, three, projection = createProjection, onStatus } = options ?? {};
   if (three?.REVISION !== '160' ||
       ['WebGLRenderer', 'Scene', 'Group', 'OrthographicCamera', 'Object3D'].some(key => typeof three[key] !== 'function') ||
       ['getContext', 'addEventListener', 'removeEventListener'].some(key => typeof canvas?.[key] !== 'function') ||
       typeof projection !== 'function') return null;
-
+  const beforeQualifiedSubmit = ownSubmitHook(options);
   let context, renderer, scene, camera, placement;
   let status;
   let viewport = null;
@@ -286,4 +286,12 @@ export function createAnatomyRenderer(options = {}) {
       void isolate(() => acquired.dispose());
     }
   }
+}
+
+function ownSubmitHook(options) {
+  try {
+    const field = Object.getOwnPropertyDescriptor(options, 'beforeQualifiedSubmit');
+    if (field && Object.hasOwn(field, 'value') && typeof field.value === 'function') return field.value;
+  } catch { /* An unreadable optional descriptor is not an opt-in. */ }
+  return undefined;
 }
