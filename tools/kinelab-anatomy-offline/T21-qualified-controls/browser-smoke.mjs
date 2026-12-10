@@ -24,6 +24,13 @@ const modules = new Map([
 const html = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><link rel="stylesheet" href="/ui.css"><title>Qualified synthetic controls</title><main data-anatomy-qualified-controls><canvas width="128" height="128"></canvas></main>';
 const headings = { solid: [230,230,230,255], blue: [112,214,255,255], clear: [0,0,0,0], red: [255,0,0,255], green: [0,255,0,255] };
 const loaded = {}, errors = [], unknown = [], consoleErrors = [], results = [];
+const splitStates = [], retiredChoices = [];
+const splitDescription = slider => slider.evaluate(control => {
+  const id = control.getAttribute('aria-describedby');
+  const note = id ? control.ownerDocument.getElementById(id) : null;
+  return { disabled: control.disabled, linked: id !== null, note: note?.textContent ?? null,
+    visible: !!note?.checkVisibility() };
+});
 const browser = await chromium.launch({ executablePath: resolve(executable),
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-background-networking'] });
 
@@ -150,13 +157,16 @@ try {
     await r.page.locator('summary').tap();
     assert.equal(await details.evaluate(e => e.open), true);
     const menu = r.page.getByLabel('Reveal mode', { exact: true });
+    const split = r.page.getByRole('slider', { name: 'Split position' });
+    const unselected = await splitDescription(split);
     await menu.press('End');
     assert.equal(await menu.inputValue(), 'split');
     assert.equal(await r.call('tick'), true);
     assert.deepEqual(await r.page.evaluate(() => [fx.presentation().mode, fx.presentation().mask.fraction]), ['split', .5]);
     const halves = [await r.read(29,64), await r.read(99,64)];
     assert.deepEqual(halves.map(x => x[3]).sort((a,b) => a-b), [0,128], 'split changes the actual drawing buffer');
-    const split = r.page.getByRole('slider', { name: 'Split position' });
+    const usable = await splitDescription(split);
+    assert.equal(await split.evaluate(input => input.parentElement.querySelector('.anatomy-ui__note').hidden), true);
     await split.press('End');
     assert.equal(await r.call('tick'), true);
     assert.deepEqual(await r.page.evaluate(() => [fx.presentation().mode, fx.presentation().mask.fraction]), ['split', 1]);
@@ -172,6 +182,7 @@ try {
     const lens = r.page.getByLabel('Lens mode', { exact: true });
     assert.equal(await lens.locator('option[value=fingertip]').isDisabled(), true);
     await lens.press('ArrowDown');
+    splitStates.push({ unselected, usable, lens: await splitDescription(split) });
     const x = r.page.getByRole('slider', { name: 'Manual lens horizontal' });
     await x.press('ArrowRight');
     assert.equal(await r.call('tick'), true);
@@ -205,19 +216,44 @@ try {
   assert.equal(await f.call('tick'), true);
   assert.ok((await f.read(65,64))[3] > 100);
   await lens.press('ArrowDown');
-  const tip = await f.page.evaluate(async () => {
-    const admitted = await fx.observe(1);
-    const painted = fx.tick();
-    return { admitted, painted, mask: fx.presentation()?.mask, tip: fx.pixel(32,64), manual: fx.pixel(65,64) };
-  });
-  assert.equal(tip.admitted, true);
-  assert.equal(tip.painted, true);
-  assert.ok(tip.tip[3] > 100, JSON.stringify(tip));
-  assert.deepEqual(await f.read(65,64), headings.clear);
-  assert.equal(await f.call('tick', { stale: true }), true);
-  assert.deepEqual(await f.read(32,64), headings.clear);
-  assert.ok((await f.read(65,64))[3] > 100);
-  assert.deepEqual((await f.trace()).broker, [1]);
+  assert.equal(await f.call('tick'), true);
+  const maskPixels = async () => [(await f.read(65,64))[3], (await f.read(32,64))[3]];
+  assert.deepEqual(await maskPixels(), [128,0], 'manual fallback before any B1 work');
+  for (const [mode, key] of [['manual', 'ArrowUp'], ['off', 'Home']]) {
+    await f.call('queueObservation', 1);
+    await lens.press(key);
+    assert.equal(await lens.inputValue(), mode);
+    const whileAway = await f.call('deliverQueued');
+    await lens.press('End');
+    assert.equal(await lens.inputValue(), 'fingertip');
+    // Nothing ticks between exit, re-selection, and arrival of the old callback.
+    const draws = (await f.trace()).renders;
+    const admitted = await f.call('deliverQueued');
+    const { renders, broker } = await f.trace();
+    assert.equal(await f.call('tick'), true);
+    retiredChoices.push({ mode, whileAway, admitted, drew: draws !== renders, broker, alpha: await maskPixels() });
+  }
+  const fresh = await f.call('observe', 1);
+  assert.equal(fresh, true, 'fresh authority can use the same stamp rejected with an old ticket');
+  assert.equal(await f.call('tick'), true);
+  assert.deepEqual(await maskPixels(), [0,128], 'fresh evidence moves the real mask');
+  assert.equal(await f.call('holdObservation', 2), true, 'actual T20 dispatch reaches held synthetic tracker');
+  await lens.press('ArrowUp');
+  await lens.press('End');
+  const drawsBeforeSettle = (await f.trace()).renders;
+  assert.equal(await f.call('settleObservation'), false, 'retired in-flight tracker settlement is ignored');
+  assert.equal((await f.trace()).renders, drawsBeforeSettle);
+  assert.equal(await f.call('tick', { frameId: 2, nowMs: 102 }), true);
+  assert.deepEqual(await maskPixels(), [128,0], 'exit clears the owner even without an intervening tick');
+  assert.equal(await f.call('observe', 3), true);
+  assert.equal(await f.call('tick', { frameId: 3, nowMs: 103 }), true);
+  assert.deepEqual(await maskPixels(), [0,128]);
+  assert.equal(await f.call('tick', { frameId: 3, stale: true }), true);
+  assert.deepEqual(await maskPixels(), [128,0]);
+  const beforeAbort = await f.trace();
+  assert.equal(await f.call('abortDuringObserve', 4), false, 'abort during graphics preparation cannot enter B1');
+  assert.deepEqual((await f.trace()).broker, beforeAbort.broker);
+  assert.equal((await f.trace()).listeners, 0);
   results.push({ fingertip: await f.trace() });
   await f.context.close();
 
@@ -235,7 +271,7 @@ try {
   assert.equal(await e.page.locator('canvas').isHidden(), true);
   assert.equal(await e.call('tick'), false);
   await e.call('restore');
-  await e.wait(/restored/i);
+  await e.wait(/Graphics context restored\./i);
   assert.equal(await e.call('tick'), false);
   await retry.press('Enter');
   assert.equal(await e.call('tick'), true);
@@ -262,6 +298,7 @@ try {
   await l.wait(/waiting/i);
   assert.equal(await l.call('tick'), true);
   assert.equal(await l.page.getByLabel('Reveal mode').locator('option[value=split]').isDisabled(), true);
+  const noProof = await splitDescription(l.page.getByRole('slider', { name: 'Split position' }));
   assert.equal(await l.page.getByLabel('Lens mode').isDisabled(), true);
   assert.equal((await l.trace()).maxRenderers, 1);
   assert.deepEqual(await l.page.evaluate(() => fx.receipt), [true]);
@@ -282,5 +319,20 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(consoleErrors, []);
   console.log(JSON.stringify({ browser: browser.version(), node: process.version, results, loaded,
-    unexpectedRequests: unknown, pageErrors: errors, consoleErrors }));
+    retiredChoices, splitStates, noProof, unexpectedRequests: unknown, pageErrors: errors, consoleErrors }));
+  const reason = note => ({ disabled: true, linked: true, note, visible: true });
+  const failures = [];
+  for (const [label, actual, expected] of [
+    ['retired Fingertip selections cannot dispatch or move the mask', retiredChoices, ['manual', 'off'].map(mode =>
+      ({ mode, whileAway: false, admitted: false, drew: false, broker: [], alpha: [128,0] }))],
+    ['only new selections dispatch, including the real in-flight frame', results.find(row => row.fingertip).fingertip.broker, [1,2,3]],
+    ['no-proof Split has a truthful linked description', noProof, reason('Split is unavailable on this qualified surface.')],
+    ['Split descriptions distinguish an active lens, unselected Split, and usable Split', splitStates,
+      Array.from({ length: 2 }, () => ({ unselected: reason('Choose Split to adjust the split position.'),
+        usable: { disabled: false, linked: false, note: null, visible: false },
+        lens: reason('Turn the lens Off before choosing or adjusting Split.') }))],
+  ]) {
+    try { assert.deepEqual(actual, expected, label); } catch (error) { failures.push(error); }
+  }
+  if (failures.length) throw new AggregateError(failures, failures.map(error => error.message.split('\n')[0]).join('; '));
 } finally { await browser.close(); }

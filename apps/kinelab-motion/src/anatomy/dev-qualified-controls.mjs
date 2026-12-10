@@ -16,8 +16,9 @@ const waiting = 'Waiting for a qualified frame. Settings are not shown yet.';
  * kind is placement (T18), reveal (T19), or fingertip (T20, separately opted).
  * The trusted caller provides only admitted layer mappings, the actual borrowed
  * context for mask proof, and current evidence on explicit tick/observe calls.
- * Bind each tick/observe producer to an opaque attachment() ticket, never
- * reacquiring it for a late callback. Retry after context loss issues a new one.
+ * Capture the opaque attachment() ticket when issuing each tick/observe, never
+ * when delivering a late callback. Retry after loss and transitions into or out
+ * of Fingertip issue new tickets even when the renderer stays attached.
  * Honor cancellation and drain any unfinished factory work before settling open.
  * Await destroy() before lending the dedicated canvas to any other owner.
  */
@@ -247,14 +248,17 @@ export function mountDevelopmentQualifiedControls(host, options) {
       else if (action.type === 'opacity' && (turn.kind === 'reveal' || (turn.kind === 'fingertip' && selection.lensMode !== 'off'))) selection.opacity = action.value;
       else if (action.type === 'manual-center' && turn.lensProof && selection.lensMode !== 'off') selection.manualCenter = action.value;
       else if (action.type === 'lens-mode' && turn.lensProof && (action.value !== 'fingertip' || turn.kind === 'fingertip')) {
-        if (selection.lensMode === 'fingertip' && action.value !== 'fingertip') {
-          // T20 owns the evidence epoch. Clear it on exit even if no tick occurs
-          // between leaving and reentering the explicitly enabled tip mode.
+        const leavingTip = selection.lensMode === 'fingertip' && action.value !== 'fingertip';
+        const enteringTip = selection.lensMode !== 'fingertip' && action.value === 'fingertip';
+        if (leavingTip) {
+          // Revoke queued caller evidence before invoking the owner. T20 still
+          // clears its own evidence, including work already in flight.
+          turn.ticket = null;
           withBorrow(turn, () => { turn.surface.clear(); });
           if (!active(turn) || status === 'error') return;
         }
         selection.lensMode = action.value;
-        turn.lensModeRevision = Symbol();
+        if (leavingTip || enteringTip) turn.ticket = Symbol();
       } else return;
       pending();
     }
@@ -262,14 +266,18 @@ export function mountDevelopmentQualifiedControls(host, options) {
 
   function observe(ticket, frame) {
     const turn = current;
-    if (!ticket || ticket !== attachment() || turn.kind !== 'fingertip' || !turn.lensProof ||
-        selection.lensMode !== 'fingertip' || status === 'error') return false;
-    const revision = turn.lensModeRevision;
+    const qualified = () => !!ticket && !!turn && active(turn) && ticket === turn.ticket &&
+      turn.kind === 'fingertip' && !!turn.lensProof && selection.lensMode === 'fingertip' && status !== 'error';
+    if (!qualified()) return false;
     const request = withBorrow(turn, () => {
+      if (!qualified()) return false;
       if (graphicsLost(turn)) { contextLost(turn); return false; }
-      return active(turn) && turn.surface.fingertipLens.observe(frame);
+      const port = turn.surface.fingertipLens;
+      const dispatch = port.observe;
+      // Context/port reads can reenter. Recheck the issued ticket at dispatch.
+      return qualified() && Reflect.apply(dispatch, port, [frame]);
     });
-    return Promise.resolve(request).then(ok => ok === true && ticket === attachment() && turn.lensModeRevision === revision, () => false);
+    return Promise.resolve(request).then(ok => ok === true && qualified(), () => false);
   }
 
   function tick(ticket, input) {

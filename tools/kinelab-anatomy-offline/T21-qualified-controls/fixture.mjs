@@ -14,11 +14,12 @@ const pose = { inputConvention: `authored-row-major-${axes}`, matrix: [1,0,0,0,0
 const matrix = pose.matrix;
 const trace = { attempts: 0, contexts: 0, renders: 0, liveRenderers: 0, maxRenderers: 0, reads: 0, disposals: 0, broker: [], raf: 0, listeners: 0 };
 const captureOwner = {}, video = {}, sessionToken = token, poseGeneration = 3;
-const frame = (frameId, timeMs = 100) => ({ captureOwner, sessionToken, poseGeneration, frameId, timeMs });
+const frame = (frameId, timeMs = 99 + frameId) => ({ captureOwner, sessionToken, poseGeneration, frameId, timeMs });
 const media = () => { throw Error('Real media requested'); };
 Object.defineProperty(navigator, 'mediaDevices', { get: media });
 const raf = window.requestAnimationFrame;
 window.requestAnimationFrame = (...args) => { trace.raf++; return raf(...args); };
+let heldHand;
 const fixtureFingertipLens = { captureOwner, video, sessionToken, poseGeneration,
   broker: { detectForVideo(source, timeMs, identity) {
     if (source !== video) throw Error('Wrong synthetic token');
@@ -29,7 +30,9 @@ const fixtureFingertipLens = { captureOwner, video, sessionToken, poseGeneration
       poseGeneration, sourceWidth: 128, sourceHeight: 128 } } };
   } },
   tracker: { detect({ body }) {
-    return createObservation({ ...body, source: 'hand', landmarks: { image: Array.from({ length: 21 }, () => point(.25)) } });
+    const row = createObservation({ ...body, source: 'hand', landmarks: { image: Array.from({ length: 21 }, () => point(.25)) } });
+    if (heldHand?.id !== body.frameId) return row;
+    return new Promise(resolve => { heldHand.release = () => resolve(row); });
   }, handsFor(observation) { return [Object.freeze({ observation, handedness: 'left', score: 1 })]; } },
 };
 
@@ -50,7 +53,7 @@ export async function install(kind, enabled, options = {}) {
   // Only the synthetic capture clock is fixed here. Rendering/readback is native.
   if (kind === 'fingertip') Object.defineProperty(performance, 'now', { value: () => 1000 });
   const parent = new AbortController();
-  let oldTicket;
+  let oldTicket, deliverQueued;
   const ids = kind === 'placement' ? ['synthetic-skull', 'synthetic-jaw'] : ['synthetic-panel'];
   const inventory = () => ids.map(id => ({ id, path: `assets/anatomy/fixture/${id}.glb`, bytes: bytes.length,
     sha256, metersPerUnit: 1, side: 'midline', parent: null, lod: 0,
@@ -112,7 +115,7 @@ export async function install(kind, enabled, options = {}) {
     const stamp = { sessionToken: token, frameId, timeMs: 100, width: 128, height: 128, quality: 'good' };
     const observations = [createObservation({ ...stamp, source: 'body', landmarks: { image: body } }),
       createObservation({ ...stamp, source: 'face', landmarks: { image: [point(.25), point(.25), point(.5)] } })];
-    const input = { nowMs: stale ? 351 : nowMs, observations, viewport: view,
+    const input = { nowMs: stale ? frame(frameId).timeMs + 251 : nowMs, observations, viewport: view,
       placements: [{ id: ids[0], matrix }], frame: frame(frameId), side: 'left' };
     return controls?.tick(old ? oldTicket : controls.attachment(), input) ?? false;
   }
@@ -127,6 +130,32 @@ export async function install(kind, enabled, options = {}) {
     destroy: () => controls?.destroy(),
     checkpoint: () => { oldTicket = controls?.attachment?.(); },
     observe: id => controls?.observe(controls.attachment(), frame(id)) ?? false,
+    queueObservation(id) {
+      // Capture both the attachment authority and evidence at issuance, not at delivery.
+      const ticket = controls.attachment(), evidence = frame(id);
+      deliverQueued = () => controls.observe(ticket, evidence);
+    },
+    deliverQueued: () => deliverQueued(),
+    holdObservation(id) {
+      heldHand = { id };
+      heldHand.outcome = this.observe(id);
+      return typeof heldHand.release === 'function';
+    },
+    settleObservation() {
+      const pending = heldHand;
+      heldHand = undefined;
+      pending.release();
+      return pending.outcome;
+    },
+    abortDuringObserve(id) {
+      const read = gl.isContextLost;
+      gl.isContextLost = () => {
+        gl.isContextLost = read;
+        parent.abort();
+        return read.call(gl);
+      };
+      return this.observe(id);
+    },
     armAbort: () => { onRender = () => parent.abort(); }, acquired: () => !!owner,
     remount: () => { controls = mount(); return !!controls; },
     resetWitness() {

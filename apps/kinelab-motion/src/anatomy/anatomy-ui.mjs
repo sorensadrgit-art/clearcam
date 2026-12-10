@@ -264,10 +264,16 @@ export function mountAnatomyControls(host, { onAction, compact = false, localOnl
       else described.removeAttribute('aria-describedby');
     }
     if (localOnly && lens.disabled) lens.setAttribute('aria-describedby', lensNote.id);
-    split.input.disabled = !canSplit();
-    splitNote.hidden = canSplit();
-    if (canSplit()) split.input.removeAttribute('aria-describedby');
-    else split.input.setAttribute('aria-describedby', splitNote.id);
+    const splitUsable = canSplit();
+    split.input.disabled = !splitUsable;
+    splitNote.hidden = splitUsable;
+    if (splitUsable) split.input.removeAttribute('aria-describedby');
+    else {
+      if (localOnly) setText(splitNote, !state.splitAvailable ? 'Split is unavailable on this qualified surface.' :
+        state.lensMode !== 'off' ? 'Turn the lens Off before choosing or adjusting Split.' :
+          'Choose Split to adjust the split position.');
+      split.input.setAttribute('aria-describedby', splitNote.id);
+    }
     manual.hidden = !canEditCenter();
     clear.disabled = state.manualCenter === null;
     setText(manualNote, state.manualCenter ? 'Manual lens point is set.' : 'Manual lens point is not set.');
