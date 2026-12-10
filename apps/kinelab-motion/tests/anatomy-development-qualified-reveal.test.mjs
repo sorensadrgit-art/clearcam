@@ -57,7 +57,12 @@ function targetCanvas() {
 function fixture(canvas = targetCanvas()) {
   const trace = { materials: [], draws: [], clears: 0, fetches: 0, decodes: 0, closed: [], borrowed: [] };
   const hooks = {};
+  class Layers {
+    mask = 1;
+    test(other) { return (this.mask & other.mask) !== 0; }
+  }
   class Object3D {
+    layers = new Layers();
     parent = null;
     children = [];
     visible = true;
@@ -94,11 +99,11 @@ function fixture(canvas = targetCanvas()) {
     setSize(w, h) { this.setDrawingBufferSize(w, h, 1); }
     setDrawingBufferSize(w, h, dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
     clear() { trace.clears++; canvas.front = null; }
-    render(scene) {
+    render(scene, camera) {
       const seen = [];
       function visit(node) {
         if (!node.visible) return;
-        if (node instanceof Mesh) {
+        if (node instanceof Mesh && node.layers.test(camera.layers)) {
           node.onBeforeRender?.(node.material);
           seen.push(node.material);
         }
@@ -111,7 +116,7 @@ function fixture(canvas = targetCanvas()) {
     }
     dispose() { trace.closed.push('renderer'); }
   }
-  const three = { REVISION: '160', WebGLRenderer: Renderer, Scene: Object3D, Group: Object3D, Object3D,
+  const three = { REVISION: '160', WebGLRenderer: Renderer, Scene: Object3D, Group: Object3D, Object3D, Layers,
     OrthographicCamera: Camera, Mesh, MeshBasicMaterial: Basic, ShaderMaterial: Shader,
     BufferGeometry: class { dispose() {} }, FrontSide: 0, Color: class {} };
   const stock = label => ({ label, dispose() { trace.borrowed.push(label); } });
@@ -391,6 +396,25 @@ test('admitted render hooks cannot select an unproved mask after preflight', asy
   } finally { scene.dispose(); }
 });
 
+test('an admitted data object with executable layer testing only receives solid', async () => {
+  const f = fixture(), scene = await open(f);
+  try {
+    const shaderProof = prove(f, scene, 'lens');
+    let sawMask = false;
+    const hook = other => {
+      sawMask ||= f.a.material instanceof f.three.ShaderMaterial;
+      return f.three.Layers.prototype.test.call(f.a.layers, other);
+    };
+    f.a.layers.test = hook;
+    scene.reveal.update({ mode: 'lens', lens: { x: 0.5, y: 0.5, radius: 0.2 }, shaderProof });
+    assert.equal(rendered(f, scene).color, 0xe6e6e6);
+    assert.equal(scene.reveal.presentation.mode, 'solid');
+    assert.equal(sawMask, false);
+    assert.equal(f.a.layers.test, hook);
+    assert.equal(f.trace.draws.length, 1);
+  } finally { scene.dispose(); }
+});
+
 test('an installation callback that adds a render hook changes the masked draw to solid', async () => {
   const f = fixture(), scene = await open(f);
   try {
@@ -468,13 +492,14 @@ test('a foreign array harboring an owned material quarantines without overwritin
     assert.equal(f.canvas.front, null);
     assert.equal(f.a.material, inserted);
     assert.equal(f.b.material, f.originalB);
-    assert.equal(installed.disposals, 1);
+    assert.equal(installed.disposals, 0, 'the quarantined array still holds the loan');
     assert.equal(scene.reveal.reset(), false);
     assert.equal(scene.reveal.update({ mode: 'solid' }), false);
     assert.equal(scene.draw(placement), false);
     assert.equal(f.trace.draws.length, 1);
     assert.deepEqual(f.trace.borrowed, []);
   } finally { f.a.material = f.originalA; scene.dispose(); }
+  assert.equal(installed.disposals, 1);
   const successor = fixture(f.canvas), next = await open(successor);
   try {
     assert.equal(next.draw(placement), true);
@@ -518,6 +543,72 @@ test('detach repairs a known exact loan reinstalled by disposal before handing b
   assert.equal(f.a.material, f.originalA);
   assert.equal(prior.disposals, 1);
   assert.equal(f.canvas.front, null);
+});
+
+test('reset keeps nested detach behind the outer retirement callback and its repair', async () => {
+  const f = fixture(), scene = await open(f);
+  try {
+    scene.reveal.update({ mode: 'whole' });
+    const loan = rendered(f, scene);
+    let closedInside, nestedDraw;
+    f.hooks.dispose = material => {
+      f.a.material = material;
+      scene.dispose();
+      closedInside = [...f.trace.closed];
+      nestedDraw = scene.draw(placement);
+    };
+    assert.equal(scene.reveal.reset(), false);
+    assert.deepEqual(closedInside, []);
+    assert.equal(nestedDraw, false);
+    assert.equal(scene.status, 'disposed');
+    assert.equal(f.a.material, f.originalA);
+    assert.equal(f.b.material, f.originalB);
+    assert.deepEqual(f.trace.closed.slice(0, 2), [['pack', true, true], 'renderer']);
+    assert.equal(loan.disposals, 1);
+    assert.equal(f.canvas.front, null);
+  } finally { delete f.hooks.dispose; f.a.material = f.originalA; scene.dispose(); }
+});
+
+test('an off-graph reinstalled array blocks retirement until the exact loan is gone', async () => {
+  const f = fixture(), scene = await open(f);
+  const admitted = f.b.parent, outside = new f.three.Group();
+  let group, retries = 0;
+  try {
+    f.hooks.render = () => {
+      group = f.b.material;
+      admitted.remove(f.b);
+      outside.add(f.b);
+    };
+    f.hooks.assign = value => {
+      if (group && value === f.originalB) { retries++; f.b.material = group; }
+    };
+    scene.reveal.update({ mode: 'whole' });
+    assert.equal(scene.draw(placement), false);
+    delete f.hooks.render;
+    assert.equal(scene.reveal.presentation, null);
+    assert.equal(f.canvas.front, null);
+    assert.equal(retries, 2, 'at most one rollback repair pass');
+    assert.equal(scene.reveal.reset(), false);
+    assert.equal(scene.draw(placement), false);
+    assert.equal(f.trace.draws.length, 1);
+    assert.equal(f.b.parent, outside);
+    assert.equal(f.b.material, group);
+    assert.equal(group[0].disposals, 0, 'never dispose a still-held journal-owned material');
+    scene.dispose();
+    assert.equal(scene.status, 'disposed');
+    assert.equal(group[0].disposals, 0);
+    assert.ok(!f.trace.closed.some(entry => Array.isArray(entry) && entry[0] === 'pack'));
+    const successor = fixture(f.canvas), next = await open(successor);
+    try {
+      assert.equal(next.draw(placement), true);
+      delete f.hooks.assign;
+      f.b.material = f.originalB;
+      scene.dispose();
+      assert.deepEqual(f.canvas.front, [successor.originalA, successor.originalB]);
+      assert.equal(group[0].disposals, 1);
+      assert.ok(f.trace.closed.some(entry => Array.isArray(entry) && entry[0] === 'pack' && entry[1] && entry[2]));
+    } finally { next.dispose(); }
+  } finally { delete f.hooks.assign; f.b.material = f.originalB; scene.dispose(); }
 });
 
 test('failed construction and malformed updates clear rather than revive the old effect', async () => {

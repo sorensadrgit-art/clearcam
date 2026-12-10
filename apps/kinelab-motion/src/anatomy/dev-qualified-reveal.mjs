@@ -93,25 +93,108 @@ function everyNode(roots, check, visibleOnly = false) {
   return true;
 }
 
-function staticObject(node, three) {
+// This fixture lane accepts canonical r160 rigid data, not arbitrary objects
+// that happen to inherit from Mesh. The pinned constructors/runtime are trusted;
+// this is not a sandbox for a decoder that can replace their prototypes.
+const OBJECT_KEYS = ('isObject3D id uuid name type parent children up position rotation quaternion scale modelViewMatrix ' +
+  'normalMatrix matrix matrixWorld matrixAutoUpdate matrixWorldAutoUpdate matrixWorldNeedsUpdate layers visible ' +
+  'castShadow receiveShadow frustumCulled renderOrder animations userData _listeners isGroup isMesh geometry material').split(' ');
+const GEOMETRY_KEYS = ('isBufferGeometry id uuid name type index attributes morphAttributes morphTargetsRelative ' +
+  'groups boundingBox boundingSphere drawRange userData parameters _listeners').split(' ');
+const ATTRIBUTE_KEYS = ('isBufferAttribute name array itemSize count normalized usage _updateRange updateRanges gpuType version').split(' ');
+const SCENE_KEYS = [...OBJECT_KEYS, 'isScene', 'background', 'environment', 'fog', 'backgroundBlurriness',
+  'backgroundIntensity', 'overrideMaterial'];
+const MASK_UNIFORMS = ['uMask', 'uSplitXCss', 'uMirrorSign', 'uLensCenterCss', 'uLensRadiusCss', 'uTint', 'uAlpha'];
+const ATTRIBUTES = ['BufferAttribute', 'Float32BufferAttribute', 'Uint16BufferAttribute', 'Uint32BufferAttribute'];
+
+function ownShape(value, names) {
+  return value != null && Reflect.ownKeys(value).every(key =>
+    names.includes(key) && Object.hasOwn(Object.getOwnPropertyDescriptor(value, key), 'value'));
+}
+
+function layout(value, constructor, names) {
+  return typeof constructor === 'function' && value != null && Object.getPrototypeOf(value) === constructor.prototype &&
+    ownShape(value, names);
+}
+
+function arrayOf(value, max, test) {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype || value.length > max ||
+      Reflect.ownKeys(value).length !== value.length + 1) return false;
+  for (let i = 0; i < value.length; i++) {
+    const d = Object.getOwnPropertyDescriptor(value, String(i));
+    if (!d || !Object.hasOwn(d, 'value') || !test(d.value)) return false;
+  }
+  return true;
+}
+
+const number = value => typeof value === 'number';
+const xyz = ['x', 'y', 'z'];
+const vector = (value, three) => layout(value, three.Vector3, xyz) && xyz.every(key => number(value[key]));
+const matrix = (value, three, size) => layout(value, three[size === 16 ? 'Matrix4' : 'Matrix3'], ['elements']) &&
+  value.elements.length === size && arrayOf(value.elements, size, number);
+
+function staticLayers(layers, three) {
+  // Interface doubles without Layers only exercise CPU plumbing. A real
+  // r160 renderer supplies Layers, and no instance override is admitted.
+  if (!three.Layers) return layers === undefined;
+  return layout(layers, three.Layers, ['mask']) && Number.isSafeInteger(layers.mask);
+}
+
+function staticAttribute(value, three) {
+  if (!ATTRIBUTES.some(name => layout(value, three[name], ATTRIBUTE_KEYS))) return false;
+  const storage = value.array;
+  return ArrayBuffer.isView(storage) && [Float32Array.prototype, Uint16Array.prototype, Uint32Array.prototype]
+    .includes(Object.getPrototypeOf(storage)) && ['length', 'byteLength', 'byteOffset', 'buffer', 'BYTES_PER_ELEMENT']
+    .every(key => !Object.hasOwn(storage, key)) &&
+    [value.itemSize, value.count, value.usage, value.gpuType, value.version].every(Number.isSafeInteger) &&
+    typeof value.normalized === 'boolean' && layout(value._updateRange, Object, ['offset', 'count']) &&
+    value._updateRange.count === -1 && arrayOf(value.updateRanges, 0, number);
+}
+
+function staticGeometry(g, three) {
+  if (![three.BufferGeometry, three.PlaneGeometry].some(type => layout(g, type, GEOMETRY_KEYS))) return false;
+  const sphere = g.boundingSphere;
+  return g.isBufferGeometry === true && Number.isSafeInteger(g.id) && layout(g.morphAttributes, Object, []) &&
+    (sphere === null || layout(sphere, three.Sphere, ['isSphere', 'center', 'radius']) &&
+      vector(sphere.center, three) && number(sphere.radius)) &&
+    layout(g.drawRange, Object, ['start', 'count']) && [g.drawRange.start, g.drawRange.count].every(number) &&
+    arrayOf(g.groups, MAX_MATERIALS, group => layout(group, Object, ['start', 'count', 'materialIndex']) &&
+      [group.start, group.count, group.materialIndex].every(Number.isSafeInteger)) &&
+    layout(g.attributes, Object, ['position', 'normal', 'uv']) && staticAttribute(g.attributes.position, three) &&
+    Object.values(g.attributes).every(attr => staticAttribute(attr, three)) && (g.index === null || staticAttribute(g.index, three));
+}
+
+function staticObject(node, three, isScene = false) {
   const proto = Object.getPrototypeOf(node);
   const object = three.Object3D.prototype;
-  if (proto !== object && proto !== three.Group.prototype && proto !== three.Mesh?.prototype) return false;
+  if (!(isScene ? proto === three.Scene.prototype : [object, three.Group.prototype, three.Mesh?.prototype].includes(proto)) ||
+      !ownShape(node, isScene ? SCENE_KEYS : OBJECT_KEYS) || !staticLayers(node.layers, three) ||
+      !arrayOf(node.children, MAX_NODES, child => !!child)) return false;
   if (node.isLOD || node.isLight || node.isSkinnedMesh || node.isInstancedMesh || node.isBatchedMesh) return false;
-  for (const name of ['onBeforeRender', 'onAfterRender', 'updateMatrix', 'updateMatrixWorld']) {
-    if (node[name] !== object[name]) return false;
-  }
-  if (!node.isMesh) return true;
-  const g = node.geometry;
-  const geometry = three.BufferGeometry.prototype;
-  if (!g?.isBufferGeometry || g.isInstancedBufferGeometry || g.computeBoundingSphere !== geometry.computeBoundingSphere ||
-      g.addEventListener !== geometry.addEventListener || Object.keys(g.morphAttributes).length) return false;
-  const attributes = Object.values(g.attributes);
-  if (g.index) attributes.push(g.index);
-  return attributes.every(attr => {
-    const data = attr.isInterleavedBufferAttribute ? attr.data : attr;
-    const standard = attr.isInterleavedBufferAttribute ? three.InterleavedBuffer?.prototype : three.BufferAttribute?.prototype;
-    return !!standard && data instanceof standard.constructor && data.onUploadCallback === standard.onUploadCallback;
+  if (node.onBeforeRender !== object.onBeforeRender || node.onAfterRender !== object.onAfterRender ||
+      node.updateMatrix !== object.updateMatrix || node.updateMatrixWorld !== object.updateMatrixWorld) return false;
+  if (!three.Matrix4) return !node.isMesh;
+  const q = node.quaternion;
+  const qKeys = ['_x', '_y', '_z', '_w'];
+  return Number.isSafeInteger(node.id) && (node.isMesh === true) === (proto === three.Mesh?.prototype) &&
+    [node.visible, node.matrixAutoUpdate, node.matrixWorldAutoUpdate, node.matrixWorldNeedsUpdate, node.frustumCulled]
+      .every(value => typeof value === 'boolean') && number(node.renderOrder) &&
+    vector(node.position, three) && vector(node.scale, three) &&
+    layout(q, three.Quaternion, ['isQuaternion', ...qKeys, '_onChangeCallback']) && qKeys.every(key => number(q[key])) &&
+    [node.matrix, node.matrixWorld, node.modelViewMatrix].every(value => matrix(value, three, 16)) &&
+    matrix(node.normalMatrix, three, 9) && (!node.isMesh || staticGeometry(node.geometry, three));
+}
+
+function staticUniforms(material, three) {
+  const uniforms = material.uniforms;
+  if (!layout(uniforms, Object, MASK_UNIFORMS)) return false;
+  return MASK_UNIFORMS.every(key => {
+    const parameter = uniforms[key];
+    if (!layout(parameter, Object, ['value'])) return false;
+    const value = parameter.value;
+    if (key === 'uLensCenterCss') return Array.isArray(value) && value.length === 2 && arrayOf(value, 2, number);
+    if (key === 'uTint') return layout(value, three.Color, ['isColor', 'r', 'g', 'b']) && [value.r, value.g, value.b].every(number);
+    return number(value);
   });
 }
 
@@ -144,18 +227,28 @@ export function bindRevealShader(three) {
       return !gl.isContextLost();
     } catch { return false; }
   }
-  function staticPass(roots, material) {
+  function staticPass(leaseRoot, material, permitted) {
     try {
       // r160 can run admitted object/attribute callbacks before choosing a
       // program, including after an earlier mesh's draw. Only the static
       // Mesh/Group lane can rely on a compiled mask. Do not replace hooks.
       const defaults = three.Material?.prototype;
-      if (renderer.xr?.enabled || renderer.shadowMap?.enabled || renderer.getRenderTarget?.() ||
+      if (!staticObject(scene, three, true) || !ownShape(material, Reflect.ownKeys(material)) ||
+          !layout(material.defines ?? {}, Object, ['T19_EXACT_LENS']) ||
+          (three.Material && (!staticUniforms(material, three) || material.onBuild !== defaults?.onBuild)) ||
+          renderer.xr?.enabled || renderer.shadowMap?.enabled || renderer.getRenderTarget?.() ||
           renderer.localClippingEnabled || renderer.clippingPlanes?.length || scene.overrideMaterial ||
-          scene.onBeforeRender !== three.Object3D.prototype.onBeforeRender ||
-          material.onBeforeRender !== defaults?.onBeforeRender ||
+          scene.fog || scene.environment || scene.background || material.onBeforeRender !== defaults?.onBeforeRender ||
           material.customProgramCacheKey !== defaults?.customProgramCacheKey ||
-          !everyNode(roots, node => staticObject(node, three))) return null;
+          !staticLayers(camera.layers, three) ||
+          !everyNode(scene.children, node => staticObject(node, three))) return null;
+      // The renderer will make its placement group visible on submission.
+      // Prove the entire live pass, not just the requested subtree: a second
+      // visible material could run a hook before this mask selects its program.
+      const [placement] = scene.children;
+      if (scene.children.length !== 1 || placement.children.length !== 1 ||
+          placement.children[0] !== leaseRoot || leaseRoot.parent !== placement ||
+          (permitted && !sameVisibleMeshes([leaseRoot], permitted, three))) return null;
       return [renderer.outputColorSpace, renderer.toneMapping, material.version,
         material.vertexShader, material.fragmentShader, material.precision, material.glslVersion,
         material.onBuild, material.onBeforeCompile, ...Object.entries(material.defines ?? {}).flat()];
@@ -202,7 +295,7 @@ function sameVisibleMeshes(selectedRoots, permitted, three) {
 }
 
 /** One writer, private to an opted-in qualified scene. No material or pack identities escape. */
-export function createQualifiedReveal(three, paintReady, shader, guardProof, roots, hide) {
+export function createQualifiedReveal(three, paintReady, shader, guardProof, guardLoan, leaseRoot, roots, hide) {
   let request = BORROWED;
   let turn = Symbol();
   let view = null;
@@ -214,7 +307,7 @@ export function createQualifiedReveal(three, paintReady, shader, guardProof, roo
   let retiring = 0;
   let lastLoan = [];
   const loanRefs = new WeakSet();
-  let hasLoans = false;
+  const loanedNodes = new Set();
   let generation = Symbol();
   const proofs = new Map();
 
@@ -260,9 +353,9 @@ export function createQualifiedReveal(three, paintReady, shader, guardProof, roo
   }
 
   function clean(permitted) {
-    if (!hasLoans) return true;
+    if (!loanedNodes.size) return true;
     try {
-      return everyNode(roots, node => {
+      function safe(node) {
         const material = node.material;
         if (permitted?.get(node) === material && permitted?.has(node)) return true;
         if (loanRefs.has(material)) return false;
@@ -271,7 +364,11 @@ export function createQualifiedReveal(three, paintReady, shader, guardProof, roo
         if (!Number.isSafeInteger(length) || length < 0 || length > MAX_MATERIALS) return false;
         for (let i = 0; i < length; i++) if (loanRefs.has(material[i])) return false;
         return true;
-      });
+      }
+      // A callback can detach a loaned mesh or move it to an unrelated graph.
+      // Audit all recorded slots independently of current graph reachability.
+      for (const node of loanedNodes) if (!safe(node)) return false;
+      return everyNode(roots, safe);
     } catch { return false; }
   }
 
@@ -288,19 +385,23 @@ export function createQualifiedReveal(three, paintReady, shader, guardProof, roo
 
   function retire() {
     const previous = owned;
-    if (!previous) return;
-    const journal = lastLoan;
-    lastLoan = [];
+    if (!previous) return clean();
+    if (!clean()) {
+      // A known remaining loan may still be in use outside this graph.
+      // Keep the material and pack quarantined rather than dispose it live.
+      quarantine();
+      return false;
+    }
     owned = null; // Before r160's disposal event can reenter.
     retiring++;
     try {
       release(previous);
       if (!clean()) {
         if (!closed) quarantine();
-        // A disposer may reinstall an exact last loan. Try to return it
-        // before pack retirement; never overwrite a different writer.
-        rollback(journal);
+        if (!rollback(lastLoan)) return false;
       }
+      lastLoan = [];
+      return true;
     } finally { retiring--; }
   }
 
@@ -318,7 +419,7 @@ export function createQualifiedReveal(three, paintReady, shader, guardProof, roo
     // on this attachment and restore generation can issue an opaque receipt.
     proveShader: (mode, context) => guardProof(() => proveShader(mode, context)),
     // Changes are consumed by the next explicit draw, not by an event or RAF.
-    update(input) {
+    update: input => guardLoan(() => {
       if (closed || quarantined || !paintReady()) return false;
       const revision = stage(null);
       let next;
@@ -327,12 +428,12 @@ export function createQualifiedReveal(three, paintReady, shader, guardProof, roo
       if (next.shaderProof !== proofs.get(next.mode)) delete next.shaderProof;
       request = next;
       return true;
-    },
-    reset() {
+    }),
+    reset: () => guardLoan(() => {
       if (closed || quarantined || !paintReady()) return false;
       const revision = stage(BORROWED);
-      return turn === revision && !closed && !quarantined;
-    },
+      return turn === revision && !closed && !quarantined && paintReady();
+    }),
   });
 
   function setViewport(next) {
@@ -372,20 +473,24 @@ export function createQualifiedReveal(three, paintReady, shader, guardProof, roo
         const { material, mask } = owned;
         const slots = materialSlots(selectedRoots, three, material);
         if (!slots?.length || !current()) return false;
-        const pass = mask ? shader.staticPass(roots, material) : null;
+        const pass = mask ? shader.staticPass(leaseRoot, material) : null;
         if (mask && !pass) {
           retire();
           if (!current()) return false;
           shaderSupported = false;
           continue;
         }
-        hasLoans = true;
+        if (slots.reduce((count, slot) => count + (loanedNodes.has(slot.node) ? 0 : 1), loanedNodes.size) > MAX_NODES) {
+          quarantine();
+          return false;
+        }
         loanRefs.add(material);
         lastLoan = journal;
         // Preserve the material-array shape so groups keep the draw ranges.
         for (const slot of slots) {
           if (!current() || slot.node.material !== slot.before) return false;
           journal.push(slot); // Include setters that throw after changing identity.
+          loanedNodes.add(slot.node);
           loanRefs.add(slot.installed);
           slot.node.material = slot.installed;
           if (slot.node.material !== slot.installed) return false;
@@ -395,11 +500,12 @@ export function createQualifiedReveal(three, paintReady, shader, guardProof, roo
         // Preflight the actual slots after installation. Both setters and
         // compilation can change render inputs; fence either before submission.
         const stillStatic = () => {
-          const next = shader.staticPass(roots, material);
-          return next?.length === pass.length && pass.every((value, i) => value === next[i]) &&
-            sameVisibleMeshes(selectedRoots, permitted, three);
+          const next = shader.staticPass(leaseRoot, material, permitted);
+          return next?.length === pass.length && pass.every((value, i) => value === next[i]);
         };
-        if (mask && (!stillStatic() || !shader.compile(material, slots.map(slot => slot.node)) || !stillStatic())) {
+        const stillOwned = () => current() && clean(permitted) && intact(journal, material);
+        if (mask && (!stillStatic() || !shader.compile(material, slots.map(slot => slot.node)) ||
+            !stillOwned() || !stillStatic())) {
           const safe = rollback(journal);
           journal = [];
           retire();
@@ -407,7 +513,7 @@ export function createQualifiedReveal(three, paintReady, shader, guardProof, roo
           shaderSupported = false;
           continue;
         }
-        if (!current() || !clean(permitted) || !intact(journal, material)) return false;
+        if (!mask && !stillOwned()) return false;
         applied = submit() && current() && intact(journal, material) && (!mask || shader.linked(material));
         break;
       }
@@ -432,14 +538,21 @@ export function createQualifiedReveal(three, paintReady, shader, guardProof, roo
   return {
     api, setViewport, draw,
     clear() { presentation = null; },
-    lose() { if (!closed && !quarantined) { revoke(); stage(BORROWED); } },
+    lose() { guardLoan(() => { if (!closed && !quarantined) { revoke(); stage(BORROWED); } }); },
     dispose() {
-      if (closed) return;
-      closed = true;
-      revoke();
-      view = null;
-      stage(BORROWED);
+      if (!closed) {
+        closed = true;
+        revoke();
+        view = request = presentation = null;
+      }
+      // The scene calls this only outside any active borrow or disposer. An
+      // explicit later detach can finish after an external writer releases a
+      // quarantined loan. No loop or later action is scheduled here.
+      if ((!clean() && !rollback(lastLoan)) || !retire()) return false;
       roots.length = 0;
+      lastLoan = [];
+      loanedNodes.clear();
+      return true;
     },
   };
 }
