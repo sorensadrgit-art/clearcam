@@ -78,7 +78,7 @@ export function createStockVisualAuthority(indexedDB, makeId) {
     }));
   }
 
-  function arm({ create = false } = {}) {
+  function arm({ create = false, access } = {}) {
     return withState('readwrite', (state, done, commit) => {
       if (!state) {
         if (!create) { done(result('missing')); return; }
@@ -92,7 +92,7 @@ export function createStockVisualAuthority(indexedDB, makeId) {
         state.journal = null;
         commit(state, { status: 'ready', epoch: state.epoch, state });
       } else done({ status: 'ready', epoch: state.epoch, state });
-    }, { create });
+    }, { create, access });
   }
 
   function begin({ clear, target, expect }, access) {

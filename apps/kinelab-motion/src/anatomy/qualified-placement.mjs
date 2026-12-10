@@ -1,3 +1,4 @@
+import { createFitCalibration, validateFit } from './calibration.mjs';
 import { solveHandRig } from './hand-rig.mjs';
 import { solveHeadTransform, solveJaw } from './head-rig.mjs';
 import { isCurrentObservation } from './observation.mjs';
@@ -15,6 +16,8 @@ const SCENE_FIELDS = ['origin', 'fetch', 'manifest', 'reviewedAssets', 'createTh
 const PACK_FIELDS = ['id', 'path', 'sha256', 'bytes', 'metersPerUnit', 'side', 'parent', 'lod', 'source', 'license'];
 const MIN_NORMAL_F32 = 2 ** -126;
 const LEASE_CAMERA_Z = 1000; // T11's orthographic camera position.
+const LEASE_NEAR = 0.1, LEASE_FAR = 2000; // Three r160 defaults used by T11.
+const F32_ROUNDOFF_MARGIN = 2 ** -20; // 16 binary32 unit roundoffs.
 const EMPTY = Object.freeze([]);
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const isId = value => typeof value === 'string' && value.trim() === value && ID.test(value);
@@ -155,7 +158,114 @@ function currentRows(observations, clock) {
 function solveHands(candidates, rig, body, nowMs, view, side) {
   const request = { side, candidates, nowMs };
   const match = associateHand(request, body);
-  return match ? solveHandRig(match.observation, { hand: request, body, view, rig }) : EMPTY;
+  if (!match) return null;
+  const { observation } = match;
+  return { rows: solveHandRig(observation, { hand: request, body, view, rig }), wrist: observation.landmarks.image[0] };
+}
+
+const hasFit = fit => fit && (fit.scale !== 1 || fit.offsetXCssPx !== 0 || fit.offsetYCssPx !== 0);
+
+function pivotRig(raw, dimension) {
+  try {
+    const pivot = dataList(field(raw, 'pivot'), 3);
+    return pivot?.length === 3 && pivot.every(Number.isFinite) ? {
+      pivot, unit: field(raw, 'unit'), axes: field(raw, 'axes'), [dimension]: field(raw, dimension),
+    } : null;
+  } catch { return null; }
+}
+
+function fittedHead(base, fit) {
+  // Give the solver and witness the very same authored pivot. Do not use this
+  // snapshot on the neutral path, which must retain the exact legacy solve.
+  try {
+    return {
+      inputConvention: field(base, 'inputConvention'), model: pivotRig(field(base, 'model'), 'spanM'),
+      anchorIndex: field(base, 'anchorIndex'), spanIndices: field(base, 'spanIndices'),
+      scale: fit.scale, offsetX: fit.offsetXCssPx, offsetY: fit.offsetYCssPx,
+    };
+  } catch { return null; }
+}
+
+function hingeTarget(headMatrix, [x, y, z], { width, height }) {
+  // The hinge is fixed by the local rotation. Its intended y-up CSS position
+  // comes from the Head alone, not from the composed matrix being checked.
+  return [headMatrix[0] * x + headMatrix[1] * y + headMatrix[2] * z + (headMatrix[3] + width / 2),
+    headMatrix[4] * x + headMatrix[5] * y + headMatrix[6] * z + (headMatrix[7] - height / 2)];
+}
+
+function stableFittedHead(matrix, units, pivot, target, { width, height }) {
+  const f32 = Math.fround;
+  const uploads = value => Number.isFinite(value) && (value === 0 || Math.abs(value) >= MIN_NORMAL_F32);
+  const vertex = pivot.map(meters => f32(meters / units));
+  if (!vertex.every(uploads)) return false;
+  const half = [width / 2, height / 2];
+  const lease = [half[0], -half[1], -LEASE_CAMERA_Z];
+  const scales = [2 / width, 2 / height, -2 / (LEASE_FAR - LEASE_NEAR)].map(f32);
+  const biases = [-1, 1, f32(-(LEASE_FAR + LEASE_NEAR) / (LEASE_FAR - LEASE_NEAR))];
+  const cssError = [];
+  for (let axis = 0; axis < 3; axis++) {
+    const i = axis * 4;
+    // r160 composes the asset scale and lease/camera translation before upload.
+    const linear = matrix.slice(i, i + 3).map(value => f32(value * units));
+    if (!linear.every(uploads)) return false;
+    const translation = f32(matrix[i + 3] + lease[axis]);
+    const terms = linear.map((value, j) => value * vertex[j]);
+    const magnitude = terms.reduce((sum, value) => sum + Math.abs(value), 1 + Math.abs(translation));
+    if (!finite32(magnitude)) return false; // Includes intermediate GPU overflow.
+    const eye = terms.reduce((sum, value) => sum + value, translation);
+    const eyeError = F32_ROUNDOFF_MARGIN * magnitude;
+    const scale = scales[axis], bias = biases[axis];
+    const clip = scale * eye + bias;
+    // Bound staged or fused multiplication/addition in the dot and projection.
+    const clipError = Math.abs(scale) * eyeError + F32_ROUNDOFF_MARGIN *
+      (1 + Math.abs(bias) + Math.abs(scale) * (Math.abs(eye) + eyeError));
+    if (axis === 2) {
+      if (!(clip - clipError > -1 && clip + clipError < 1)) return false;
+    } else {
+      cssError.push(Math.abs((clip - bias) * half[axis] - target[axis]) + clipError * half[axis]);
+    }
+  }
+  return Math.hypot(...cssError) <= 1;
+}
+
+function placementProjection({ sourceWidth, sourceHeight, width, height, fit, mirrored }) {
+  return createProjection({ sourceWidth, sourceHeight, viewportWidth: width, viewportHeight: height, fit, mirrored });
+}
+
+function handFitTransform(fit, wrist, view, projection) {
+  const anchor = projection?.imageToDisplay(wrist);
+  if (!anchor) return null;
+  // One similarity transform per hand, in the centered y-up T11 lease.
+  // Scale around this hand's projected wrist (z = 0), not each link pivot.
+  // The offset is requested in display CSS pixels, after the single mirror.
+  const { scale, offsetXCssPx, offsetYCssPx } = fit;
+  const x = (1 - scale) * (anchor.x - view.width / 2) + offsetXCssPx;
+  const y = (1 - scale) * (view.height / 2 - anchor.y) - offsetYCssPx;
+  return matrix => matrix.map((value, i) => i < 12 ? scale * value + (i === 3 ? x : i === 7 ? y : 0) : value);
+}
+
+function stableFittedLink(matrix, slot, segment, { width, height }) {
+  const pivot = dataList(field(segment, 'pivot'), 3), span = field(segment, 'spanM');
+  if (pivot?.length !== 3 || !pivot.every(Number.isFinite) || !positive(span)) return false;
+  const start = pivot.map(value => value / slot.units);
+  const end = [(pivot[0] + span) / slot.units, start[1], start[2]];
+  if (![...start, end[0]].every(value => finite32(value) && (value === 0 || Math.abs(value) >= MIN_NORMAL_F32)) ||
+      !(Math.fround(end[0]) > Math.fround(start[0]))) return false;
+
+  // T17 validated the neutral endpoints. The new transform can reintroduce
+  // cancellation when T11 uploads the adjusted model-view and asset vertices.
+  // Use a conservative Float32 error envelope on the two authored endpoints,
+  // not a second rig solve. Leave enough margin for orthographic projection.
+  const extent = [Math.max(Math.abs(start[0]), Math.abs(end[0])), Math.abs(start[1]), Math.abs(start[2])];
+  const lease = [width / 2, -height / 2, -LEASE_CAMERA_Z];
+  const error = lease.map((origin, axis) => {
+    const i = axis * 4;
+    const magnitude = extent.reduce((sum, value, j) => sum + Math.abs(matrix[i + j] * slot.units) * value,
+      1 + Math.abs(origin) + Math.abs(matrix[i + 3] + origin));
+    return magnitude * 2 ** -20;
+  });
+  const length = Math.hypot(matrix[0], matrix[4]) * span;
+  return error.every(bound => bound <= 0.25) && 2 * Math.hypot(error[0], error[1]) < length;
 }
 
 function handBatch(raw, carrier) {
@@ -186,6 +296,13 @@ function readEvidence(read, parse, ...args) {
  * readViewport, subjectCountFor, authoredPoseFor and handsFor are synchronous
  * lookups. The caller must have same-capture/single-subject evidence; this
  * adapter cannot qualify raw SDK matrices or infer subject identity.
+ *
+ * An own nonempty fitCameraKey opts this attachment into surface.fit. The
+ * owner must retire the attachment and advance sessionToken on any physical
+ * source change or capture restart; a display mirror is not a source change.
+ * The capability accepts only Head/Hand, takes its own ticket for apply/reset,
+ * and changes the next normal draw, not the stock config or capture cadence.
+ * A nonneutral Head fit replaces legacy manual scalars; neutral uses T13 as-is.
  */
 export async function createQualifiedPlacementSurface(attachment, options) {
   let scene;
@@ -207,6 +324,7 @@ export async function createQualifiedPlacementSurface(attachment, options) {
     if (!inventories) return null;
     const slots = selectSlots(mappings, layers, inventories, head, hand);
     if (!slots.length || cancellation.aborted !== false) return null;
+    const fitCameraKey = field(options, 'fitCameraKey');
     // The scene must see the original provider result: only it qualifies
     // completion, owns the decoder receiver, and retires late binding leases.
     scene = await createQualifiedLiveScene({
@@ -219,16 +337,37 @@ export async function createQualifiedPlacementSurface(attachment, options) {
       scene?.dispose();
       return null;
     }
-    return ownedSurface({ scene, cancellation, slots, sessionToken, readViewport, subjectCountFor, head, hand });
+    const calibration = typeof fitCameraKey === 'string' && fitCameraKey.length ? createFitCalibration() : null;
+    calibration?.setSource(fitCameraKey, sessionToken);
+    return ownedSurface({ scene, cancellation, slots, sessionToken, readViewport, subjectCountFor, head, hand, calibration });
   } catch {
     scene?.dispose();
     return null;
   }
 }
 
-function ownedSurface({ scene, cancellation, slots, sessionToken, readViewport, subjectCountFor, head, hand }) {
-  let retired = false, drawing = false, submitting = false, hasView = false;
+function ownedSurface({ scene, cancellation, slots, sessionToken, readViewport, subjectCountFor, head, hand, calibration }) {
+  let retired = false, drawing = false, submitting = false, hasView = false, normalizingFit = false;
   const live = () => cancellation.aborted === false && scene.status === 'ready' && !retired;
+  const canEdit = ticket => ticket != null && !drawing && !submitting && live() && ticket === calibration.ticket();
+  const fit = calibration && Object.freeze({
+    ticket: () => live() ? calibration.ticket() : null,
+    apply(region, raw, ticket) {
+      if (normalizingFit || (region !== 'head' && region !== 'hand') || !canEdit(ticket)) return false;
+      normalizingFit = true;
+      try {
+        // A caller-supplied descriptor trap can retire/reset the surface. Fence
+        // that read before passing plain, bounded scalars to the existing store.
+        const next = validateFit(raw);
+        return canEdit(ticket) && calibration.apply(region, next, ticket);
+      } finally { normalizingFit = false; }
+    },
+    reset(ticket) {
+      if (!canEdit(ticket)) return false;
+      calibration.reset();
+      return true;
+    },
+  });
 
   function release() {
     try { scene.clear(); } finally { scene.dispose(); }
@@ -261,25 +400,41 @@ function ownedSurface({ scene, cancellation, slots, sessionToken, readViewport, 
       if (!body || (!face && !carrier) || readEvidence(subjectCountFor, value => value, body) !== 1 || !live()) return hide();
       const view = readEvidence(readViewport, value => readView(value, body));
       if (!view || !live()) return hide();
+      const visualFit = calibration?.snapshot();
+      let projection;
+      const project = () => projection ??= placementProjection(view);
       const placements = [];
-      const push = (slot, matrix) => {
-        if (usableMatrix(matrix, view, slot.units)) placements.push({ id: slot.assetId, matrix });
+      const push = (slot, matrix, pivot, target) => {
+        if (usableMatrix(matrix, view, slot.units) && (!pivot || stableFittedHead(matrix, slot.units, pivot, target, view))) {
+          placements.push({ id: slot.assetId, matrix });
+        }
       };
 
       if (face && active.some(slot => slot.layer !== 'hands')) {
         const pose = readEvidence(head.authoredPoseFor, authoredPose, face);
         if (!live()) return hide();
         if (pose) {
-          const { sourceWidth, sourceHeight, width, height, fit, mirrored } = view;
-          const projection = createProjection({ sourceWidth, sourceHeight, viewportWidth: width, viewportHeight: height, fit, mirrored });
-          const solved = solveHeadTransform({ observation: face, sessionToken, nowMs, poseFor: () => pose }, head.fit, projection);
+          const headFit = visualFit?.head;
+          const adjusting = hasFit(headFit);
+          const fitInput = adjusting ? fittedHead(head.fit, headFit) : head.fit;
+          const source = { observation: face, sessionToken, nowMs, poseFor: () => pose };
+          const solved = solveHeadTransform(source, fitInput, project());
           if (!live()) return hide();
-          if (solved.visible) for (const slot of active) {
-            if (slot.layer === 'hands') continue;
-            if (slot.layer === 'jaw') {
-              const jaw = solveJaw(pose.jawOpen, head.jaw);
-              if (jaw.visible) push(slot, compose(solved.matrix, jaw.matrix));
-            } else push(slot, solved.matrix);
+          if (solved.visible) {
+            const anchor = adjusting && project().imageToDisplay(face.landmarks.image[fitInput.anchorIndex]);
+            const target = anchor && [anchor.x + headFit.offsetXCssPx, -anchor.y - headFit.offsetYCssPx];
+            if (!adjusting || target) for (const slot of active) {
+              if (slot.layer === 'hands') continue;
+              if (slot.layer === 'jaw') {
+                const rig = adjusting ? pivotRig(head.jaw, 'maxOpenRadians') : head.jaw;
+                const jaw = solveJaw(pose.jawOpen, rig);
+                if (!jaw.visible) continue;
+                const matrix = compose(solved.matrix, jaw.matrix);
+                if (adjusting) push(slot, matrix, rig.pivot, hingeTarget(solved.matrix, rig.pivot, view));
+                else push(slot, matrix);
+              } else if (adjusting) push(slot, solved.matrix, fitInput.model.pivot, target);
+              else push(slot, solved.matrix);
+            }
           }
         }
       }
@@ -290,12 +445,32 @@ function ownedSurface({ scene, cancellation, slots, sessionToken, readViewport, 
         if (batch) for (const side of SIDES) {
           const selected = active.filter(slot => slot.side === side);
           if (!selected.length) continue;
-          const rows = solveHands(batch, hand.rigs[side], { observation: body, subjectCount: 1 }, nowMs, view, side);
-          for (const row of rows) {
+          const rig = hand.rigs[side];
+          const solved = solveHands(batch, rig, { observation: body, subjectCount: 1 }, nowMs, view, side);
+          if (!solved?.rows.length) continue;
+          const adjusting = hasFit(visualFit?.hand);
+          const adjust = adjusting ? handFitTransform(visualFit.hand, solved.wrist, view, project()) : null;
+          if (adjusting && !adjust) continue;
+          const segments = adjust ? dataList(field(rig, 'segments'), 27) : null;
+          const fitted = [];
+          for (const row of solved.rows) {
             if (!row.visible || row.side !== side) continue;
             const slot = selected.find(slot => slot.segmentId === row.id);
-            if (slot) push(slot, row.matrix);
+            if (!slot) continue;
+            if (!adjust) {
+              push(slot, row.matrix);
+              continue;
+            }
+            const matrix = adjust(row.matrix);
+            const segment = segments?.find(value => field(value, 'id') === row.id);
+            if (!usableMatrix(matrix, view, slot.units) || !stableFittedLink(matrix, slot, segment, view)) {
+              // Don't draw a disconnected fitted chain; the other side is independent.
+              fitted.length = 0;
+              break;
+            }
+            fitted.push({ id: slot.assetId, matrix });
           }
+          placements.push(...fitted);
         }
       }
       if (!live() || !placements.length) return hide();
@@ -306,11 +481,13 @@ function ownedSurface({ scene, cancellation, slots, sessionToken, readViewport, 
   }
 
   return Object.freeze({
+    ...(fit ? { fit } : {}),
     draw,
     clear: () => !drawing && !submitting && hide(),
     dispose() {
       if (retired) return;
       retired = true;
+      calibration?.setSource(null, sessionToken);
       if (!submitting) release();
     },
   });

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createAnatomySessionStore, sameCapture } from '../src/anatomy/anatomy-session-store.mjs';
 import { createDevRecordingAuthority } from '../src/anatomy/dev-recording-authority.mjs';
+import { createDevVisualDb } from '../src/anatomy/dev-visual-db.mjs';
 import { SessionRecorder } from '../src/sessions/session-recorder.mjs';
 import { SessionStorage } from '../src/sessions/session-storage.mjs';
 import { exportToCSV, exportToJSON } from '../src/sessions/export-helpers.mjs';
@@ -596,4 +598,319 @@ test('visual unavailability and out-of-base samples do not compromise saved tele
   assert.equal(outside.visualStatus, 'invalid');
   assert.deepEqual(visual.opens, []);
   assert.ok(b.matchBase(outside.baseRecord));
+});
+
+test('two overlapping consented captures keep exact baseId and captureId isolation', async t => {
+  const setClock = clock(t);
+  const memory = memoryBoundary();
+  const visual = visualBoundary();
+  const app = make(memory, visual);
+  const first = await reserve(app, true);
+  setClock(epoch + 1);
+  const second = await reserve(app, true);
+  assert.equal(app.recordFrame(first.receipt, frame(first.startTimeMs + 300)), 'accepted');
+  assert.equal(app.recordFrame(second.receipt, frame(second.startTimeMs + 300)), 'accepted');
+  assert.equal(app.offerVisual(first.receipt, 100, () => lost(100)), 'accepted');
+  assert.equal(app.offerVisual(second.receipt, 100, () => lost(100)), 'accepted');
+  const savedFirst = await app.finalize(first.receipt);
+  const savedSecond = await app.finalize(second.receipt);
+  assert.equal(savedFirst.status, 'saved');
+  assert.equal(savedSecond.status, 'saved');
+  assert.equal(savedFirst.visualStatus, 'saved');
+  assert.equal(savedSecond.visualStatus, 'saved');
+  const firstRecord = savedFirst.baseRecord, secondRecord = savedSecond.baseRecord;
+  const firstBinding = app.matchBase(firstRecord), secondBinding = app.matchBase(secondRecord);
+  assert.notEqual(firstRecord.id, secondRecord.id);
+  assert.equal(sameCapture(firstBinding, secondBinding), false);
+  assert.notEqual(firstBinding.captureId, secondBinding.captureId);
+  assert.equal((await app.replay.open({ ...grant, baseRecord: firstRecord })).status, 'loaded');
+  assert.equal((await app.replay.open({ ...grant, baseRecord: secondRecord })).status, 'loaded');
+  assert.equal(await app.delete({ ...approved, baseRecord: firstRecord }), 'removed');
+  assert.equal(app.read(firstRecord.id).status, 'missing');
+  assert.equal(app.matchBase(firstRecord), null);
+  const remaining = app.read(secondRecord.id).baseRecord;
+  assert.equal(remaining.id, secondRecord.id);
+  assert.deepEqual(app.matchBase(remaining), secondBinding);
+  assert.equal((await app.replay.open({ ...grant, baseRecord: remaining })).status, 'loaded');
+  const store = createAnatomySessionStore({ db: createDevVisualDb({ indexedDB: visual.indexedDB }) });
+  const access = { ...grant, allow: () => true };
+  assert.equal((await store.load(secondBinding, access)).status, 'loaded');
+  assert.equal((await store.load({ ...secondBinding, captureId: firstBinding.captureId }, access)).status, 'mismatch');
+  assert.equal((await store.load({ ...firstBinding, captureId: secondBinding.captureId }, access)).status, 'mismatch');
+  assert.equal(visual.payloads().length, 1);
+  assert.equal(visual.payloads()[0].captureId, secondBinding.captureId);
+});
+
+test('visual collection stays default-off; status reports ownership and consent off', async t => {
+  clock(t);
+  const memory = memoryBoundary();
+  const visual = visualBoundary();
+  const app = make(memory, visual);
+  const started = await reserve(app);
+  const reported = app.status(started.receipt);
+  assert.equal(reported.status, 'loaded');
+  assert.equal(reported.baseId, id);
+  assert.equal(reported.visualConsent, false);
+  assert.match(reported.captureId, /^cap-1893456000123-/);
+  let produced = false;
+  assert.equal(app.offerVisual(started.receipt, 100, () => { produced = true; return lost(100); }), 'stale');
+  assert.equal(produced, false);
+  assert.equal(app.recordFrame(started.receipt, frame(started.startTimeMs + 300)), 'accepted');
+  const saved = await app.finalize(started.receipt);
+  assert.equal(saved.status, 'saved');
+  assert.equal(saved.visualStatus, 'skipped');
+  assert.deepEqual(visual.opens, []);
+  const durable = app.status(started.receipt);
+  assert.equal(durable.status, 'loaded');
+  assert.equal(durable.baseId, id);
+  assert.equal(durable.visualConsent, false);
+  assert.equal(memory.bytes.get('kinelab_sessions_index_v1'), 'stock sentinel');
+  assert.equal(memory.bytes.get('kinelab_session_data_' + id), 'same-id stock sentinel');
+});
+
+test('explicit visualReplay opt-in is queryable; revoke stops only that capture visual', async t => {
+  const setClock = clock(t);
+  const memory = memoryBoundary();
+  const visual = visualBoundary();
+  const app = make(memory, visual);
+  const first = await reserve(app, true);
+  assert.equal(first.visualStatus, 'ready');
+  assert.equal(app.status(first.receipt).visualConsent, true);
+  assert.equal(app.offerVisual(first.receipt, 100, () => lost(100)), 'accepted');
+  setClock(epoch + 1);
+  const second = await reserve(app, true);
+  assert.equal(app.offerVisual(second.receipt, 100, () => lost(100)), 'accepted');
+  assert.equal(app.revoke(first.receipt), 'revoked');
+  assert.equal(app.status(first.receipt).visualConsent, false);
+  assert.equal(app.status(second.receipt).visualConsent, true);
+  assert.equal(app.offerVisual(first.receipt, 200, () => lost(200)), 'stale');
+  assert.equal(app.offerVisual(second.receipt, 200, () => lost(200)), 'accepted');
+  assert.equal(app.recordFrame(first.receipt, frame(first.startTimeMs + 300)), 'accepted');
+  assert.equal(app.recordFrame(second.receipt, frame(second.startTimeMs + 300)), 'accepted');
+  const savedFirst = await app.finalize(first.receipt);
+  const savedSecond = await app.finalize(second.receipt);
+  assert.equal(savedFirst.status, 'saved');
+  assert.equal(savedSecond.status, 'saved');
+  assert.notEqual(savedFirst.visualStatus, 'saved');
+  assert.equal(savedSecond.visualStatus, 'saved');
+  assert.equal(app.read(id).status, 'loaded');
+  assert.equal(visual.payloads().length, 1);
+  assert.equal(visual.payloads()[0].captureId, app.matchBase(savedSecond.baseRecord).captureId);
+  assert.equal(memory.bytes.get('kinelab_sessions_index_v1'), 'stock sentinel');
+});
+
+for (const [action, outcome] of [['revoke', 'revoked'], ['erase', 'removed']]) {
+  test(`exact-pair ${action} cuts off the active opaque receipt without touching its sibling`, async t => {
+    const setClock = clock(t);
+    const memory = memoryBoundary();
+    const visual = visualBoundary();
+    const app = make(memory, visual);
+    const first = await reserve(app, true);
+    setClock(epoch + 1);
+    const second = await reserve(app, true);
+    const { baseId, captureId } = app.status(first.receipt);
+    const pair = { baseId, captureId };
+    const sibling = app.status(second.receipt);
+    for (const [selector, expected] of [[baseId, 'unbound'], [{ baseId }, 'unbound'], [{ captureId }, 'unbound'],
+      [{ baseId, captureId: sibling.captureId }, 'mismatch'], [{ baseId: sibling.baseId, captureId }, 'mismatch'],
+      [{ baseId, captureId: 'unowned-capture' }, 'mismatch']]) {
+      assert.deepEqual(app.status(selector), { status: expected });
+      assert.equal(app.revoke(selector), expected);
+      assert.equal(await app.erase(selector), expected);
+    }
+    assert.equal(app.status(first.receipt).visualConsent, true);
+    assert.equal(app.status(second.receipt).visualConsent, true);
+    assert.equal(app.offerVisual(first.receipt, 100, () => good(100)), 'accepted');
+    assert.equal(app.offerVisual(second.receipt, 100, () => good(100)), 'accepted');
+
+    const changed = await app[action](pair);
+    const consent = app.status(first.receipt).visualConsent;
+    let produced = false;
+    const later = app.offerVisual(first.receipt, 200, () => { produced = true; return good(200); });
+    assert.deepEqual({ changed, consent, later, produced },
+      { changed: outcome, consent: false, later: 'stale', produced: false });
+    assert.equal(app.status(pair).visualConsent, false);
+    assert.equal(app.offerVisual(second.receipt, 200, () => good(200)), 'accepted');
+    assert.equal(app.status(second.receipt).visualConsent, true);
+    assert.equal(app.recordFrame(first.receipt, frame(first.startTimeMs + 300)), 'accepted');
+    assert.equal(app.recordFrame(second.receipt, frame(second.startTimeMs + 300)), 'accepted');
+
+    const savedFirst = await app.finalize(first.receipt);
+    assert.deepEqual([savedFirst.status, savedFirst.visualStatus], ['saved', 'revoked']);
+    assert.deepEqual(visual.opens, [], 'cutoff must not open the sidecar store');
+    setClock(epoch);
+    const stock = new SessionRecorder({ MediaRecorderClass: null });
+    stock.start();
+    stock.recordFrame(frame(stock.startTimeMs + 300));
+    const bytes = new Map();
+    const library = new SessionStorage({ storage: { getItem: key => bytes.get(key) ?? null,
+      setItem: (key, value) => bytes.set(key, value) } });
+    assert.equal(library.saveSession({ ...stock.stop(), recordedAt: savedFirst.baseRecord.recordedAt }), true);
+    const stockBase = library.getSession(baseId);
+    assert.equal(exportToJSON(app.read(baseId).baseRecord), exportToJSON(stockBase));
+    assert.equal(exportToCSV(app.read(baseId).baseRecord), exportToCSV(stockBase));
+    if (action === 'erase') assert.equal(await app.erase(first.receipt), 'missing');
+    const savedSecond = await app.finalize(second.receipt);
+    assert.deepEqual([savedSecond.status, savedSecond.visualStatus], ['saved', 'saved']);
+    assert.deepEqual(visual.payloads().map(row => row.captureId), [sibling.captureId]);
+  });
+}
+
+test('exact-pair erase during a queued base save still cuts off visual without opening the sidecar store', async t => {
+  clock(t);
+  const memory = memoryBoundary();
+  const visual = visualBoundary();
+  const app = make(memory, visual);
+  const { receipt, startTimeMs } = await reserve(app, true);
+  const { baseId, captureId } = app.status(receipt);
+  assert.equal(app.recordFrame(receipt, frame(startTimeMs + 300)), 'accepted');
+  assert.equal(app.offerVisual(receipt, 100, () => good(100)), 'accepted');
+  const lock = memory.hold();
+  await lock.entered;
+  const saving = app.finalize(receipt);
+  const erasing = app.erase({ baseId, captureId });
+  const consent = app.status(receipt).visualConsent;
+  lock.release();
+  const [saved, erased] = await Promise.all([saving, erasing]);
+  assert.deepEqual({ base: saved.status, visual: saved.visualStatus, erased, consent },
+    { base: 'saved', visual: 'stale', erased: 'removed', consent: false });
+  assert.deepEqual(visual.opens, []);
+  assert.equal(app.read(baseId).status, 'loaded');
+});
+
+test('queued erase cannot acknowledge a replacement for the verified unlinked base row', async t => {
+  clock(t);
+  const memory = memoryBoundary();
+  const visual = visualBoundary();
+  const readStorage = memory.storage.getItem;
+  let substituted = false;
+  memory.storage.getItem = k => {
+    const raw = readStorage(k);
+    const envelope = JSON.parse(raw);
+    const row = envelope?.rows[0];
+    if (row && !substituted) {
+      assert.equal(row.visualMayExist, false);
+      substituted = true;
+      row.base.frames[0].angles.leftKnee = 42; // Keep the exact IDs, version and negative hint.
+      memory.bytes.set(k, JSON.stringify(envelope));
+    }
+    return raw; // The original row was read back; the next read sees the replacement.
+  };
+  const app = make(memory, visual);
+  const { receipt, startTimeMs } = await reserve(app, true);
+  assert.equal(app.recordFrame(receipt, frame(startTimeMs + 300)), 'accepted');
+  assert.equal(app.offerVisual(receipt, 100, () => good(100)), 'accepted');
+  const lock = memory.hold();
+  await lock.entered;
+  const saving = app.finalize(receipt);
+  const erasing = app.erase(receipt);
+  lock.release();
+  const [saved, erased] = await Promise.all([saving, erasing]);
+  assert.equal(substituted, true);
+  assert.deepEqual([saved.status, saved.visualStatus], ['unverified', 'stale']);
+  assert.equal(erased, 'unavailable');
+  assert.deepEqual(visual.opens, []);
+});
+
+test('status of a foreign or mixed identity does not leak the other capture', async t => {
+  const setClock = clock(t);
+  const memory = memoryBoundary();
+  const visual = visualBoundary();
+  const app = make(memory, visual);
+  const first = await reserve(app, true);
+  setClock(epoch + 1);
+  const second = await reserve(app, true);
+  app.recordFrame(first.receipt, frame(first.startTimeMs + 300));
+  app.recordFrame(second.receipt, frame(second.startTimeMs + 300));
+  app.offerVisual(first.receipt, 100, () => lost(100));
+  app.offerVisual(second.receipt, 100, () => lost(100));
+  const savedFirst = await app.finalize(first.receipt);
+  const savedSecond = await app.finalize(second.receipt);
+  const a = app.matchBase(savedFirst.baseRecord);
+  const b = app.matchBase(savedSecond.baseRecord);
+  const owned = app.status(first.receipt);
+  assert.equal(owned.status, 'loaded');
+  assert.equal(owned.baseId, a.baseId);
+  assert.equal(owned.captureId, a.captureId);
+  const other = app.status(second.receipt);
+  assert.equal(other.baseId, b.baseId);
+  assert.notEqual(other.baseId, a.baseId);
+  assert.notEqual(other.captureId, a.captureId);
+  const mixed = app.status({ baseId: a.baseId, captureId: b.captureId });
+  assert.equal(mixed.status, 'mismatch');
+  assert.equal('baseId' in mixed, false);
+  assert.equal('captureId' in mixed, false);
+  assert.equal('visualConsent' in mixed, false);
+  assert.equal(app.status({}).status, 'unbound');
+  assert.equal(app.status(Object.freeze(Object.create(null))).status, 'unbound');
+});
+
+test('erase deletes only the exact visual sidecar; mixed identity is mismatch', async t => {
+  const setClock = clock(t);
+  const memory = memoryBoundary();
+  const visual = visualBoundary();
+  const app = make(memory, visual);
+  const first = await reserve(app, true);
+  setClock(epoch + 1);
+  const second = await reserve(app, true);
+  assert.equal(app.recordFrame(first.receipt, frame(first.startTimeMs + 300)), 'accepted');
+  assert.equal(app.recordFrame(second.receipt, frame(second.startTimeMs + 300)), 'accepted');
+  assert.equal(app.offerVisual(first.receipt, 100, () => lost(100)), 'accepted');
+  assert.equal(app.offerVisual(second.receipt, 100, () => lost(100)), 'accepted');
+  const savedFirst = await app.finalize(first.receipt);
+  const savedSecond = await app.finalize(second.receipt);
+  const firstRecord = savedFirst.baseRecord, secondRecord = savedSecond.baseRecord;
+  const firstBinding = app.matchBase(firstRecord), secondBinding = app.matchBase(secondRecord);
+  assert.equal(visual.payloads().length, 2);
+  assert.equal(await app.erase({ baseId: firstBinding.baseId, captureId: secondBinding.captureId }), 'mismatch');
+  assert.equal(visual.payloads().length, 2);
+  assert.equal(app.read(firstRecord.id).status, 'loaded');
+  assert.equal(app.read(secondRecord.id).status, 'loaded');
+  const pair = { baseId: firstBinding.baseId, captureId: firstBinding.captureId };
+  const exports = [exportToJSON(firstRecord), exportToCSV(firstRecord)];
+  assert.equal(app.revoke(pair), 'revoked');
+  assert.equal(app.status(first.receipt).visualConsent, false);
+  assert.equal(visual.payloads().length, 2, 'settled revoke is not erasure');
+  assert.equal(await app.erase(pair), 'removed');
+  assert.equal(app.read(firstRecord.id).status, 'loaded');
+  assert.equal(app.matchBase(app.read(firstRecord.id).baseRecord).captureId, firstBinding.captureId);
+  assert.equal(visual.payloads().length, 1);
+  assert.equal(visual.payloads()[0].captureId, secondBinding.captureId);
+  const remaining = app.read(secondRecord.id).baseRecord;
+  assert.equal((await app.replay.open({ ...grant, baseRecord: remaining })).status, 'loaded');
+  const firstAgain = app.read(firstRecord.id).baseRecord;
+  assert.equal((await app.replay.open({ ...grant, baseRecord: firstAgain })).status, 'missing');
+  assert.deepEqual([exportToJSON(firstAgain), exportToCSV(firstAgain)], exports);
+  assert.doesNotMatch(exportToJSON(firstAgain), /captureId|rigTransforms/);
+  assert.equal(memory.bytes.get('kinelab_sessions_index_v1'), 'stock sentinel');
+  assert.equal(memory.bytes.get('kinelab_session_data_' + id), 'same-id stock sentinel');
+});
+
+test('missing storage and already-erased erase fail closed without throwing', async t => {
+  clock(t);
+  const memory = memoryBoundary();
+  const visual = visualBoundary();
+  const app = make(memory, visual);
+  const started = await reserve(app, true);
+  assert.equal(app.recordFrame(started.receipt, frame(started.startTimeMs + 300)), 'accepted');
+  assert.equal(app.offerVisual(started.receipt, 100, () => lost(100)), 'accepted');
+  const saved = await app.finalize(started.receipt);
+  assert.equal(saved.status, 'saved');
+  assert.equal(await app.erase(started.receipt), 'removed');
+  assert.equal(await app.erase(started.receipt), 'missing');
+  assert.equal(app.read(id).status, 'loaded');
+  const disabled = make(memory, { ...visual, localPreview: false });
+  assert.equal(disabled.status(started.receipt).status, 'unavailable');
+  assert.equal(disabled.revoke(started.receipt), 'unavailable');
+  assert.equal(await disabled.erase(started.receipt), 'unavailable');
+  const brokenVisual = make(memory);
+  const later = await (async () => {
+    const setClock = clock(t);
+    setClock(epoch + 1);
+    const pending = await reserve(brokenVisual, true);
+    brokenVisual.recordFrame(pending.receipt, frame(pending.startTimeMs + 300));
+    return pending;
+  })();
+  assert.equal(await brokenVisual.erase(later.receipt), 'unavailable');
+  assert.equal(brokenVisual.read('session_1893456000124').status, 'missing');
 });

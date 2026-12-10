@@ -50,7 +50,7 @@ export function createAnatomyRenderer(options = {}) {
       ['WebGLRenderer', 'Scene', 'Group', 'OrthographicCamera', 'Object3D'].some(key => typeof three[key] !== 'function') ||
       ['getContext', 'addEventListener', 'removeEventListener'].some(key => typeof canvas?.[key] !== 'function') ||
       typeof projection !== 'function') return null;
-
+  const beforeQualifiedSubmit = ownSubmitHook(options);
   let context, renderer, scene, camera, placement;
   let status;
   let viewport = null;
@@ -91,7 +91,7 @@ export function createAnatomyRenderer(options = {}) {
   }
 
   status = 'ready';
-  const surface = Object.freeze({ get status() { return status; }, resize, setScene, draw, clear, dispose });
+  const surface = Object.freeze({ get status() { return status; }, isPaintReady, resize, setScene, draw, clear, dispose });
   notify();
   return surface;
 
@@ -119,6 +119,11 @@ export function createAnatomyRenderer(options = {}) {
 
   function canPaint() {
     return status === 'ready' && !context.isContextLost();
+  }
+
+  // Read only the acquired context; event handlers still own the loss lifecycle.
+  function isPaintReady() {
+    try { return canPaint() && status === 'ready'; } catch { return false; }
   }
 
   function applySize({ width, height, dpr }) {
@@ -225,7 +230,23 @@ export function createAnatomyRenderer(options = {}) {
       prepareClearColor();
       placement.position.set(x, -y, 0);
       placement.visible = true;
-      renderer.render(scene, camera);
+      if (beforeQualifiedSubmit === undefined) renderer.render(scene, camera);
+      else {
+        // The qualified owner can only veto. Check after every preparation
+        // operation and perform no further caller reads before the real render.
+        let render, allowed = false;
+        try {
+          render = renderer.render;
+          allowed = typeof render === 'function' && current.root.parent === placement &&
+            context.isContextLost() === false && status === 'ready' && view === viewport && current === lease &&
+            beforeQualifiedSubmit() === true;
+        } catch { /* An unprovable attachment must not submit. */ }
+        if (!allowed || status !== 'ready' || view !== viewport || current !== lease) {
+          placement.visible = false;
+          return false;
+        }
+        Reflect.apply(render, renderer, [scene, camera]);
+      }
       return status === 'ready';
     } finally {
       drawing = false;
@@ -265,4 +286,12 @@ export function createAnatomyRenderer(options = {}) {
       void isolate(() => acquired.dispose());
     }
   }
+}
+
+function ownSubmitHook(options) {
+  try {
+    const field = Object.getOwnPropertyDescriptor(options, 'beforeQualifiedSubmit');
+    if (field && Object.hasOwn(field, 'value') && typeof field.value === 'function') return field.value;
+  } catch { /* An unreadable optional descriptor is not an opt-in. */ }
+  return undefined;
 }
