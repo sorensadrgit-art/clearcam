@@ -7,7 +7,7 @@ import { createStockBaseWitness, validCaptureId } from './dev-stock-visual-base.
 import { createStockVisualDb, createStockVideoProbe } from './dev-stock-visual-db.mjs';
 import { createStockVisualAuthority } from './dev-stock-visual-authority.mjs';
 import { selectVisualFrame } from './select-visual-frame.mjs';
-import { encodeVisualFrame, hasRecordingGrant, MAX_VISUAL_TIME_MS, ownValue } from './visual-frame.mjs';
+import { encodeVisualFrame, MAX_VISUAL_TIME_MS, ownValue } from './visual-frame.mjs';
 
 const STOCK_LOCK = 'kinelab-motion-stock-visual-v1';
 const CHANGES = 'kinelab-motion-stock-visual-retirement-v2';
@@ -29,10 +29,10 @@ const isRemoved = ({ status }) => status === 'removed' || status === 'missing';
  * are shared; fallback memory is not). Without this boundary visuals stay off.
  * Do not bypass a failed fence in a qualified realm.
  *
- * `prepare({consent:true})` observes the native clear epoch BEFORE manual REC;
- * it never collects a frame. `start({manualRecording:true,consent,...})` starts
- * stock immediately and uses only an already armed epoch. `visualReady` is the
- * optional same-id media/liveness permit; `offer` never calls the producer
+ * `prepare({consent:true})` arms in memory only. A successful literal manual
+ * `start` with its own literal consent queues durable enrollment in stock-writer
+ * order. `visualReady` also requires same-id media proof and liveness. `offer`
+ * never calls the producer
  * without it. `offer` takes an exact receipt and recorder-relative time.
  * `finish(receipt,{onEvict})` returns
  * untouched stock sessionData/Blob before optional `completion`; `authority-
@@ -70,7 +70,7 @@ export function createDevStockVisualReplay({ localPreview, cooperatingRealm, coo
   const payload = createStockVisualDb(indexedDB);
   const probeVideo = createStockVideoProbe(indexedDB);
   const captures = new Map(), selections = new WeakMap();
-  let recording, view, armed, armRequest, armFailure, disposed = false, channel;
+  let recording, view, armed, starting = false, disposed = false, channel;
 
   const native = () => realm && typeof locks?.request === 'function' && typeof indexedDB?.open === 'function' &&
     typeof crypto?.randomUUID === 'function';
@@ -138,8 +138,8 @@ export function createDevStockVisualReplay({ localPreview, cooperatingRealm, coo
   }
 
   function revoke(receiptOrLease) {
-    let changed = receiptOrLease === undefined && !!(armed || armRequest);
-    if (receiptOrLease === undefined) { armed = armRequest = armFailure = undefined; }
+    let changed = receiptOrLease === undefined && !!armed;
+    if (receiptOrLease === undefined) armed = undefined;
     for (const state of captures.values()) {
       if (receiptOrLease === undefined || state.receipt === receiptOrLease) changed = retireCapture(state) || changed;
     }
@@ -171,14 +171,8 @@ export function createDevStockVisualReplay({ localPreview, cooperatingRealm, coo
     if (ownValue(options, 'consent') !== true) return result('skipped');
     if (!visuals()) return result('unavailable');
     if (!mediaPath()) return result('video-unproven');
-    const request = handle();
-    armRequest = request;
-    armed = undefined;
-    const outcome = await stockLock(() => authority.arm({ create: true }));
-    if (armRequest !== request || disposed) return result('stale');
-    if (outcome.status === 'ready') armed = outcome.epoch;
-    else armFailure = outcome.status;
-    return result(outcome.status);
+    armed = handle();
+    return result('ready');
   }
 
   const ownsRecorder = state => recorder.sessionId === state.baseId && recorder.startTimeMs === state.startTimeMs &&
@@ -191,49 +185,70 @@ export function createDevStockVisualReplay({ localPreview, cooperatingRealm, coo
     let ready;
     const verdict = new Promise(resolve => { ready = resolve; });
     const hold = new Promise(resolve => { state.releasePermit = resolve; });
-    const allow = () => currentCapture(state) && state.phase === 'recording' && ownsRecorder(state);
-    // The liveness lock precedes a possible durable `bound` transition and
-    // remains held until the finishing lane exits; sweep uses ifAvailable.
-    state.permitDone = generationLock(state.captureId, () => mediaLock(state.baseId, async () => {
-      if (!await noMedia(state.baseId, { signal, allow }) || !allow()) return result('video-unproven');
-      state.visualStatus = 'ready';
-      ready('ready');
-      await hold;
-      return result('released');
-    }, { mode: 'shared', ifAvailable: true }), { ifAvailable: true }).then(outcome => {
-      if (outcome.status !== 'released') {
-        if (state.visualStatus === 'checking-media') state.visualStatus = currentCapture(state) ? 'video-unproven' : 'stale';
-        ready(state.visualStatus);
-      }
+    const allow = () => currentCapture(state) && state.phase === 'recording' && recorder.isRecording && ownsRecorder(state);
+    const access = { signal, allow };
+    // Request at REC, not after the asynchronous media check: a later clear
+    // must advance this capture's epoch, rather than let it enroll after clear.
+    const enrollment = stockLock(() => authority.arm({ create: true, access }), { signal });
+    state.permitDone = enrollment.then(armedState => {
+      if (!allow()) return result('stale');
+      if (armedState.status !== 'ready') return armedState;
+      state.epoch = armedState.epoch;
+      // Liveness precedes a durable `bound` row and is held through completion.
+      return generationLock(state.captureId, () => mediaLock(state.baseId, async () => {
+        if (!await noMedia(state.baseId, access) || !allow()) return result('video-unproven');
+        state.visualStatus = 'ready';
+        ready('ready');
+        await hold;
+        return result('released');
+      }, { mode: 'shared', ifAvailable: true }), { ifAvailable: true });
+    }).then(outcome => {
+      if (outcome.status === 'released') return;
+      if (state.visualStatus === 'checking-media') state.visualStatus = !allow() ? 'stale' :
+        outcome.status === 'pending' ? 'video-unproven' : outcome.status;
+      ready(state.visualStatus);
     });
     return verdict;
   }
 
   function start(options) {
+    if (starting) return result('busy');
+    starting = true;
+    try { return startOnce(options); }
+    finally { starting = false; }
+  }
+
+  function startOnce(options) {
+    const intent = armed;
     if (ownValue(options, 'manualRecording') !== true) return result('skipped');
     if (!(recorder instanceof SessionRecorder)) return result('unavailable');
     if (recording || recorder.isRecording) return result('busy');
-    const epoch = armed, mediaStream = ownValue(options, 'mediaStream');
+    // Snapshot both own-data flags before crossing stock REC. Descriptor traps
+    // and recorder callbacks may re-enter; never observe a grant after REC.
+    const consent = localPreview === true && ownValue(options, 'consent') === true;
+    const mediaStream = ownValue(options, 'mediaStream'), exerciseId = ownValue(options, 'exerciseId');
+    if (recording || recorder.isRecording) return result('busy');
+    const previousFrames = recorder.frames;
     try {
-      recorder.start({ exerciseId: ownValue(options, 'exerciseId'), mediaStream });
-      if (!recorder.isRecording) return result('unavailable');
+      recorder.start({ exerciseId, mediaStream });
+      if (!recorder.isRecording || recorder.frames === previousFrames) return result('unavailable');
     } catch { return result('unavailable'); }
     const state = { receipt: handle(), baseId: recorder.sessionId, startTimeMs: recorder.startTimeMs,
       stockFrames: recorder.frames, phase: 'recording', visualStatus: 'skipped' };
     recording = state;
-    retireView(); // Do not revoke a different, already-finishing capture.
-    if (localPreview === true && hasRecordingGrant(options)) {
+    if (consent) {
       state.visualStatus = 'unavailable';
       if (visuals() && Number.isFinite(state.startTimeMs) && state.startTimeMs >= 0 && validBaseId(state.baseId)) {
         if (mediaStream != null || recorder.isRecordingVideo || recorder.videoMimeType !== null || !nativeMediaPath(state.baseId)) {
           state.visualStatus = 'video-unproven';
-        } else if (!validCaptureId(epoch) || armed !== epoch) state.visualStatus = armFailure ?? 'unarmed';
+        } else if (!intent || armed !== intent) state.visualStatus = 'unarmed';
         else if (captures.size >= MAX_IN_FLIGHT) state.visualStatus = 'full';
         else {
           try {
             const captureId = makeId();
-            if (validCaptureId(captureId)) {
-              Object.assign(state, { epoch, captureId, cancel: new AbortController(), frames: [], visualStatus: 'checking-media' });
+            if (validCaptureId(captureId) && !disposed && armed === intent && recording === state &&
+                recorder.isRecording && ownsRecorder(state)) {
+              Object.assign(state, { captureId, cancel: new AbortController(), frames: [], visualStatus: 'checking-media' });
               captures.set(state.receipt, state);
               state.visualReady = capturePermit(state);
             }
@@ -241,6 +256,7 @@ export function createDevStockVisualReplay({ localPreview, cooperatingRealm, coo
         }
       }
     }
+    retireView(); // Do not revoke a different, already-finishing capture.
     return { status: 'started', receipt: state.receipt, startTimeMs: state.startTimeMs, visualStatus: state.visualStatus,
       ...(state.visualReady && { visualReady: state.visualReady }) };
   }
@@ -274,8 +290,8 @@ export function createDevStockVisualReplay({ localPreview, cooperatingRealm, coo
       const access = selected ? { allow: () => base.matches(selected.proof) } : undefined;
       const fence = await authority.begin({ clear, target, expect: selected?.ref }, access);
       if (fence.status === 'missing' && !selected) {
-        // Verified no native publication ever armed this realm (or it was removed).
-        // A later arm chooses a fresh epoch; nothing may adopt a v1-only row.
+        // The catalog has no authoritative owners. Keep the stock lock through
+        // the mutation: another participant cannot enroll until it completes.
         const observed = base.mutate(operation, { clear, target, candidateId, occupied: [] });
         return { status: 'completed', value: observed.value, evidencePending: observed.uncertain,
           visualStatus: state?.visualStatus === 'ready' ? 'stale' : state?.visualStatus };

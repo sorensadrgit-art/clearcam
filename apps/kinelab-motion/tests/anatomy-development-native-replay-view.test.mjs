@@ -32,6 +32,7 @@ function readOnlyDb() {
   let blocked, writes = 0;
   return {
     rows, reads, writes: () => writes,
+    async databases() { return [...schemas.keys()].map(name => ({ name, version: 1 })); },
     holdNext(name, key) { const next = gate(); blocked = { name, key, next }; return next; },
     open(name) {
       const [store, keyPath, values] = schemas.get(name);
@@ -115,7 +116,10 @@ async function fixture(t) {
   const catalog = { epoch: 'c0000000-0000-4000-8000-000000000000', journal: null, active: [], retired: [] };
   indexedDB.rows(AUTH).set('catalog', catalog);
   const native = { cooperatingRealm: true, coordinatingMedia: true, storage,
-    indexedDB: { open(...args) { opens++; return indexedDB.open(...args); } },
+    indexedDB: {
+      databases: indexedDB.databases,
+      open(...args) { opens++; return indexedDB.open(...args); },
+    },
     locks: { async request(name, { mode, signal }, run) {
       if (signal?.aborted) throw signal.reason;
       return run({ name, mode });
