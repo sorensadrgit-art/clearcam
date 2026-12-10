@@ -66,10 +66,12 @@ function readPlacements(placements, slots) {
  * The binding can also arrive in a same-realm native Promise, not a custom thenable.
  * A binding lease is released once after in-flight decodes and pack disposers drain.
  * An own fixtureReveal: true enables the detached caller-ticked material borrow.
+ * With reveal enabled, an own fixtureFingertipLens config grants the detached
+ * caller-ticked lens exclusive staging authority and retains cancellation until retirement.
  * The caller must retire this scene before handing its canvas to a successor.
  */
 export async function createQualifiedLiveScene(options) {
-  let assetIds, createThree, canvas, cancellation, transport, plan, fixtureReveal;
+  let assetIds, createThree, canvas, cancellation, transport, plan, fixtureReveal, fingertipConfig;
   try {
     if (!options || ownData(options, 'enabled') !== true) return null;
     ({ assetIds, createThree, canvas, cancellation } = options);
@@ -84,6 +86,7 @@ export async function createQualifiedLiveScene(options) {
     plan = planPacks(options.manifest, options.reviewedAssets, assetIds);
     if (!plan) return null;
     fixtureReveal = ownData(options, 'fixtureReveal') === true;
+    fingertipConfig = fixtureReveal && ownData(options, 'fixtureFingertipLens');
   } catch { return null; }
 
   const abort = new AbortController();
@@ -96,6 +99,7 @@ export async function createQualifiedLiveScene(options) {
   const slots = new Map();
   const revealRoots = fixtureReveal ? new Map() : null;
   let loader, renderer, detachAbort, binding, disposeBinding, revealModule, reveal;
+  let fingertip, viewport, submitGate, contextTurn;
   let activeDecodes = 0;
   let closingPacks = 0;
   let packsRetired = false;
@@ -144,6 +148,7 @@ export async function createQualifiedLiveScene(options) {
   function dispose() {
     if (!stopped) {
       stopped = true;
+      fingertip?.invalidate();
       unregister();
       abort.abort();
       withdraw(null);
@@ -276,10 +281,17 @@ export async function createQualifiedLiveScene(options) {
       revealModule = await Promise.race([import('./dev-qualified-reveal.mjs'), withdrawn]);
       if (!revealModule || stopped) return null;
     }
+    const fingertipModule = fingertipConfig && await Promise.race([import('./dev-qualified-fingertip-lens.mjs'), withdrawn]);
+    if (stopped) return null;
     const shader = revealModule?.bindRevealShader(three);
-    const acquired = createAnatomyRenderer({ canvas, three: shader?.facade ?? three, ...(fixtureReveal ? { onStatus(status) {
-      if (status === 'context-lost') reveal?.lose();
-    } } : {}) });
+    const acquired = createAnatomyRenderer({ canvas, three: shader?.facade ?? three,
+      ...(fingertipModule ? { beforeQualifiedSubmit: () => submitGate?.() === true } : {}),
+      ...(fixtureReveal ? { onStatus(status) {
+        if (status === 'context-lost') {
+          if (fingertip) { contextTurn = Symbol(); fingertip.invalidate(); }
+          reveal?.lose();
+        }
+      } } : {}) });
     if (stopped) { acquired?.dispose(); return null; }
     renderer = acquired;
     // Only the loader owns decoded packs. The renderer owns its release, not
@@ -288,22 +300,30 @@ export async function createQualifiedLiveScene(options) {
     if (revealModule) reveal = revealModule.createQualifiedReveal(three,
       () => !stopped && renderer.isPaintReady() && !stopped, shader, guardRevealProof, guardLoan, root,
       [...revealRoots.values()], () => { if (!stopped && !drawing) renderer.clear(); });
+    if (fingertipModule) {
+      fingertip = fingertipModule.createQualifiedFingertipLens(fingertipConfig, reveal.api,
+        () => !stopped && renderer.isPaintReady() && !stopped);
+      if (!fingertip || stopped) return null;
+    }
     if (!renderer.setScene({ root, ownedResources: [{ dispose: returnPacks }] })) return null;
     leased = true;
-    unregister();
+    if (!fingertip) unregister();
     if (stopped || cancellation?.aborted) return null;
     handedOff = true;
     return Object.freeze({
       get status() { return stopped ? 'disposed' : renderer.status; },
       resize,
-      clear: () => invoke(clearFrame),
+      clear: () => invoke(() => { fingertip?.invalidate(); return clearFrame(); }),
       draw, dispose,
-      ...(reveal ? { reveal: reveal.api } : {}),
+      ...(fingertip ? {
+        fingertipLens: Object.freeze({ observe: fingertip.observe }),
+        // No second writer may stage a raw T19 request on this attachment.
+        reveal: Object.freeze({ get presentation() { return reveal.api.presentation; }, proveShader: reveal.api.proveShader }),
+      } : reveal ? { reveal: reveal.api } : {}),
     });
   } catch { return null; }
   finally {
-    if (!handedOff) dispose();
-    unregister();
+    if (!handedOff) { dispose(); unregister(); }
   }
 
   function invoke(operation) {
@@ -336,15 +356,16 @@ export async function createQualifiedLiveScene(options) {
     return renderer.clear();
   }
 
-  function resize(viewport) {
+  function resize(input) {
     return invoke(() => {
       resizing = !!reveal;
       try {
-        const next = reveal ? revealModule.snapshotRevealViewport(viewport) : viewport;
+        const next = reveal ? revealModule.snapshotRevealViewport(input) : input;
         if (stopped) return false;
         hasViewport = renderer.resize(next);
+        if (fingertip) viewport = hasViewport ? next : null;
         reveal?.setViewport(hasViewport ? next : null);
-        if (!hasViewport && !stopped) clearFrame();
+        if (!hasViewport && !stopped) { fingertip?.invalidate(); clearFrame(); }
         return hasViewport;
       } finally {
         resizing = false;
@@ -353,10 +374,11 @@ export async function createQualifiedLiveScene(options) {
     });
   }
 
-  function draw(placements) {
+  function draw(placements, lensInput) {
     if (stopped || drawing || resizing || !hasViewport) return false;
     drawing = true;
     try {
+      const started = fingertip?.startTick();
       const byId = readPlacements(placements, slots);
       if (stopped) return false;
       for (const [id, slot] of slots) {
@@ -369,9 +391,20 @@ export async function createQualifiedLiveScene(options) {
       }
       if (stopped) return false;
       if (byId) {
-        const painted = reveal ? reveal.draw([...byId.keys()].map(id => revealRoots.get(id)), renderer.draw) : renderer.draw();
+        const roots = reveal && [...byId.keys()].map(id => revealRoots.get(id));
+        const paint = (allow = () => true) => {
+          const turn = contextTurn;
+          return reveal.draw(roots, () => {
+            submitGate = () => !stopped && contextTurn === turn && allow();
+            const submit = renderer.draw;
+            try { return submit(); }
+            finally { submitGate = null; }
+          });
+        };
+        const painted = fingertip ? fingertip.draw(lensInput, viewport, started, paint) :
+          reveal ? reveal.draw(roots, renderer.draw) : renderer.draw();
         if (painted) return !stopped;
-      }
+      } else fingertip?.invalidate();
       if (!stopped) clearFrame();
       return false;
     } catch { dispose(); return false; }
