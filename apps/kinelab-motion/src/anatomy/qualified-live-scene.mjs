@@ -99,7 +99,7 @@ export async function createQualifiedLiveScene(options) {
   const slots = new Map();
   const revealRoots = fixtureReveal ? new Map() : null;
   let loader, renderer, detachAbort, binding, disposeBinding, revealModule, reveal;
-  let fingertip, viewport;
+  let fingertip, viewport, submitGate, contextTurn;
   let activeDecodes = 0;
   let closingPacks = 0;
   let packsRetired = false;
@@ -284,9 +284,14 @@ export async function createQualifiedLiveScene(options) {
     const fingertipModule = fingertipConfig && await Promise.race([import('./dev-qualified-fingertip-lens.mjs'), withdrawn]);
     if (stopped) return null;
     const shader = revealModule?.bindRevealShader(three);
-    const acquired = createAnatomyRenderer({ canvas, three: shader?.facade ?? three, ...(fixtureReveal ? { onStatus(status) {
-      if (status === 'context-lost') { fingertip?.invalidate(); reveal?.lose(); }
-    } } : {}) });
+    const acquired = createAnatomyRenderer({ canvas, three: shader?.facade ?? three,
+      ...(fingertipModule ? { beforeQualifiedSubmit: () => submitGate?.() === true } : {}),
+      ...(fixtureReveal ? { onStatus(status) {
+        if (status === 'context-lost') {
+          if (fingertip) { contextTurn = Symbol(); fingertip.invalidate(); }
+          reveal?.lose();
+        }
+      } } : {}) });
     if (stopped) { acquired?.dispose(); return null; }
     renderer = acquired;
     // Only the loader owns decoded packs. The renderer owns its release, not
@@ -373,6 +378,7 @@ export async function createQualifiedLiveScene(options) {
     if (stopped || drawing || resizing || !hasViewport) return false;
     drawing = true;
     try {
+      const started = fingertip?.startTick();
       const byId = readPlacements(placements, slots);
       if (stopped) return false;
       for (const [id, slot] of slots) {
@@ -385,9 +391,18 @@ export async function createQualifiedLiveScene(options) {
       }
       if (stopped) return false;
       if (byId) {
-        const paint = (fence = submit => submit()) => reveal.draw([...byId.keys()].map(id => revealRoots.get(id)),
-          () => fence(renderer.draw));
-        const painted = fingertip ? fingertip.draw(lensInput, viewport, paint) : reveal ? paint() : renderer.draw();
+        const roots = reveal && [...byId.keys()].map(id => revealRoots.get(id));
+        const paint = (allow = () => true) => {
+          const turn = contextTurn;
+          return reveal.draw(roots, () => {
+            submitGate = () => !stopped && contextTurn === turn && allow();
+            const submit = renderer.draw;
+            try { return submit(); }
+            finally { submitGate = null; }
+          });
+        };
+        const painted = fingertip ? fingertip.draw(lensInput, viewport, started, paint) :
+          reveal ? reveal.draw(roots, renderer.draw) : renderer.draw();
         if (painted) return !stopped;
       } else fingertip?.invalidate();
       if (!stopped) clearFrame();

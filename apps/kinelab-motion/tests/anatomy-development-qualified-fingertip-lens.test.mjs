@@ -33,7 +33,7 @@ function fixture() {
     restore() { lost = false; callbacks.get('webglcontextrestored')(); } };
   class Object3D {
     children = []; parent = null; visible = true;
-    matrix = { set() {} }; position = { set() {} }; scale = { setScalar() {} };
+    matrix = { set() {} }; position = { set() { hooks.place?.(); } }; scale = { setScalar() {} };
     add(node) { node.parent = this; this.children.push(node); }
     remove(node) { node.parent = null; this.children.splice(this.children.indexOf(node), 1); }
   }
@@ -296,6 +296,101 @@ test('an invalid viewport clears the lens and a later resize cannot resurrect it
   assert.equal(scene.resize(view), true);
   assert.equal(scene.draw(placements, controls(current, proof)), true);
   point(f.canvas.front, 20, 60);
+});
+
+test('replacement in final T11 placement never submits the old tip and leaves the successor available', async t => {
+  const f = fixture(), c = capture();
+  const scene = await attach(f, c);
+  t.after(scene.dispose);
+  const proof = scene.reveal.proveShader('lens', f.gl);
+  const frame = c.frame();
+  assert.equal(await scene.fingertipLens.observe(frame), true);
+  let pending;
+  f.hooks.place = () => {
+    f.hooks.place = null;
+    c.settings.tipX = 0.33;
+    pending = scene.fingertipLens.observe(frame);
+  };
+  const painted = scene.draw(placements, controls(frame, proof));
+  assert.equal(await pending, true);
+  assert.equal(f.trace.draws.length, 1);
+  point(f.trace.draws[0], 20, 60);
+  assert.equal(painted, true);
+  assert.equal(f.mesh.material, f.borrowed);
+  assert.equal(scene.draw(placements, controls(frame, proof)), true);
+  point(f.canvas.front, 67, 37.5);
+});
+
+test('time in final renderer preparation counts; an expired tip cannot submit or replay', async t => {
+  const f = fixture(), c = capture();
+  const scene = await attach(f, c);
+  t.after(scene.dispose);
+  const proof = scene.reveal.proveShader('lens', f.gl);
+  const clock = () => 1000 + performance.now();
+  const frame = c.frame(1, clock() - 190);
+  assert.equal(await scene.fingertipLens.observe(frame), true);
+  let elapsedAge;
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  f.hooks.place = () => {
+    f.hooks.place = null;
+    Atomics.wait(wait, 0, 0, 90);
+    elapsedAge = clock() - frame.timeMs;
+  };
+  const nowMs = clock();
+  assert.ok(nowMs - frame.timeMs < 250);
+  assert.equal(scene.draw(placements, controls(frame, proof, { nowMs })), true);
+  assert.ok(elapsedAge > 250);
+  assert.equal(f.trace.draws.length, 1);
+  point(f.trace.draws[0], 20, 60);
+  assert.equal(scene.draw(placements, controls(frame, proof, { nowMs, manualCenter: null })), false);
+  assert.equal(f.canvas.front, null);
+});
+
+test('out-of-order, wrong-capture and mixed-order requests do not displace the current capture winner', async t => {
+  const f = fixture(), c = capture();
+  const original = c.config.broker.detectForVideo;
+  const receipts = [];
+  c.config.broker.detectForVideo = (...args) => { receipts.push(args[2].frameId); return original(...args); };
+  const a = await attach(f, c), b = await attach(fixture(), c);
+  t.after(() => { a.dispose(); b.dispose(); });
+  const proof = a.reveal.proveShader('lens', f.gl);
+  const current = c.frame(2, 110);
+  assert.equal(await a.fingertipLens.observe(current), true);
+  assert.equal(await a.fingertipLens.observe(c.frame(1, 100)), false);
+  assert.equal(a.draw(placements, controls(current, proof)), true);
+  point(f.canvas.front, 75, 37.5);
+  assert.equal(await b.fingertipLens.observe(c.frame(1, 100)), false);
+  assert.equal(await b.fingertipLens.observe(c.frame(3, 109)), false);
+  assert.equal(await a.fingertipLens.observe({ ...current, captureOwner: {} }), false);
+  assert.deepEqual(receipts, [2]);
+  assert.equal(a.draw(placements, controls(current, proof)), true);
+  point(f.canvas.front, 75, 37.5);
+  c.settings.lost = true;
+  assert.equal(await b.fingertipLens.observe(current), false);
+  assert.deepEqual(receipts, [2, 2]);
+  assert.equal(a.draw(placements, controls(current, proof)), true);
+  point(f.canvas.front, 20, 60);
+});
+
+test('a newer sibling admitted during descriptor validation wins without a stale broker call', async t => {
+  const f = fixture(), c = capture();
+  const original = c.config.broker.detectForVideo;
+  const receipts = [];
+  c.config.broker.detectForVideo = (...args) => { receipts.push(args[2].frameId); return original(...args); };
+  const a = await attach(f, c), siblingFixture = fixture(), b = await attach(siblingFixture, c);
+  t.after(() => { a.dispose(); b.dispose(); });
+  const newer = c.frame(2, 110);
+  let pending;
+  const older = new Proxy(c.frame(1, 100), { getOwnPropertyDescriptor(target, key) {
+    if (key === 'frameId') pending = b.fingertipLens.observe(newer);
+    return Reflect.getOwnPropertyDescriptor(target, key);
+  } });
+  assert.equal(await a.fingertipLens.observe(older), false);
+  assert.equal(await pending, true);
+  assert.deepEqual(receipts, [2]);
+  const proof = b.reveal.proveShader('lens', siblingFixture.gl);
+  assert.equal(b.draw(placements, controls(newer, proof)), true);
+  point(siblingFixture.canvas.front, 75, 37.5);
 });
 
 test('absent qualification option preserves ordinary T19 stage and draw', async t => {

@@ -6,11 +6,25 @@ import { dataList, ownData } from './qualified-resources.mjs';
 const MAX_AGE_MS = 250; // The T16 observation window.
 const FRAME = ['sessionToken', 'poseGeneration', 'frameId', 'timeMs'];
 const brokers = new WeakMap();
+const performanceNow = globalThis.performance?.now.bind(globalThis.performance);
 const integer = value => Number.isSafeInteger(value) && value >= 0;
 const unit = value => Number.isFinite(value) && value >= 0 && value <= 1;
 const own = (value, key) => value == null ? undefined : ownData(value, key);
 
-function brokerPort(broker, owner, sessionToken, poseGeneration) {
+function startTick() {
+  try { return performanceNow?.(); } catch { return NaN; }
+}
+
+function matchesStamp(a, b) {
+  return a != null && b != null && a.frameId === b.frameId && a.timeMs === b.timeMs;
+}
+
+function orderedAfter(previous, frame) {
+  return !previous || matchesStamp(previous, frame) ||
+    frame.frameId > previous.frameId && frame.timeMs > previous.timeMs;
+}
+
+function brokerPort(broker, owner, video, sessionToken, poseGeneration) {
   if (!brokers.has(broker)) {
     const inFlight = new WeakMap();
     // T16 keys its replacement fence by broker identity. All qualified
@@ -23,11 +37,11 @@ function brokerPort(broker, owner, sessionToken, poseGeneration) {
       try { if (claim) claim.stamp = own(own(result, 'lease'), 'stamp'); } catch { /* No provenance. */ }
       return result;
     } });
-    brokers.set(broker, { port, inFlight, owner, sessionToken, poseGeneration });
+    brokers.set(broker, { port, inFlight, owner, video, sessionToken, poseGeneration, admitted: null, expired: null });
   }
   const binding = brokers.get(broker);
-  return binding.owner === owner && binding.sessionToken === sessionToken && binding.poseGeneration === poseGeneration
-    ? binding : null;
+  return binding.owner === owner && binding.video === video && binding.sessionToken === sessionToken &&
+    binding.poseGeneration === poseGeneration ? binding : null;
 }
 
 /**
@@ -44,11 +58,12 @@ export function createQualifiedFingertipLens(config, reveal, ready) {
   if (!captureOwner || typeof captureOwner !== 'object' || !video || typeof video !== 'object' ||
       !integer(sessionToken) || !integer(poseGeneration) || typeof broker?.detectForVideo !== 'function' ||
       typeof tracker?.detect !== 'function' || typeof tracker.handsFor !== 'function') return null;
-  const binding = brokerPort(broker, captureOwner, sessionToken, poseGeneration);
+  const binding = brokerPort(broker, captureOwner, video, sessionToken, poseGeneration);
   if (!binding) return null;
   const { port, inFlight } = binding;
-  let latest = null;
-  let lastFrameId = -1, lastTimeMs = -1, lastNowMs = -1;
+  let latest = null, lastFrame = null, lastNowMs = -1;
+  let epoch = Symbol();
+  const owns = claim => latest === claim && binding.admitted === claim.frame;
 
   function frameFor(input) {
     if (own(input, 'captureOwner') !== captureOwner) return null;
@@ -58,33 +73,32 @@ export function createQualifiedFingertipLens(config, reveal, ready) {
     return frame;
   }
 
-  function advance({ frameId, timeMs }) {
-    if (frameId === lastFrameId && timeMs === lastTimeMs) return true;
-    if (frameId <= lastFrameId || timeMs <= lastTimeMs) return false;
-    lastFrameId = frameId;
-    lastTimeMs = timeMs;
-    return true;
-  }
-
   async function observe(input) {
-    const claim = latest = {};
+    const admitted = binding.admitted, beganIn = epoch;
+    let claim;
     try {
       const frame = frameFor(input);
-      if (latest !== claim || !frame || !ready() || latest !== claim ||
-          !advance(frame) || lastNowMs - frame.timeMs > MAX_AGE_MS) return false;
-      claim.frame = frame;
+      if (!frame || binding.admitted !== admitted || epoch !== beganIn || !ready() ||
+          binding.admitted !== admitted || epoch !== beganIn ||
+          !orderedAfter(admitted, frame) || !orderedAfter(lastFrame, frame) ||
+          matchesStamp(binding.expired, frame) || lastNowMs - frame.timeMs > MAX_AGE_MS) return false;
+      // Take ownership only after the callback-bearing validation. Publish a
+      // new identity even at the same stamp. Rejected packets never enter T16.
+      binding.admitted = lastFrame = frame;
+      claim = latest = { frame };
       const identity = Object.freeze({ sessionToken, frameId: frame.frameId });
       const adapter = createHandPoseLease({ broker: port, tracker: {
         detect(args, timeMs) {
           const stamp = claim.stamp;
-          if (!FRAME.every(key => own(stamp, key) === frame[key]) ||
-              latest !== claim || !ready() || latest !== claim) return null;
+          if (!owns(claim) || !FRAME.every(key => own(stamp, key) === frame[key]) ||
+              !owns(claim) || !ready() || !owns(claim)) return null;
           claim.body = args.body;
           return tracker.detect(args, timeMs);
         },
         handsFor(observation) {
           // Use exactly these bounded candidates both for T16's election and
           // for the shared fingertip mapper, never a second provider lookup.
+          if (!owns(claim)) return null;
           return claim.candidates = dataList(tracker.handsFor(observation), 2);
         },
       } });
@@ -93,16 +107,16 @@ export function createQualifiedFingertipLens(config, reveal, ready) {
       try { pending = adapter.detectForVideo(video, frame.timeMs, identity); }
       finally { inFlight.delete(identity); claim.stamp = null; }
       const result = await pending;
-      if (latest !== claim || !result.association || !ready() || latest !== claim) return false;
+      if (!owns(claim) || !result.association || !ready() || !owns(claim)) return false;
       claim.result = result;
       return true;
     } catch { return false; }
-    finally { if (latest === claim && !claim.result) latest = null; }
+    finally { if (claim && latest === claim && !claim.result) latest = null; }
   }
 
-  function invalidate() { latest = null; }
+  function invalidate() { latest = null; epoch = Symbol(); }
 
-  function draw(input, viewport, paint) {
+  function draw(input, viewport, started, paint) {
     if (!viewport || !ready()) { invalidate(); return false; }
     const claim = latest;
     let mode, manualCenter, view, radius, shaderProof, opacity, side, nowMs, sameFrame = false;
@@ -122,10 +136,10 @@ export function createQualifiedFingertipLens(config, reveal, ready) {
         const frame = frameFor(own(input, 'frame'));
         nowMs = own(input, 'nowMs');
         side = own(input, 'side');
-        if (latest === claim && frame && advance(frame) && Number.isFinite(nowMs) && nowMs >= frame.timeMs) {
+        if (latest === claim && frame && orderedAfter(lastFrame, frame) && Number.isFinite(nowMs) && nowMs >= frame.timeMs) {
+          lastFrame = frame;
           lastNowMs = Math.max(lastNowMs, nowMs);
-          sameFrame = nowMs === lastNowMs && nowMs - frame.timeMs <= MAX_AGE_MS &&
-            FRAME.every(key => frame[key] === claim?.frame?.[key]);
+          sameFrame = nowMs === lastNowMs && nowMs - frame.timeMs <= MAX_AGE_MS && matchesStamp(claim?.frame, frame);
         }
         if (!sameFrame && latest === claim) invalidate();
       }
@@ -145,27 +159,37 @@ export function createQualifiedFingertipLens(config, reveal, ready) {
     };
     const result = sameFrame ? claim?.result : null;
     const observation = side === 'left' || side === 'right' ? result?.association?.[side]?.observation : null;
-    const current = () => latest === claim && ready() && latest === claim &&
-      isHandPoseLeaseWinner(result, side, observation);
+    const current = () => owns(claim) && isHandPoseLeaseWinner(result, side, observation);
     if (!result || !current()) return manual();
+    const first = claim.clock ??= { started, source: nowMs };
+    const fresh = () => {
+      const clock = startTick();
+      if (Number.isFinite(started) && started >= 0 && started >= first.started && Number.isFinite(clock) &&
+          clock >= started && clock >= (claim.lastClock ?? first.started)) {
+        claim.lastClock = clock;
+        // Map only elapsed monotonic time into the caller's source clock.
+        // Keep the first anchor too: repeated ticks cannot restart the budget.
+        const age = Math.max(nowMs - claim.frame.timeMs + (clock - started),
+          first.source - claim.frame.timeMs + (clock - first.started));
+        if (age <= MAX_AGE_MS) return true;
+        if (owns(claim)) binding.expired = claim.frame;
+      }
+      if (owns(claim)) invalidate();
+      return false;
+    };
     const selected = selectFingertipLens(observation, { mode, view, radius,
       hand: { side, candidates: claim.candidates, nowMs }, body: { observation: claim.body, subjectCount: 1 } });
-    if (!selected || !current()) return manual();
+    if (!selected || !current() || !fresh()) return manual();
     if (!stage(selected.lens)) return false;
 
-    // Keep the fence at T19's submission seam, after construction, exact
-    // proof, preflight and material borrowing. A pre-submit replacement may
-    // select manual only after T19 has rolled the first borrow back. Once a
-    // submission starts, fail closed and clear rather than submitting twice.
-    let submitted = false, superseded = false;
-    const painted = paint(submit => {
-      if (!current()) { superseded = true; return false; }
-      submitted = true;
-      return submit() && current();
-    });
-    if (submitted) return painted && current();
-    return superseded || !current() ? manual() : false;
+    // T11 calls this after the last readiness/preparation operation, not at
+    // entry to its draw. It must not call back into renderer readiness again.
+    let submitted = false;
+    const painted = paint(() => submitted = current() && fresh() && current());
+    if (submitted) return painted && current(); // Clear on invalidation inside the real render, never render twice.
+    // T19 has finished rollback before the manual fallback can take a loan.
+    return !current() || !fresh() ? manual() : false;
   }
 
-  return { observe, draw, invalidate };
+  return { observe, draw, invalidate, startTick };
 }

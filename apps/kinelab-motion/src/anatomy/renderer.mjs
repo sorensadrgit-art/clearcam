@@ -45,7 +45,7 @@ async function isolate(callback) {
 
 /** Create a caller-ticked transparent surface; no video, styling, or animation ownership. */
 export function createAnatomyRenderer(options = {}) {
-  const { canvas, three, projection = createProjection, onStatus } = options ?? {};
+  const { canvas, three, projection = createProjection, onStatus, beforeQualifiedSubmit } = options ?? {};
   if (three?.REVISION !== '160' ||
       ['WebGLRenderer', 'Scene', 'Group', 'OrthographicCamera', 'Object3D'].some(key => typeof three[key] !== 'function') ||
       ['getContext', 'addEventListener', 'removeEventListener'].some(key => typeof canvas?.[key] !== 'function') ||
@@ -230,7 +230,23 @@ export function createAnatomyRenderer(options = {}) {
       prepareClearColor();
       placement.position.set(x, -y, 0);
       placement.visible = true;
-      renderer.render(scene, camera);
+      if (beforeQualifiedSubmit === undefined) renderer.render(scene, camera);
+      else {
+        // The qualified owner can only veto. Check after every preparation
+        // operation and perform no further caller reads before the real render.
+        let render, allowed = false;
+        try {
+          render = renderer.render;
+          allowed = typeof render === 'function' && current.root.parent === placement &&
+            context.isContextLost() === false && status === 'ready' && view === viewport && current === lease &&
+            beforeQualifiedSubmit() === true;
+        } catch { /* An unprovable attachment must not submit. */ }
+        if (!allowed || status !== 'ready' || view !== viewport || current !== lease) {
+          placement.visible = false;
+          return false;
+        }
+        Reflect.apply(render, renderer, [scene, camera]);
+      }
       return status === 'ready';
     } finally {
       drawing = false;
