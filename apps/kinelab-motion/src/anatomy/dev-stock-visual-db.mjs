@@ -27,9 +27,34 @@ function allowed(access) {
   catch { return false; }
 }
 
+// Only a successful native listing can prove absence without opening a DB.
+// Authority writers hold the origin-wide stock lock across this check and the
+// stock mutation or enrollment. The upgrade guard still rejects a raced miss.
+function presence(factory, name, access) {
+  if (!allowed(access)) return 'stale';
+  return new Promise(resolve => {
+    const signal = access?.signal;
+    const abort = () => finish('stale');
+    function finish(outcome) {
+      signal?.removeEventListener('abort', abort);
+      resolve(outcome);
+    }
+    signal?.addEventListener('abort', abort, { once: true });
+    async function list() {
+      if (!allowed(access)) return 'stale';
+      const databases = await factory.databases();
+      if (!allowed(access)) return 'stale';
+      if (!Array.isArray(databases) || !databases.every(db => typeof db?.name === 'string' &&
+          Number.isSafeInteger(db.version) && db.version > 0)) return 'unavailable';
+      return databases.some(db => db.name === name) ? 'present' : 'missing';
+    }
+    void list().then(finish, () => finish('unavailable'));
+  });
+}
+
 function connect(factory, schema, create, access) {
   return new Promise(resolve => {
-    let settled = false, absent = false, upgradeFailure;
+    let settled = false, upgradeFailure;
     const finish = (value, db) => {
       if (settled) { db?.close(); return; }
       settled = true;
@@ -41,11 +66,10 @@ function connect(factory, schema, create, access) {
       if (!allowed(access)) return finish('stale');
       const request = factory.open(schema.name, 1);
       request.onblocked = () => finish('unavailable');
-      request.onerror = () => finish(absent ? 'missing' : upgradeFailure ?? failure(request.error));
+      request.onerror = () => finish(upgradeFailure ?? failure(request.error));
       request.onupgradeneeded = event => {
         try {
           if (settled || !allowed(access) || !create || event.oldVersion !== 0) {
-            absent = !create && event.oldVersion === 0;
             request.transaction.abort();
           } else request.result.createObjectStore(schema.store, { keyPath: schema.keyPath });
         } catch (error) {
@@ -108,6 +132,8 @@ function transaction(db, schema, mode, access, fn) {
 export function createVisualNativeStore(factory, schema) {
   return async function run(mode, create, access, fn) {
     if (typeof factory?.open !== 'function') return status('unavailable');
+    const existing = await presence(factory, schema.name, access);
+    if (existing !== 'present' && !(create && existing === 'missing')) return status(existing);
     const connection = await connect(factory, schema, create, access);
     if (!connection.db) return status(connection.status);
     try { return await transaction(connection.db, schema, mode, access, fn); }
