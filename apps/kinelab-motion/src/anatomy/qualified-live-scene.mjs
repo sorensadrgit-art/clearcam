@@ -264,7 +264,8 @@ export async function createQualifiedLiveScene(options) {
       revealModule = await Promise.race([import('./dev-qualified-reveal.mjs'), withdrawn]);
       if (!revealModule || stopped) return null;
     }
-    const acquired = createAnatomyRenderer({ canvas, three, ...(fixtureReveal ? { onStatus(status) {
+    const shader = revealModule?.bindRevealShader(three);
+    const acquired = createAnatomyRenderer({ canvas, three: shader?.facade ?? three, ...(fixtureReveal ? { onStatus(status) {
       if (status === 'context-lost') reveal?.lose();
     } } : {}) });
     if (stopped) { acquired?.dispose(); return null; }
@@ -272,7 +273,8 @@ export async function createQualifiedLiveScene(options) {
     // Only the loader owns decoded packs. The renderer owns its release, not
     // the individual meshes/materials, so even reentrant disposal is safe.
     if (!renderer) return null;
-    if (revealModule) reveal = revealModule.createQualifiedReveal(three, () => !stopped && renderer.isPaintReady());
+    if (revealModule) reveal = revealModule.createQualifiedReveal(three,
+      () => !stopped && renderer.isPaintReady() && !stopped, shader, guardRevealProof);
     if (!renderer.setScene({ root, ownedResources: [{ dispose() {
       try { reveal?.dispose(); } finally { retirePacks(); }
     } }] })) return null;
@@ -296,6 +298,16 @@ export async function createQualifiedLiveScene(options) {
   function invoke(operation) {
     if (stopped || drawing || resizing) return false;
     try { return operation() && !stopped; } catch { dispose(); return false; }
+  }
+
+  function guardRevealProof(operation) {
+    if (stopped || drawing || resizing) return null;
+    drawing = true;
+    try { return operation(); }
+    finally {
+      drawing = false;
+      if (stopped) retireScene();
+    }
   }
 
   function clearFrame() {

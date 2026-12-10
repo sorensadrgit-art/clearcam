@@ -22,11 +22,20 @@ function inventory() {
 function targetCanvas() {
   let lost = false;
   const listeners = new Map();
-  const target = {
+  const context = {
+    isContextLost: () => lost, getContextAttributes: () => ({ alpha: true }),
+    LINK_STATUS: 0x8b82,
+    isProgram: program => program?.context === context,
+    getProgramParameter(program, parameter) {
+      assert.equal(parameter, context.LINK_STATUS);
+      return program.context === context && program.linked;
+    },
+  };
+  const target = { context,
     borrows: 0, width: 0, height: 0, front: null,
     getContext() {
       target.borrows++;
-      return { isContextLost: () => lost, getContextAttributes: () => ({ alpha: true }) };
+      return context;
     },
     addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); },
     removeEventListener(type, fn) { listeners.get(type).delete(fn); },
@@ -58,7 +67,9 @@ function fixture(canvas = targetCanvas()) {
     add(node) { this.children.push(node); node.parent = this; }
     remove(node) { this.children.splice(this.children.indexOf(node), 1); node.parent = null; }
   }
-  class Mesh extends Object3D { constructor(material) { super(); this.material = material; } }
+  class Mesh extends Object3D {
+    constructor(geometry, material = geometry) { super(); this.geometry = geometry; this.material = material; }
+  }
   class Basic {
     constructor() { this.disposals = 0; trace.materials.push(this); hooks.construct?.(this); }
     setValues(options) { hooks.configure?.(this, options); Object.assign(this, options); }
@@ -67,6 +78,18 @@ function fixture(canvas = targetCanvas()) {
   class Shader extends Basic {}
   class Camera extends Object3D { updateProjectionMatrix() {} }
   class Renderer {
+    constructor({ context }) { this.context = context; this.capabilities = { isWebGL2: !canvas.webgl1 }; }
+    properties = new Map();
+    getContext() { return this.context; }
+    compile(scene) {
+      scene.traverse(mesh => {
+        const { material } = mesh;
+        const program = { context: this.context, linked: hooks.link?.(material, mesh) !== false };
+        const programs = this.properties.get(material)?.programs ?? new Map();
+        programs.set(mesh.geometry, { program });
+        this.properties.set(material, { programs });
+      });
+    }
     setClearColor() {}
     setSize(w, h) { this.setDrawingBufferSize(w, h, 1); }
     setDrawingBufferSize(w, h, dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
@@ -86,7 +109,8 @@ function fixture(canvas = targetCanvas()) {
     dispose() { trace.closed.push('renderer'); }
   }
   const three = { REVISION: '160', WebGLRenderer: Renderer, Scene: Object3D, Group: Object3D, Object3D,
-    OrthographicCamera: Camera, Mesh, MeshBasicMaterial: Basic, ShaderMaterial: Shader, FrontSide: 0, Color: class {} };
+    OrthographicCamera: Camera, Mesh, MeshBasicMaterial: Basic, ShaderMaterial: Shader,
+    BufferGeometry: class { dispose() {} }, FrontSide: 0, Color: class {} };
   const stock = label => ({ label, dispose() { trace.borrowed.push(label); } });
   const originalA = stock('one');
   const originalB = [stock('two'), stock('three')];
@@ -125,6 +149,12 @@ async function open(f, extra = { fixtureReveal: true }) {
   assert.ok(scene);
   assert.equal(scene.resize(view), true);
   return scene;
+}
+
+function prove(f, scene, mode) {
+  const receipt = scene.reveal.proveShader(mode, f.canvas.context);
+  assert.ok(receipt);
+  return receipt;
 }
 
 function rendered(f, scene) {
@@ -192,7 +222,8 @@ test('reveal borrows only the decoded root admitted at attachment, not a later p
 test('split and manual lens use the one qualified projection, mirror and CSS rather than backing pixels', async () => {
   const f = fixture();
   const scene = await open(f);
-  scene.reveal?.update({ mode: 'split', split: 0.25, shaderSupported: true, view: { mirrored: false } });
+  const splitProof = prove(f, scene, 'split');
+  scene.reveal.update({ mode: 'split', split: 0.25, shaderProof: splitProof, view: { mirrored: false } });
   const split = rendered(f, scene);
   assert.equal(split.uniforms.uMask.value, 2);
   assert.equal(split.uniforms.uSplitXCss.value, 75);
@@ -204,10 +235,10 @@ test('split and manual lens use the one qualified projection, mirror and CSS rat
   assert.equal(scene.resize({ ...view, fit: 'cover', mirrored: false }), true);
   assert.equal(rendered(f, scene).uniforms.uSplitXCss.value, 0);
   for (const [fraction, selector] of [[0, 0], [1, 1]]) {
-    scene.reveal.update({ mode: 'split', split: fraction, shaderSupported: true });
+    scene.reveal.update({ mode: 'split', split: fraction, shaderProof: splitProof });
     assert.equal(rendered(f, scene).uniforms.uMask.value, selector);
   }
-  scene.reveal.update({ mode: 'lens', lens: { x: 0.25, y: 0.75, radius: 0.2 }, opacity: 0.75, shaderSupported: true });
+  scene.reveal.update({ mode: 'lens', lens: { x: 0.25, y: 0.75, radius: 0.2 }, opacity: 0.75, shaderProof: prove(f, scene, 'lens') });
   const lens = rendered(f, scene);
   assert.equal(lens.uniforms.uMask.value, 3);
   assert.deepEqual(lens.uniforms.uLensCenterCss.value, [0, 75]);
@@ -216,14 +247,68 @@ test('split and manual lens use the one qualified projection, mirror and CSS rat
   scene.dispose();
 });
 
+test('neither a copied Boolean nor a foreign or wrong-variant proof grants masked rendering', async () => {
+  const f = fixture(), other = fixture();
+  const scene = await open(f), different = await open(other);
+  try {
+    const lens = { mode: 'lens', lens: { x: 0.5, y: 0.5, radius: 0.2 } };
+    scene.reveal.update({ ...lens, shaderSupported: true });
+    assert.equal(rendered(f, scene).color, 0xe6e6e6, 'copied Boolean did not prove a native program');
+    assert.equal(scene.reveal.proveShader('lens', other.canvas.context), null);
+    const split = scene.reveal.proveShader('split', f.canvas.context);
+    const proof = scene.reveal.proveShader('lens', f.canvas.context);
+    assert.ok(split && proof);
+    for (const [fixture, surface, shaderProof] of [[f, scene, split], [other, different, proof], [f, scene, { ...proof }]]) {
+      surface.reveal.update({ ...lens, shaderProof });
+      assert.equal(rendered(fixture, surface).color, 0xe6e6e6);
+      assert.equal(surface.reveal.presentation.fallback, 'shader-unsupported');
+    }
+    scene.reveal.update({ ...lens, shaderProof: proof });
+    assert.equal(rendered(f, scene).uniforms.uMask.value, 3);
+    f.canvas.lose(); f.canvas.lostEvent(); f.canvas.restore();
+    scene.reveal.update({ ...lens, shaderProof: proof });
+    assert.equal(rendered(f, scene).color, 0xe6e6e6, 'stale proof cannot be reasserted after restore');
+    const fresh = scene.reveal.proveShader('lens', f.canvas.context);
+    assert.ok(fresh && fresh !== proof);
+    scene.reveal.update({ ...lens, shaderProof: fresh });
+    assert.equal(rendered(f, scene).uniforms.uMask.value, 3);
+    scene.dispose();
+    const successor = fixture(f.canvas), next = await open(successor);
+    try {
+      next.reveal.update({ ...lens, shaderProof: fresh });
+      assert.equal(rendered(successor, next).color, 0xe6e6e6, 'same native context, different attachment');
+    } finally { next.dispose(); }
+    assert.ok(f.trace.materials.every(material => material.disposals === 1));
+  } finally { different.dispose(); scene.dispose(); }
+});
+
+test('an actually unlinked material falls back before submitting a shader or its presentation', async () => {
+  const f = fixture();
+  const scene = await open(f);
+  try {
+    const shaderProof = prove(f, scene, 'lens');
+    f.hooks.link = () => false;
+    scene.reveal.update({ mode: 'lens', lens: { x: 0.5, y: 0.5, radius: 0.2 }, shaderProof });
+    assert.equal(rendered(f, scene).color, 0xe6e6e6);
+    assert.equal(f.trace.draws.length, 1);
+    assert.equal(scene.reveal.presentation.mode, 'solid');
+    assert.equal(scene.reveal.proveShader('split', f.canvas.context), null, 'failed link cannot mint proof');
+    f.canvas.webgl1 = true;
+  } finally { scene.dispose(); }
+  const next = await open(fixture(f.canvas));
+  try { assert.equal(next.reveal.proveShader('lens', f.canvas.context), null); }
+  finally { next.dispose(); }
+});
+
 test('invalid masks or unavailable shader capability replace the previous effect with solid', async () => {
   const f = fixture();
   const scene = await open(f);
+  const shaderProof = prove(f, scene, 'split');
   for (const [options, want] of [
-    [{ mode: 'split', split: -1, shaderSupported: true }, 'invalid-mask'],
-    [{ mode: 'lens', lens: { x: 0.5, y: 0.5, radius: 0.51 }, shaderSupported: true }, 'invalid-mask'],
+    [{ mode: 'split', split: -1, shaderProof }, 'invalid-mask'],
+    [{ mode: 'lens', lens: { x: 0.5, y: 0.5, radius: 0.51 } }, 'invalid-mask'],
     [{ mode: 'lens', lens: { x: 0.5, y: 0.5, radius: 0.2 } }, 'shader-unsupported'],
-    [{ mode: 'split', split: 0.25, shaderSupported: true }, 'shader-construction-failed'],
+    [{ mode: 'split', split: 0.25, shaderProof }, 'shader-construction-failed'],
   ]) {
     scene.reveal?.update({ mode: 'whole' });
     const previous = rendered(f, scene);
@@ -267,6 +352,25 @@ test('a failed partial assignment rolls back the exact borrowed identities and c
   assert.equal(scene.draw(placement), true);
   assert.deepEqual(f.canvas.front, [f.originalA, f.originalB]);
   scene.dispose();
+});
+
+test('a later material write superseding an earlier slot rejects the entire journal', async () => {
+  const f = fixture();
+  const scene = await open(f);
+  const sentinel = f.unrelated.material;
+  f.a.parent.children.reverse(); // LIFO installs a before b.
+  f.hooks.assign = value => { if (value !== f.originalB) f.a.material = sentinel; };
+  try {
+    scene.reveal.update({ mode: 'whole' });
+    assert.equal(scene.draw(placement), false);
+    assert.equal(f.trace.draws.length, 0);
+    assert.equal(f.canvas.front, null);
+    assert.equal(scene.reveal.presentation, null);
+    assert.equal(f.a.material, sentinel);
+    assert.equal(f.b.material, f.originalB);
+    assert.deepEqual(f.trace.borrowed, []);
+    assert.deepEqual(f.trace.materials.map(m => m.disposals), [1]);
+  } finally { f.a.material = f.originalA; scene.dispose(); }
 });
 
 test('failed construction and malformed updates clear rather than revive the old effect', async () => {
@@ -324,9 +428,11 @@ test('latest reentrant update wins across option capture, constructor and render
 test('context loss revokes reveal before restore and disposal retires after the render borrow', async () => {
   const f = fixture();
   const scene = await open(f);
-  scene.reveal?.update({ mode: 'split', split: 0.25, shaderSupported: true });
+  scene.reveal.update({ mode: 'split', split: 0.25, shaderProof: prove(f, scene, 'split') });
   const split = rendered(f, scene);
   f.canvas.lose();
+  assert.equal(scene.reveal.presentation, null, 'native loss hides metadata without an API tick');
+  assert.equal(scene.status, 'ready', 'renderer status remains event-owned');
   assert.equal(scene.reveal.update({ mode: 'whole' }), false, 'native readiness precedes the DOM event');
   assert.equal(scene.draw(placement), false);
   f.canvas.lostEvent();
