@@ -414,7 +414,7 @@ class StudyReleaseBrowser(unittest.TestCase):
 
     def test_failed_study_module_load_announces_reload_and_can_recover_without_media(self):
         page, _ = self.open_app('load-failed')
-        self.expect_study_recovery(page, r'could not load.*reload the local preview')
+        self.expect_study_recovery(page, r'could not load.*reload the preview')
         self.assertNotIn('Private Study module load failure', page.locator('body').inner_text())
         page.reload(wait_until='networkidle')
         page.get_by_role('button', name='Open Study').press('Enter')

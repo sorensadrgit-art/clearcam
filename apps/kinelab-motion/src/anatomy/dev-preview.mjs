@@ -1,7 +1,7 @@
 import { createDevelopmentLiveBridge } from './dev-live-bridge.mjs';
 import { createStudyInterlock } from './dev-study-interlock.mjs';
 
-/** Mount only after the loopback server marks the entry. No settings are persisted here. */
+/** Mount only after an authorized entry marks the page (see preview-gate.mjs). No settings are persisted here. */
 export function mountDevelopmentPreview({
   anchor, canvas, video, cameraState, stopLive, onStudyEntered, onError, onVisualFrame, allowVisualFrame,
   openTimingTaps,
@@ -258,7 +258,7 @@ export function mountDevelopmentPreview({
   async function openStudy() {
     if (disposed || study) return;
     if (typeof dialog.showModal !== 'function') {
-      setText(studyStatus, 'This browser does not support the Study dialog. Open the local preview in a recent browser.');
+      setText(studyStatus, 'This browser does not support the Study dialog. Open the preview in a recent browser.');
       return;
     }
     let current;
@@ -289,14 +289,14 @@ export function mountDevelopmentPreview({
       if (study !== current) return;
       requireIdle();
       if (ready === false) {
-        restoreMotion(current, true, current.view.failureMessage ?? 'Study did not open. Reload the local preview to try again.');
+        restoreMotion(current, true, current.view.failureMessage ?? 'Study did not open. Reload the preview to try again.');
         return;
       }
       loading.hidden = true;
     } catch (error) {
       if (current && study !== current) return;
       if (current) restoreMotion(current, true,
-        'Study did not open. The local Study view could not load. Reload the local preview, then select Open Study to retry.');
+        'Study did not open. The Study view could not load. Reload the preview, then select Open Study to retry.');
       else setText(studyStatus, 'Study did not open. Motion could not stop safely. Return to Motion and stop it before trying again.');
       diagnose(error);
     }
