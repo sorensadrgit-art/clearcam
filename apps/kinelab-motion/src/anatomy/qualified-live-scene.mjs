@@ -104,6 +104,9 @@ export async function createQualifiedLiveScene(options) {
   let handedOff = false;
   let drawing = false;
   let resizing = false;
+  let loanDepth = 0;
+  let finishing = false;
+  let rendererRetired = false;
   let hasViewport = false;
 
   function unregister() {
@@ -139,28 +142,37 @@ export async function createQualifiedLiveScene(options) {
   }
 
   function dispose() {
-    if (stopped) return;
-    stopped = true;
-    unregister();
-    abort.abort();
-    withdraw(null);
-    verified.clear();
-    // The opted-in draw must return its borrowed material identities before
-    // the renderer can release the decoded packs.
-    if (!reveal || !drawing) retireScene();
+    if (!stopped) {
+      stopped = true;
+      unregister();
+      abort.abort();
+      withdraw(null);
+      verified.clear();
+    }
+    retireScene();
+  }
+
+  function returnPacks() {
+    // Called after the renderer has detached the root, or on an explicit
+    // retry after quarantined material identities have been released.
+    if (packsRetired || (reveal && !reveal.dispose())) return;
     slots.clear();
     revealRoots?.clear();
+    retirePacks();
   }
 
   function retireScene() {
-    if (reveal && handedOff) {
-      try { renderer.clear(); } catch { /* Retirement must still release the lease. */ }
-    }
-    renderer?.dispose();
-    if (!leased) {
-      reveal?.dispose();
-      retirePacks();
-    }
+    if (finishing || (reveal && (drawing || resizing || loanDepth))) return;
+    finishing = true;
+    try {
+      if (rendererRetired) { returnPacks(); return; }
+      rendererRetired = true;
+      if (reveal && handedOff) {
+        try { renderer.clear(); } catch { /* Retirement must still release the renderer. */ }
+      }
+      renderer?.dispose();
+      if (!leased) returnPacks();
+    } finally { finishing = false; }
   }
 
   async function loadThree() {
@@ -274,10 +286,9 @@ export async function createQualifiedLiveScene(options) {
     // the individual meshes/materials, so even reentrant disposal is safe.
     if (!renderer) return null;
     if (revealModule) reveal = revealModule.createQualifiedReveal(three,
-      () => !stopped && renderer.isPaintReady() && !stopped, shader, guardRevealProof);
-    if (!renderer.setScene({ root, ownedResources: [{ dispose() {
-      try { reveal?.dispose(); } finally { retirePacks(); }
-    } }] })) return null;
+      () => !stopped && renderer.isPaintReady() && !stopped, shader, guardRevealProof, guardLoan, root,
+      [...revealRoots.values()], () => { if (!stopped && !drawing) renderer.clear(); });
+    if (!renderer.setScene({ root, ownedResources: [{ dispose: returnPacks }] })) return null;
     leased = true;
     unregister();
     if (stopped || cancellation?.aborted) return null;
@@ -298,6 +309,16 @@ export async function createQualifiedLiveScene(options) {
   function invoke(operation) {
     if (stopped || drawing || resizing) return false;
     try { return operation() && !stopped; } catch { dispose(); return false; }
+  }
+
+  function guardLoan(operation) {
+    if (stopped) return false;
+    loanDepth++;
+    try { return operation(); }
+    finally {
+      loanDepth--;
+      if (stopped) retireScene();
+    }
   }
 
   function guardRevealProof(operation) {
@@ -325,7 +346,10 @@ export async function createQualifiedLiveScene(options) {
         reveal?.setViewport(hasViewport ? next : null);
         if (!hasViewport && !stopped) clearFrame();
         return hasViewport;
-      } finally { resizing = false; }
+      } finally {
+        resizing = false;
+        if (reveal && stopped) retireScene();
+      }
     });
   }
 
