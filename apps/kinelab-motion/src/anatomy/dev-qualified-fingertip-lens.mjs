@@ -52,22 +52,21 @@ function sampleLifetime(binding, lifetime, attached) {
   return attached() && binding.lifetime === lifetime && advanceLifetime(lifetime, clock);
 }
 
-function acceptCallerClock(binding, { lifetime, clock, priorClock }, nowMs) {
-  if (binding.lifetime !== lifetime || lifetime.expired || nowMs < binding.callerFloor) return false;
-  const age = nowMs - lifetime.frame.timeMs;
-  // A validated caller clock alone can prove expiry. Otherwise require a
-  // usable monotonic sample before this tick can establish a live bound.
-  if (age > MAX_AGE_MS) {
-    binding.callerFloor = nowMs;
-    lifetime.expired = true;
-    return false;
-  }
-  // Compare the start sample to the clock floor captured before callbacks.
-  // If same-stamp reentry already sampled later, count that elapsed time
-  // against this witness rather than dropping it or extending the deadline.
-  if (!validSample(priorClock, clock)) return false;
-  binding.callerFloor = nowMs;
-  return advanceLifetime(lifetime, Math.max(clock, lifetime.lastClock), { at: clock, age });
+function admitCallerWitness({ lifetime, wasLive, callerFloor, priorClock, clock }, frame, nowMs, side) {
+  // Judge eligibility at tick entry, not against a later sibling's state.
+  if (!wasLive || nowMs < callerFloor || !matchesStamp(lifetime.frame, frame) ||
+      (side !== 'left' && side !== 'right')) return null;
+  const age = nowMs - frame.timeMs;
+  // Caller time alone can prove expiry; a live age bound needs both clocks.
+  return age > MAX_AGE_MS || validSample(priorClock, clock) ? { at: clock, age } : null;
+}
+
+function mergeCallerWitness(binding, lifetime, nowMs, witness) {
+  // The caller has rechecked the attachment and exact lifetime, not its
+  // winner. A deadline latched during validation cannot erase this evidence.
+  binding.callerFloor = Math.max(binding.callerFloor, nowMs);
+  if (witness.age > MAX_AGE_MS) lifetime.expired = true;
+  else advanceLifetime(lifetime, Math.max(witness.at, lifetime.lastClock), witness);
 }
 
 function brokerPort(broker, owner, video, sessionToken, poseGeneration) {
@@ -187,8 +186,10 @@ export function createQualifiedFingertipLens(config, reveal, ready) {
   function invalidate() { latest = null; epoch = Symbol(); }
 
   function startTick() {
-    const lifetime = binding.lifetime, priorClock = lifetime?.lastClock;
-    return { lifetime, priorClock, claim: latest, winner: binding.winner, turn: epoch, clock: readClock() };
+    const { lifetime, callerFloor, winner } = binding;
+    // Snapshot eligibility before sampling a clock or reading caller data.
+    return { lifetime, callerFloor, winner, wasLive: !!lifetime && !lifetime.expired,
+      priorClock: lifetime?.lastClock, claim: latest, turn: epoch, clock: readClock() };
   }
 
   function draw(input, viewport, started, paint) {
@@ -214,11 +215,10 @@ export function createQualifiedFingertipLens(config, reveal, ready) {
         side = own(input, 'side');
         if (attached() && frame && orderedAfter(lastFrame, frame) && Number.isFinite(nowMs) && nowMs >= frame.timeMs) {
           if (latest === claim && binding.winner === winner) lastFrame = frame;
-          // Descriptor callbacks may replace the winner. Clock authority
-          // follows only the same authenticated lifetime on a live attachment.
-          if ((side === 'left' || side === 'right') && matchesStamp(lifetime?.frame, frame) &&
-              acceptCallerClock(binding, started, nowMs)) {
-            sameFrame = owns(claim) && claim.lifetime === lifetime;
+          const witness = admitCallerWitness(started, frame, nowMs, side);
+          if (witness && binding.lifetime === lifetime) {
+            mergeCallerWitness(binding, lifetime, nowMs, witness);
+            sameFrame = liveClaim(claim);
           }
         }
         if (!sameFrame && attached() && latest === claim) invalidate();

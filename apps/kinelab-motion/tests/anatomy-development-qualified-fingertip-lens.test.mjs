@@ -579,6 +579,111 @@ test('a caller expiry during B1 method lookup rejects a stale admission before d
   assert.equal(admitted, false);
 });
 
+// The real lens captures its monotonic source at import. Restore the global
+// before any test runs; existing fixture cases still use real elapsed time.
+let clockCase;
+test.before(async t => {
+  const realNow = performance.now.bind(performance);
+  const now = t.mock.method(performance, 'now', () => {
+    if (!clockCase) return realNow();
+    const { beforeRead } = clockCase;
+    clockCase.beforeRead = undefined;
+    beforeRead?.();
+    return clockCase.ms;
+  });
+  try { await import('../src/anatomy/dev-qualified-fingertip-lens.mjs'); }
+  finally { now.mock.restore(); }
+});
+
+async function clockPair(t) {
+  const c = capture(), a = fixture(), b = fixture();
+  const outer = await attach(a, c), sibling = await attach(b, c);
+  const firstProof = outer.reveal.proveShader('lens', a.gl), secondProof = sibling.reveal.proveShader('lens', b.gl);
+  const calls = [], detect = c.config.broker.detectForVideo;
+  c.config.broker.detectForVideo = function (...args) {
+    calls.push(args[2].frameId);
+    return Reflect.apply(detect, this, args);
+  };
+  const clock = clockCase = { ms: 1000 };
+  t.after(() => { clockCase = undefined; outer.dispose(); sibling.dispose(); });
+  return { c, a, b, outer, sibling, firstProof, secondProof, calls, clock };
+}
+
+function onDescriptor(packet, property, reenter) {
+  return new Proxy(packet, { getOwnPropertyDescriptor(target, key) {
+    if (key === property) reenter();
+    return Reflect.getOwnPropertyDescriptor(target, key);
+  } });
+}
+
+for (const { label, entryFloor, caller, elapsed, live, field } of [
+  { label: 'overtaken witness reaches 250', entryFloor: 101, caller: 349, elapsed: 1, live: true, field: 'frame' },
+  { label: 'overtaken witness reaches 251', entryFloor: 101, caller: 349, elapsed: 2, live: false, field: 'side' },
+  { label: 'caller already regressed at entry', entryFloor: 102, caller: 101, elapsed: 2, live: true, field: 'nowMs' },
+]) test(`same-stamp clock merge: ${label}`, async t => {
+  const { c, a, b, outer, sibling, firstProof, secondProof, clock } = await clockPair(t);
+  const old = c.frame(), next = c.frame(2, 101);
+  assert.equal(await sibling.fingertipLens.observe(old), true);
+  assert.equal(sibling.draw(placements, controls(old, secondProof, { nowMs: entryFloor })), true);
+  point(b.canvas.front, 75, 37.5);
+  clock.ms += 200;
+  const packet = onDescriptor(controls(old, firstProof, { nowMs: caller }), field, () => {
+    clock.ms += elapsed;
+    assert.equal(sibling.draw(placements, controls(old, secondProof, { nowMs: 350 })), true);
+    point(b.canvas.front, 75, 37.5); // The later caller's own witness is exactly 250.
+  });
+  assert.equal(outer.draw(placements, packet), true);
+  assert.deepEqual(a.trace.draws, [[20, 60]]);
+  assert.equal(sibling.draw(placements, controls(old, secondProof, { nowMs: 350 })), true);
+  assert.deepEqual(b.trace.draws.slice(2), live ? [[75, 37.5]] : [[20, 60]]);
+  assert.equal(await sibling.fingertipLens.observe(old), live);
+  assert.equal(await sibling.fingertipLens.observe(next), true);
+  assert.equal(sibling.draw(placements, controls(next, secondProof, { nowMs: 349 })), true);
+  point(b.canvas.front, 20, 60); // A stronger age bound must not rewind caller time.
+  assert.equal(await sibling.fingertipLens.observe(next), true);
+  assert.equal(sibling.draw(placements, controls(next, secondProof, { nowMs: 350 })), true);
+  point(b.canvas.front, 75, 37.5);
+});
+
+for (const { label, when, nowMs, nextCalls, nextDraw, rearmMs } of [
+  { label: 'live at entry, expires in a descriptor', when: 'manualCenter', nowMs: 500,
+    nextCalls: [1], nextDraw: [20, 60], rearmMs: 500 },
+  { label: 'live at entry, expires in the first clock read', when: 'clock', nowMs: 200,
+    nextCalls: [1, 2], nextDraw: [20, 60], rearmMs: 251 },
+  { label: 'already terminal at entry', when: 'before', nowMs: 10000,
+    nextCalls: [1, 2], nextDraw: [75, 37.5], rearmMs: 251 },
+  { label: 'attachment retires during validation', when: 'side', nowMs: 10000,
+    nextCalls: [1, 2], nextDraw: [75, 37.5], rearmMs: 251 },
+]) test(`capture floor admission: ${label}`, async t => {
+  const { c, a, b, outer, sibling, firstProof, secondProof, calls, clock } = await clockPair(t);
+  const old = c.frame(), stale = c.frame(2, 110), edge = c.frame(3, 250);
+  assert.equal(await outer.fingertipLens.observe(old), true);
+  assert.equal(outer.draw(placements, controls(old, firstProof)), true);
+  const underlying = controls(old, firstProof, { nowMs });
+  let pending;
+  const expire = () => { clock.ms = 1250; pending = sibling.fingertipLens.observe(old); };
+  if (when === 'before') { expire(); assert.equal(await pending, false); }
+  if (when === 'clock') clock.beforeRead = expire;
+  const packet = when === 'manualCenter' ? onDescriptor(underlying, when, expire) : when === 'side'
+    ? onDescriptor(underlying, when, () => outer.dispose()) : underlying;
+  assert.equal(outer.draw(placements, packet), when !== 'side');
+  assert.deepEqual(a.trace.draws, when === 'side' ? [[75, 37.5]] : [[75, 37.5], [20, 60]]);
+  if (when !== 'side') {
+    assert.ok(pending);
+    assert.equal(await pending, false);
+    assert.equal(await sibling.fingertipLens.observe(old), false);
+    assert.equal(sibling.draw(placements, controls(old, secondProof, { nowMs: 10000, manualCenter: null })), false);
+    assert.deepEqual(b.trace.draws, []);
+  }
+  assert.equal(await sibling.fingertipLens.observe(stale), nextCalls.includes(2));
+  assert.deepEqual(calls, nextCalls);
+  assert.equal(sibling.draw(placements, controls(stale, secondProof)), true);
+  point(b.canvas.front, ...nextDraw);
+  assert.equal(await sibling.fingertipLens.observe(edge), true);
+  assert.equal(sibling.draw(placements, controls(edge, secondProof, { nowMs: rearmMs })), true);
+  point(b.canvas.front, 75, 37.5);
+});
+
 test('renderer does not read inherited/accessor hooks; only an own data function can veto', t => {
   let reads = 0, verdict = false, gateCalls = 0;
   const getter = { get beforeQualifiedSubmit() { reads++; throw Error('optional hook must not be read'); } };
