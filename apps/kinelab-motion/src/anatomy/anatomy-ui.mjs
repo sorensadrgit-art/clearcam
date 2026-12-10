@@ -55,6 +55,11 @@ function normalize(view) {
     lensMode: choice(LENS, lensMode) ? lensMode : 'off',
     manualCenter: center(own(view, 'manualCenter')),
     appearanceAvailable: own(view, 'appearanceAvailable') !== false,
+    opacityAvailable: own(view, 'opacityAvailable') !== false,
+    revealAvailable: own(view, 'revealAvailable') !== false,
+    splitAvailable: own(view, 'splitAvailable') !== false,
+    manualAvailable: own(view, 'manualAvailable') !== false,
+    statusDetail: typeof own(view, 'statusDetail') === 'string' ? own(view, 'statusDetail') : '',
     fitResetAvailable: own(view, 'fitResetAvailable') !== false,
     fingertipAvailable: own(view, 'fingertipAvailable') !== false,
   };
@@ -74,7 +79,7 @@ function namespace(host, doc) {
 }
 
 /** Mount an opt-in, controlled surface. Actions request changes; only update accepts them. */
-export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
+export function mountAnatomyControls(host, { onAction, compact = false, localOnly = false } = {}) {
   const doc = host.ownerDocument;
   const prefix = namespace(host, doc);
   let state;
@@ -166,7 +171,7 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
     return [id, input];
   }));
   const selected = element('p', enabled);
-  element('p', enabled, 'Educational reference only. Not patient anatomy.', 'note');
+  element('p', enabled, `${localOnly ? 'Local only. ' : ''}Educational reference only. Not patient anatomy.`, 'note');
   const status = element('p', enabled);
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
@@ -184,12 +189,17 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
     return { id, input, reason };
   });
   const opacity = range(body, 'opacity', 'Opacity');
-  const { input: reveal } = select(body, 'reveal', 'Reveal mode', REVEAL);
+  const { row: revealRow, input: reveal } = select(body, 'reveal', 'Reveal mode', REVEAL);
+  const splitOption = Array.from(reveal.children).find(option => option.value === 'split');
+  const revealNote = localOnly && describe(revealRow, reveal, 'reveal', 'Reveal modes or Split are unavailable on this surface or while the lens is active.');
+  const opacityNote = localOnly && describe(opacity.row, opacity.input, 'opacity', 'Opacity is not available on this surface or with the lens off.');
   const split = range(body, 'split', 'Split position');
   const splitNote = describe(split.row, split.input, 'split', 'Choose Split with the lens off to adjust the split position.');
   const { row: lensRow, input: lens } = select(body, 'lens', 'Lens mode', LENS);
   const fingertip = Array.from(lens.children).find(option => option.value === 'fingertip');
+  const manualOption = Array.from(lens.children).find(option => option.value === 'manual');
   const fingertipNote = describe(lensRow, lens, 'fingertip', 'Fingertip tracking is unavailable. Use the manual lens when available.');
+  const lensNote = localOnly && describe(lensRow, lens, 'lens', 'A qualified lens is not available on this surface.');
   const manual = group(body, 'Manual lens');
   const x = range(manual, 'manual-x', 'Manual lens horizontal');
   const y = range(manual, 'manual-y', 'Manual lens vertical');
@@ -201,8 +211,11 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
 
   const anatomy = () => state.enabled && state.mode === 'anatomy';
   const canEditAppearance = () => anatomy() && state.appearanceAvailable;
-  const canSplit = () => canEditAppearance() && state.revealMode === 'split' && state.lensMode === 'off';
-  const canEditCenter = () => canEditAppearance() && state.lensMode !== 'off';
+  const canSetOpacity = () => canEditAppearance() && state.opacityAvailable;
+  const canSetReveal = () => canEditAppearance() && state.revealAvailable;
+  const canSetLens = () => canEditAppearance() && (state.manualAvailable || state.fingertipAvailable);
+  const canSplit = () => canSetReveal() && state.splitAvailable && state.revealMode === 'split' && state.lensMode === 'off';
+  const canEditCenter = () => canSetLens() && state.manualAvailable && state.lensMode !== 'off';
   const canRetry = () => state.enabled && retryable(state.status);
 
   function projectModes() {
@@ -217,7 +230,7 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
     projectModes();
     setText(selected, state.mode === 'motion' ? 'Current display mode: Motion.' : 'Current display mode: Anatomy.');
     setText(status, (anatomy() && state.status === 'ready' && state.revealFallback) ||
-      STATUS[state.enabled ? state.status : 'idle']);
+      (state.enabled && state.statusDetail) || STATUS[state.enabled ? state.status : 'idle']);
     retry.hidden = !canRetry();
     for (const { id, input, reason, project } of layers) {
       input.disabled = !state.availableLayers[id];
@@ -228,7 +241,20 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
     }
     reveal.value = state.revealMode;
     lens.value = state.lensMode;
-    opacity.input.disabled = reveal.disabled = lens.disabled = !state.appearanceAvailable;
+    opacity.input.disabled = !canSetOpacity();
+    reveal.disabled = !canSetReveal();
+    lens.disabled = !canSetLens();
+    splitOption.disabled = !state.splitAvailable;
+    manualOption.disabled = !state.manualAvailable;
+    if (localOnly) {
+      opacityNote.hidden = !opacity.input.disabled;
+      revealNote.hidden = !reveal.disabled && !splitOption.disabled;
+      lensNote.hidden = !lens.disabled;
+      for (const [control, note] of [[reveal, revealNote], [opacity.input, opacityNote]]) {
+        if (note.hidden) control.removeAttribute('aria-describedby');
+        else control.setAttribute('aria-describedby', note.id);
+      }
+    }
     for (const [control, note, unavailable] of [[fingertip, fingertipNote, !state.fingertipAvailable],
       [reset, resetNote, !state.fitResetAvailable]]) {
       control.disabled = unavailable;
@@ -237,10 +263,17 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
       if (unavailable) described.setAttribute('aria-describedby', note.id);
       else described.removeAttribute('aria-describedby');
     }
-    split.input.disabled = !canSplit();
-    splitNote.hidden = canSplit();
-    if (canSplit()) split.input.removeAttribute('aria-describedby');
-    else split.input.setAttribute('aria-describedby', splitNote.id);
+    if (localOnly && lens.disabled) lens.setAttribute('aria-describedby', lensNote.id);
+    const splitUsable = canSplit();
+    split.input.disabled = !splitUsable;
+    splitNote.hidden = splitUsable;
+    if (splitUsable) split.input.removeAttribute('aria-describedby');
+    else {
+      if (localOnly) setText(splitNote, !state.splitAvailable ? 'Split is unavailable on this qualified surface.' :
+        state.lensMode !== 'off' ? 'Turn the lens Off before choosing or adjusting Split.' :
+          'Choose Split to adjust the split position.');
+      split.input.setAttribute('aria-describedby', splitNote.id);
+    }
     manual.hidden = !canEditCenter();
     clear.disabled = state.manualCenter === null;
     setText(manualNote, state.manualCenter ? 'Manual lens point is set.' : 'Manual lens point is not set.');
@@ -307,7 +340,9 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
   }
 
   function trackToggle(control, committed, gate, actionFor, restore) {
-    let origin;
+    let origin, timer;
+    const win = doc.defaultView;
+    if (localOnly) removeListeners.push(() => win?.clearTimeout(timer));
     let rollbackQueued = false;
     const eligible = () => owned(control) && gate() && usable(control);
     function inFlight() {
@@ -337,11 +372,16 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
       // Native input and change can follow a microtask checkpoint. Wait for
       // rendering, when an incomplete activation should no longer be projected.
       const pending = origin;
-      doc.defaultView?.requestAnimationFrame(() => {
+      const reconcile = () => {
         if (origin !== pending) return;
         origin = undefined;
         if (owned(control)) restore();
-      });
+      };
+      if (localOnly) {
+        // Use a one-shot DOM task, not a rendering callback on this detached surface.
+        win?.clearTimeout(timer);
+        timer = win?.setTimeout(reconcile, 0);
+      } else win?.requestAnimationFrame(reconcile);
     }, true);
     watch(control.parentElement, 'click', event => {
       if (event.target !== control && !event.isTrusted) denyOrigin(event);
@@ -478,8 +518,9 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
   for (const [node, choices, type, field] of [[reveal, REVEAL, 'reveal-mode', 'revealMode'], [lens, LENS, 'lens-mode', 'lensMode']]) {
     const restore = () => { node.value = state[field]; };
     restoreSyntheticInput(node, restore);
-    listen(node, 'change', allowed => allowed && canEditAppearance() && choice(choices, node.value) &&
-      (node !== lens || node.value !== 'fingertip' || state.fingertipAvailable) && { type, value: node.value }, restore);
+    listen(node, 'change', allowed => allowed && (node === reveal ? canSetReveal() : canSetLens()) &&
+      choice(choices, node.value) && !Array.from(node.children).find(option => option.value === node.value)?.disabled &&
+      { type, value: node.value }, restore);
   }
   const pointAction = (axis, number) => ({
     type: 'manual-center',
@@ -487,7 +528,7 @@ export function mountAnatomyControls(host, { onAction, compact = false } = {}) {
     value: { ...(state.manualCenter ?? { x: .5, y: .5 }), [axis]: number },
   });
   const ranges = [
-    trackRange(opacity, () => state.opacity, canEditAppearance, value => ({ type: 'opacity', value })),
+    trackRange(opacity, () => state.opacity, canSetOpacity, value => ({ type: 'opacity', value })),
     trackRange(split, () => state.split, canSplit, value => ({ type: 'split', value })),
     trackRange(x, () => state.manualCenter?.x, canEditCenter, value => pointAction('x', value)),
     trackRange(y, () => state.manualCenter?.y, canEditCenter, value => pointAction('y', value)),
