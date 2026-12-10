@@ -11,7 +11,7 @@ const integer = value => Number.isSafeInteger(value) && value >= 0;
 const unit = value => Number.isFinite(value) && value >= 0 && value <= 1;
 const own = (value, key) => value == null ? undefined : ownData(value, key);
 
-function startTick() {
+function readClock() {
   try { return performanceNow?.(); } catch { return NaN; }
 }
 
@@ -24,26 +24,50 @@ function orderedAfter(previous, frame) {
     frame.frameId > previous.frameId && frame.timeMs > previous.timeMs;
 }
 
-// The strongest valid age bound belongs to the admitted stamp, not its
-// newest claim. Retain one anchor without repeatedly rounding its elapsed sum.
-function advanceLifetime(lifetime, clock, callerAge = -Infinity) {
-  if (lifetime.expired || !Number.isFinite(clock) || clock < lifetime.lastClock) return false;
+// The elapsed bound belongs to one stamp, not its winner. Retain one anchor
+// without repeatedly rounding the elapsed sum. The caller-time floor lives
+// on the capture and is independent of this anchor and terminal flag.
+function validSample(priorClock, clock) {
+  return Number.isFinite(clock) && clock >= priorClock;
+}
+
+function advanceLifetime(lifetime, clock, witness = null) {
+  if (lifetime.expired || !validSample(lifetime.lastClock, clock)) return false;
   lifetime.lastClock = clock;
   const anchor = lifetime.anchor;
   const elapsedAge = anchor ? anchor.age + (clock - anchor.at) : -Infinity;
+  const callerAge = witness ? witness.age + (clock - witness.at) : -Infinity;
   if (Math.max(elapsedAge, callerAge) > MAX_AGE_MS) {
     lifetime.expired = true;
     return false;
   }
-  if (callerAge > elapsedAge) lifetime.anchor = { at: clock, age: callerAge };
+  if (callerAge > elapsedAge) lifetime.anchor = witness;
   return true;
 }
 
-function sampleLifetime(binding, lifetime) {
-  const clock = startTick();
+function sampleLifetime(binding, lifetime, attached) {
+  const clock = readClock();
   // The sampled deadline still applies after a same-stamp replacement, but
   // must never be written to a newer stamp admitted by a reentrant callback.
-  return binding.lifetime === lifetime && advanceLifetime(lifetime, clock);
+  return attached() && binding.lifetime === lifetime && advanceLifetime(lifetime, clock);
+}
+
+function acceptCallerClock(binding, { lifetime, clock, priorClock }, nowMs) {
+  if (binding.lifetime !== lifetime || lifetime.expired || nowMs < binding.callerFloor) return false;
+  const age = nowMs - lifetime.frame.timeMs;
+  // A validated caller clock alone can prove expiry. Otherwise require a
+  // usable monotonic sample before this tick can establish a live bound.
+  if (age > MAX_AGE_MS) {
+    binding.callerFloor = nowMs;
+    lifetime.expired = true;
+    return false;
+  }
+  // Compare the start sample to the clock floor captured before callbacks.
+  // If same-stamp reentry already sampled later, count that elapsed time
+  // against this witness rather than dropping it or extending the deadline.
+  if (!validSample(priorClock, clock)) return false;
+  binding.callerFloor = nowMs;
+  return advanceLifetime(lifetime, Math.max(clock, lifetime.lastClock), { at: clock, age });
 }
 
 function brokerPort(broker, owner, video, sessionToken, poseGeneration) {
@@ -52,14 +76,15 @@ function brokerPort(broker, owner, video, sessionToken, poseGeneration) {
     // T16 keys its replacement fence by broker identity. All qualified
     // attachments borrowing this capture input use the very same port.
     const port = Object.freeze({ detectForVideo(video, timeMs, identity) {
-      const result = broker.detectForVideo(video, timeMs, identity);
-      const claim = inFlight.get(identity);
+      const { claim, detect } = inFlight.get(identity);
+      const result = Reflect.apply(detect, broker, [video, timeMs, identity]);
       // Do not intercept ownership: T16 must still receive/dispose the exact
       // returned frame even if an untrusted stamp descriptor throws.
-      try { if (claim) claim.stamp = own(own(result, 'lease'), 'stamp'); } catch { /* No provenance. */ }
+      try { claim.stamp = own(own(result, 'lease'), 'stamp'); } catch { /* No provenance. */ }
       return result;
     } });
-    brokers.set(broker, { port, inFlight, owner, video, sessionToken, poseGeneration, admitted: null, lifetime: null });
+    brokers.set(broker, { port, inFlight, owner, video, sessionToken, poseGeneration,
+      callerFloor: -Infinity, lifetime: null, winner: null });
   }
   const binding = brokers.get(broker);
   return binding.owner === owner && binding.video === video && binding.sessionToken === sessionToken &&
@@ -85,8 +110,10 @@ export function createQualifiedFingertipLens(config, reveal, ready) {
   const { port, inFlight } = binding;
   let latest = null, lastFrame = null;
   let epoch = Symbol();
-  const owns = claim => latest === claim && binding.admitted === claim.frame;
-  const liveClaim = claim => owns(claim) && !binding.lifetime.expired;
+  const owns = claim => claim != null && latest === claim && binding.winner === claim.ticket;
+  const liveClaim = claim => owns(claim) && binding.lifetime === claim.lifetime && !claim.lifetime.expired;
+  const freshClaim = (claim, attached) => liveClaim(claim) && (!claim.lifetime.anchor ||
+    sampleLifetime(binding, claim.lifetime, attached) && liveClaim(claim));
 
   function frameFor(input) {
     if (own(input, 'captureOwner') !== captureOwner) return null;
@@ -97,45 +124,60 @@ export function createQualifiedFingertipLens(config, reveal, ready) {
   }
 
   async function observe(input) {
-    const admitted = binding.admitted, beganIn = epoch;
-    const unchanged = () => binding.admitted === admitted && epoch === beganIn;
+    const winner = binding.winner, beganIn = epoch;
+    const attached = () => epoch === beganIn;
     let claim;
     try {
       const frame = frameFor(input);
-      if (!frame || !unchanged() || !ready() || !unchanged() ||
-          !orderedAfter(admitted, frame) || !orderedAfter(lastFrame, frame)) return false;
-      const lifetime = binding.lifetime;
+      const admissible = () => {
+        const current = binding.lifetime;
+        return attached() && binding.winner === winner && orderedAfter(current?.frame, frame) &&
+          orderedAfter(lastFrame, frame) && binding.callerFloor - frame.timeMs <= MAX_AGE_MS &&
+          !(current?.expired && matchesStamp(current.frame, frame));
+      };
+      // An expired previous stamp doesn't block a new one; only the caller
+      // floor carries across stamps. Resolve callback-bearing B1 lookup
+      // before changing either the local winner or T16's shared request.
+      if (!frame || !admissible() || !ready() || !admissible()) return false;
+      const detect = broker.detectForVideo;
+      if (typeof detect !== 'function' || !admissible()) return false;
+      let lifetime = binding.lifetime;
       if (matchesStamp(lifetime?.frame, frame)) {
-        if (lifetime.expired || lifetime.anchor && !sampleLifetime(binding, lifetime) || !unchanged()) return false;
-      } else binding.lifetime = { frame, anchor: null, lastClock: 0, callerNow: frame.timeMs, expired: false };
+        if (lifetime.anchor && !sampleLifetime(binding, lifetime, attached) || !admissible()) return false;
+      } else binding.lifetime = lifetime = { frame, anchor: null, lastClock: 0, expired: false };
       // The winner changes even at an equal stamp; its capture deadline does
       // not. Rejected packets never enter T16 or take staging ownership.
-      binding.admitted = lastFrame = frame;
-      claim = latest = { frame };
+      lastFrame = frame;
+      binding.winner = Symbol();
+      claim = latest = { ticket: binding.winner, lifetime };
       const identity = Object.freeze({ sessionToken, frameId: frame.frameId });
       const adapter = createHandPoseLease({ broker: port, tracker: {
         detect(args, timeMs) {
           const stamp = claim.stamp;
           if (!liveClaim(claim) || !FRAME.every(key => own(stamp, key) === frame[key]) ||
               !liveClaim(claim) || !ready() || !liveClaim(claim)) return null;
+          const run = tracker.detect;
+          if (typeof run !== 'function' || !freshClaim(claim, attached)) return null;
           claim.body = args.body;
-          return tracker.detect(args, timeMs);
+          return Reflect.apply(run, tracker, [args, timeMs]);
         },
         handsFor(observation) {
           // Use exactly these bounded candidates both for T16's election and
           // for the shared fingertip mapper, never a second provider lookup.
           if (!liveClaim(claim)) return null;
-          return claim.candidates = dataList(tracker.handsFor(observation), 2);
+          const read = tracker.handsFor;
+          if (typeof read !== 'function' || !freshClaim(claim, attached)) return null;
+          const candidates = dataList(Reflect.apply(read, tracker, [observation]), 2);
+          if (!liveClaim(claim)) return null;
+          return claim.candidates = candidates;
         },
       } });
-      inFlight.set(identity, claim);
+      inFlight.set(identity, { claim, detect });
       let pending;
       try { pending = adapter.detectForVideo(video, frame.timeMs, identity); }
       finally { inFlight.delete(identity); claim.stamp = null; }
       const result = await pending;
-      if (!liveClaim(claim) || !result.association || !ready() || !liveClaim(claim)) return false;
-      const currentLifetime = binding.lifetime;
-      if (currentLifetime.anchor && (!sampleLifetime(binding, currentLifetime) || !liveClaim(claim))) return false;
+      if (!liveClaim(claim) || !result.association || !ready() || !freshClaim(claim, attached)) return false;
       claim.result = result;
       return true;
     } catch { return false; }
@@ -144,9 +186,15 @@ export function createQualifiedFingertipLens(config, reveal, ready) {
 
   function invalidate() { latest = null; epoch = Symbol(); }
 
+  function startTick() {
+    const lifetime = binding.lifetime, priorClock = lifetime?.lastClock;
+    return { lifetime, priorClock, claim: latest, winner: binding.winner, turn: epoch, clock: readClock() };
+  }
+
   function draw(input, viewport, started, paint) {
     if (!viewport || !ready()) { invalidate(); return false; }
-    const claim = latest, admitted = binding.admitted, lifetime = binding.lifetime, beganIn = epoch;
+    const { claim, winner, lifetime, turn } = started;
+    const attached = () => epoch === turn;
     let mode, manualCenter, view, radius, shaderProof, opacity, side, nowMs, sameFrame = false;
     try {
       mode = own(input, 'mode');
@@ -164,23 +212,18 @@ export function createQualifiedFingertipLens(config, reveal, ready) {
         const frame = frameFor(own(input, 'frame'));
         nowMs = own(input, 'nowMs');
         side = own(input, 'side');
-        if (latest === claim && epoch === beganIn && binding.admitted === admitted && frame &&
-            orderedAfter(lastFrame, frame) && Number.isFinite(nowMs) && nowMs >= frame.timeMs) {
-          lastFrame = frame;
-          if (matchesStamp(lifetime?.frame, frame) && nowMs >= lifetime.callerNow) {
-            const age = nowMs - frame.timeMs;
-            // Caller-stamped expiry is sufficient even if the monotonic
-            // sample is unusable. A failed sample cannot advance a live bound.
-            if (age > MAX_AGE_MS) lifetime.expired = true;
-            else if (advanceLifetime(lifetime, started, age)) {
-              lifetime.callerNow = nowMs;
-              sameFrame = matchesStamp(claim?.frame, frame);
-            }
+        if (attached() && frame && orderedAfter(lastFrame, frame) && Number.isFinite(nowMs) && nowMs >= frame.timeMs) {
+          if (latest === claim && binding.winner === winner) lastFrame = frame;
+          // Descriptor callbacks may replace the winner. Clock authority
+          // follows only the same authenticated lifetime on a live attachment.
+          if ((side === 'left' || side === 'right') && matchesStamp(lifetime?.frame, frame) &&
+              acceptCallerClock(binding, started, nowMs)) {
+            sameFrame = owns(claim) && claim.lifetime === lifetime;
           }
         }
-        if (!sameFrame && latest === claim) invalidate();
+        if (!sameFrame && attached() && latest === claim) invalidate();
       }
-    } catch { if (latest === claim) invalidate(); return false; }
+    } catch { if (attached() && latest === claim) invalidate(); return false; }
 
     const stage = lens => reveal.update(lens ? { mode: 'lens', lens, opacity, shaderProof } : { mode: 'solid', opacity });
     const manual = () => {
@@ -196,11 +239,11 @@ export function createQualifiedFingertipLens(config, reveal, ready) {
     };
     const result = sameFrame ? claim?.result : null;
     const observation = side === 'left' || side === 'right' ? result?.association?.[side]?.observation : null;
-    const current = () => liveClaim(claim) && lifetime.callerNow === nowMs &&
+    const current = () => liveClaim(claim) && binding.callerFloor === nowMs &&
       isHandPoseLeaseWinner(result, side, observation);
     if (!result || !current()) return manual();
     const fresh = () => {
-      if (sampleLifetime(binding, lifetime)) return true;
+      if (sampleLifetime(binding, lifetime, attached)) return true;
       if (owns(claim)) invalidate();
       return false;
     };

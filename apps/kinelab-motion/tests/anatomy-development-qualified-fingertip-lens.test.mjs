@@ -181,7 +181,8 @@ test('frame, pose generation, owner, side, age, occlusion and ambiguity cannot p
     [9, () => ({}), { ambiguous: false, generation: 5 }],
   ]) {
     Object.assign(c.settings, settings);
-    const frame = c.frame(i, 100 + i);
+    // Keep these later negative controls inside the validated capture clock.
+    const frame = c.frame(i, (i > 6 ? 400 : 100) + i);
     await scene.fingertipLens?.observe(frame);
     assert.equal(scene.draw(placements, controls(frame, proof, tweak(frame))), true);
     point(f.canvas.front, 20, 60);
@@ -464,6 +465,118 @@ test('expiry on a sibling also retires an in-flight claim before it can publish'
   assert.equal(await pending, false);
   assert.equal(candidateReads, 0);
   assert.equal(await original.fingertipLens.observe(frame), false);
+});
+
+for (const shared of [false, true]) test(`authenticated descriptor expiry fences same-stamp settlement (${shared ? 'sibling' : 'local'})`, async t => {
+  const a = fixture(), b = shared ? fixture() : a, c = capture();
+  const original = await attach(a, c), replacement = shared ? await attach(b, c) : original;
+  t.after(() => { original.dispose(); if (shared) replacement.dispose(); });
+  const proof = original.reveal.proveShader('lens', a.gl);
+  const replacementProof = shared ? replacement.reveal.proveShader('lens', b.gl) : proof;
+  const frame = c.frame(), detect = c.config.tracker.detect, handsFor = c.config.tracker.handsFor;
+  assert.equal(await original.fingertipLens.observe(frame), true);
+  assert.equal(original.draw(placements, controls(frame, proof)), true);
+  point(a.canvas.front, 75, 37.5);
+  let release, pending, candidateReads = 0;
+  c.config.tracker.detect = function (...args) {
+    const result = Reflect.apply(detect, this, args);
+    return new Promise(resolve => { release = () => resolve(result); });
+  };
+  c.config.tracker.handsFor = function (...args) { candidateReads++; return Reflect.apply(handsFor, this, args); };
+  const expired = new Proxy(controls(frame, proof, { nowMs: 351 }), { getOwnPropertyDescriptor(target, key) {
+    if (key === 'side') {
+      c.settings.tipX = 0.33;
+      pending = replacement.fingertipLens.observe(frame);
+    }
+    return Reflect.getOwnPropertyDescriptor(target, key);
+  } });
+  assert.equal(original.draw(placements, expired), true);
+  assert.deepEqual(a.trace.draws, [[75, 37.5], [20, 60]]);
+  assert.equal(a.mesh.material, a.borrowed);
+  assert.ok(release);
+  release();
+  assert.equal(await pending, false, 'the same capture lifetime expired even though the winner changed');
+  assert.equal(candidateReads, 0);
+  assert.equal(await replacement.fingertipLens.observe(frame), false);
+  assert.equal(replacement.draw(placements, controls(frame, replacementProof, { manualCenter: null })), false);
+  assert.equal(b.canvas.front, null);
+});
+
+test('validated caller floor survives attachment and stamp changes; stale admissions never touch B1', async t => {
+  const a = fixture(), b = fixture(), c = capture();
+  const original = await attach(a, c), sibling = await attach(b, c);
+  t.after(() => { original.dispose(); sibling.dispose(); });
+  const proof = original.reveal.proveShader('lens', a.gl), siblingProof = sibling.reveal.proveShader('lens', b.gl);
+  const receipts = [], detect = c.config.broker.detectForVideo;
+  c.config.broker.detectForVideo = (...args) => { receipts.push(args[2].frameId); return detect(...args); };
+  const first = c.frame(), stale = c.frame(2, 249), fresh = c.frame(3, 350);
+  assert.equal(await original.fingertipLens.observe(first), true);
+  assert.equal(original.draw(placements, controls(first, proof, { nowMs: 500 })), true);
+  point(a.canvas.front, 20, 60);
+  original.dispose();
+  assert.equal(await sibling.fingertipLens.observe(stale), false);
+  assert.deepEqual(receipts, [1]);
+  assert.equal(sibling.draw(placements, controls(stale, siblingProof)), true);
+  point(b.canvas.front, 20, 60);
+  assert.equal(await sibling.fingertipLens.observe(fresh), true);
+  assert.equal(sibling.draw(placements, controls(fresh, siblingProof)), true);
+  point(b.canvas.front, 20, 60); // Even an admitted frame cannot rewind nowMs to 351.
+  assert.equal(await sibling.fingertipLens.observe(fresh), true);
+  assert.equal(sibling.draw(placements, controls(fresh, siblingProof, { nowMs: 500 })), true);
+  point(b.canvas.front, 75, 37.5);
+  assert.deepEqual(receipts, [1, 3, 3]);
+});
+
+test('callback-obsolete, retired, foreign and malformed ticks cannot advance the capture floor', async t => {
+  const a = fixture(), b = fixture(), c = capture();
+  const original = await attach(a, c), sibling = await attach(b, c);
+  t.after(() => { original.dispose(); sibling.dispose(); });
+  const proof = original.reveal.proveShader('lens', a.gl), siblingProof = sibling.reveal.proveShader('lens', b.gl);
+  const first = c.frame(), fresh = c.frame(2, 400), future = c.frame(3, 401);
+  assert.equal(await original.fingertipLens.observe(first), true);
+  let pending;
+  const obsolete = new Proxy(controls(first, proof, { nowMs: 10000 }), { getOwnPropertyDescriptor(target, key) {
+    if (key === 'side') pending = sibling.fingertipLens.observe(fresh);
+    return Reflect.getOwnPropertyDescriptor(target, key);
+  } });
+  assert.equal(original.draw(placements, obsolete), true);
+  assert.ok(pending);
+  assert.equal(await pending, true);
+  for (const input of [controls(first, proof, { nowMs: 10000 }), controls(fresh, proof, { nowMs: NaN }),
+    controls({ ...fresh, captureOwner: {} }, proof, { nowMs: 10000 }),
+    controls(future, proof, { nowMs: 10000 })]) {
+    assert.equal(original.draw(placements, input), true);
+    assert.equal(sibling.draw(placements, controls(fresh, siblingProof)), true);
+    point(b.canvas.front, 75, 37.5);
+  }
+  assert.equal(await sibling.fingertipLens.observe(future), true);
+  const retired = new Proxy(controls(future, proof, { nowMs: 10000 }), { getOwnPropertyDescriptor(target, key) {
+    if (key === 'side') original.dispose();
+    return Reflect.getOwnPropertyDescriptor(target, key);
+  } });
+  assert.equal(original.draw(placements, retired), false);
+  assert.equal(sibling.draw(placements, controls(future, siblingProof)), true);
+  point(b.canvas.front, 75, 37.5);
+});
+
+test('a caller expiry during B1 method lookup rejects a stale admission before dispatch', async t => {
+  const a = fixture(), b = fixture(), c = capture();
+  const original = await attach(a, c), sibling = await attach(b, c);
+  t.after(() => { original.dispose(); sibling.dispose(); });
+  const proof = original.reveal.proveShader('lens', a.gl);
+  const first = c.frame(), next = c.frame(2, 110);
+  assert.equal(await original.fingertipLens.observe(first), true);
+  const detect = c.config.broker.detectForVideo, calls = [];
+  let painted;
+  Object.defineProperty(c.config.broker, 'detectForVideo', { get() {
+    painted = original.draw(placements, controls(first, proof, { nowMs: 500 }));
+    return function (...args) { calls.push(args[2].frameId); return Reflect.apply(detect, this, args); };
+  } });
+  const admitted = await sibling.fingertipLens.observe(next);
+  assert.equal(painted, true);
+  point(a.canvas.front, 20, 60);
+  assert.deepEqual(calls, [], 'clock validation during lookup must precede the actual B1 call');
+  assert.equal(admitted, false);
 });
 
 test('renderer does not read inherited/accessor hooks; only an own data function can veto', t => {
