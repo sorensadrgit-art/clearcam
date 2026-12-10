@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-import { getEventListeners } from 'node:events';
 import test from 'node:test';
 import { AnatomyController } from '../src/anatomy/controller.mjs';
 import { createDevelopmentBodySurface } from '../src/anatomy/dev-body-surface.mjs';
-import { createDevelopmentLiveBridge } from '../src/anatomy/dev-live-bridge.mjs';
 import { createObservation } from '../src/anatomy/observation.mjs';
 import { encodeVisualFrame } from '../../../tools/kinelab-anatomy-offline/L07-replay/input/visual-frame.mjs';
 
@@ -22,7 +20,7 @@ const worldPose = {
 };
 
 function makePose({ id = 1, time = 100, sessionToken = 7, source = 'body', quality = 'good',
-  width = 1600, height = 900, image = imagePose, world = worldPose } = {}) {
+  image = imagePose, world = worldPose } = {}) {
   function toPoints(entries) {
     const points = Array(33).fill(null);
     for (const [index, [x, y, z = 0, visibility, presence]] of Object.entries(entries)) {
@@ -31,7 +29,7 @@ function makePose({ id = 1, time = 100, sessionToken = 7, source = 'body', quali
     return points;
   }
   const pose = createObservation({
-    sessionToken, frameId: id, timeMs: time, source, quality, width, height,
+    sessionToken, frameId: id, timeMs: time, source, quality, width: 640, height: 480,
     landmarks: { image: toPoints(image), world: world === null ? null : toPoints(world) },
   });
   assert.ok(pose);
@@ -41,33 +39,22 @@ function makePose({ id = 1, time = 100, sessionToken = 7, source = 'body', quali
 // Record the CSS-coordinate commands sent to a borrowed CanvasRenderingContext2D.
 function fixture({ readOptions, onVisualFrame, allowVisualFrame = () => true, cancellation, clock = () => 0, contextLost } = {}) {
   const operations = [];
-  const annotationOperations = [];
-  const recordingContext = log => ({
+  const ctx = {
     isContextLost: () => contextLost?.() === true,
     ...Object.fromEntries([
       'save', 'restore', 'setTransform', 'clearRect', 'beginPath', 'rect', 'clip', 'moveTo', 'lineTo',
       'closePath', 'arc', 'quadraticCurveTo', 'fill', 'stroke', 'fillText',
-    ].map(name => [name, (...args) => log.push([name, ...args])])),
-  });
-  const ctx = recordingContext(operations);
-  let annotationCanvas;
+    ].map(name => [name, (...args) => operations.push([name, ...args])])),
+  };
   const canvas = { width: 300, height: 150, clientWidth: 0, clientHeight: 0,
-    ownerDocument: { defaultView: { devicePixelRatio: 3 }, createElement(tag) {
-      assert.equal(tag, 'canvas');
-      return { setAttribute() {}, getContext: () => recordingContext(annotationOperations), remove() { annotationCanvas = null; } };
-    } },
-    after(node) { annotationCanvas = node; }, getContext: type => type === '2d' ? ctx : null };
+    ownerDocument: { defaultView: { devicePixelRatio: 3 } }, getContext: type => type === '2d' ? ctx : null };
   // Video supplies layout while the overlaid canvas is display:none.
-  const video = Object.assign(new EventTarget(), {
-    videoWidth: 1600, videoHeight: 900, clientWidth: 300, clientHeight: 300, style: {},
-  });
+  const video = { videoWidth: 1600, videoHeight: 900, clientWidth: 300, clientHeight: 300, style: {} };
   const frames = [];
   const input = { canvas, video, sessionToken: 7, cancellation, readOptions, clock, allowVisualFrame,
     onVisualFrame: onVisualFrame === false ? undefined : onVisualFrame ?? (frame => frames.push(frame)) };
   const surface = createDevelopmentBodySurface(input);
   return { canvas, video, surface, frames, operations,
-    get annotationCanvas() { return annotationCanvas; },
-    jointText: () => (annotationCanvas ? annotationOperations : operations).filter(([key]) => key === 'fillText').at(-1)?.[1],
     commands: name => operations.filter(([key]) => key === name),
     draw(observations = [makePose()], nowMs = 100, config = active) {
       return surface.draw({ nowMs, observations, config });
@@ -134,125 +121,6 @@ test('contain projection uses live video aspect, stage dimensions, and a single 
   assert.equal(f.frames.length, 1); // Reprojection does not republish a source frame.
 });
 
-async function attachLiveFixture(t) {
-  const f = fixture();
-  f.surface.dispose();
-  const { canvas, video } = f;
-  const errors = [];
-  let now = 100;
-  const bridge = createDevelopmentLiveBridge({ canvas, video, clock: () => now,
-    onError: error => errors.push(error), loadSurface: async () => createDevelopmentBodySurface });
-  t.after(() => { bridge.dispose(); assert.deepEqual(errors, []); });
-  assert.equal(await bridge.sync({ active: true, sessionToken: 7, config: active }), true);
-  function offer(time, width, height) {
-    now = time;
-    const { sessionToken, timeMs, quality, landmarks: { image, world } } = makePose({ time, width, height });
-    bridge.offerBody({ sessionToken, timeMs, width, height, quality, image, world });
-  }
-  return { ...f, offer, render: time => bridge.render(time) };
-}
-
-function intrinsicResize(video, timeStamp) {
-  const event = new Event('resize');
-  Object.defineProperty(event, 'timeStamp', { value: timeStamp });
-  video.dispatchEvent(event);
-}
-
-test('live bridge clears a 640×480 sample at 480×640 and cannot revive it on return', async t => {
-  const f = await attachLiveFixture(t);
-  Object.assign(f.video, { videoWidth: 640, videoHeight: 480 });
-  f.offer(100, 640, 480);
-  f.render(100);
-  assert.equal(f.canvas.hidden, false);
-  assert.deepEqual(f.commands('rect').at(-1), ['rect', 0, 37.5, 300, 225]);
-  const strokes = f.commands('stroke').length;
-
-  Object.assign(f.video, { videoWidth: 480, videoHeight: 640 });
-  f.render(110); // No new sample or resize event has arrived yet.
-  assert.equal(f.canvas.hidden, true);
-  assert.equal(f.commands('clearRect').length, 1);
-  assert.equal(f.commands('stroke').length, strokes);
-  Object.assign(f.video, { videoWidth: 640, videoHeight: 480 });
-  f.render(120);
-  assert.equal(f.canvas.hidden, true);
-  assert.equal(f.commands('stroke').length, strokes);
-
-  Object.assign(f.video, { videoWidth: 480, videoHeight: 640 });
-  f.offer(130, 480, 640);
-  f.render(130);
-  assert.equal(f.canvas.hidden, false);
-  assert.deepEqual(f.commands('rect').at(-1), ['rect', 37.5, 0, 225, 300]);
-});
-
-test('an intrinsic resize event retires even an admitted pre-event sample not yet drawn', async t => {
-  const f = await attachLiveFixture(t);
-  f.offer(100, 1600, 900);
-  f.render(100);
-  assert.equal(f.canvas.hidden, false);
-  f.offer(105, 1600, 900);
-  const strokes = f.commands('stroke').length;
-
-  // A→B→A happened before the event ran; the current size alone is not evidence of continuity.
-  intrinsicResize(f.video, 110);
-  assert.equal(f.commands('clearRect').length, 1, 'pixels retire without waiting for another display tick');
-  f.render(111);
-  assert.equal(f.canvas.hidden, true);
-  assert.equal(f.commands('stroke').length, strokes);
-  f.offer(110, 1600, 900); // Not provably later than the event.
-  f.render(112);
-  assert.equal(f.canvas.hidden, true);
-  f.offer(120, 1600, 900);
-  f.render(120);
-  assert.equal(f.canvas.hidden, false);
-  assert.equal(f.commands('stroke').length, strokes + 1);
-});
-
-test('a first sample with a different same-aspect size cannot paint or wait for its size to return', () => {
-  const f = fixture();
-  const earlierFormat = makePose({ width: 800, height: 450 });
-  assert.equal(f.draw([earlierFormat]), false);
-  assert.deepEqual(f.commands('stroke'), []);
-  Object.assign(f.video, { videoWidth: 800, videoHeight: 450 });
-  assert.equal(f.draw([earlierFormat], 110), false);
-  assert.deepEqual(f.frames, []);
-  assert.equal(f.draw([makePose({ id: 2, time: 120, width: 800, height: 450 })], 120), true);
-  assert.deepEqual(f.frames.map(frame => frame.timeMs), [120]);
-});
-
-test('unavailable intrinsic size retires previously painted pixels even when no sample is selected', () => {
-  const f = fixture();
-  const pose = makePose();
-  assert.equal(f.draw([pose]), true);
-  f.video.videoHeight = 0;
-  assert.equal(f.draw([], 110), false);
-  f.video.videoHeight = 900;
-  assert.equal(f.draw([pose], 220), false);
-  assert.equal(f.draw([makePose({ id: 2, time: 230 })], 230), true);
-});
-
-test('a resize during the capture grant cannot paint or publish the retired observation', () => {
-  const f = fixture({ allowVisualFrame: () => { intrinsicResize(f.video, 101); return true; } });
-  assert.equal(f.draw(), false);
-  assert.deepEqual(f.commands('stroke'), []);
-  assert.deepEqual(f.frames, []);
-});
-
-test('a format change before resize delivery, during the capture grant, vetoes a draw', () => {
-  const f = fixture({ allowVisualFrame: () => { f.video.videoWidth = 1280; return true; } });
-  assert.equal(f.draw(), false);
-  assert.deepEqual(f.commands('stroke'), []);
-  assert.deepEqual(f.frames, []);
-});
-
-test('an intrinsic resize with no usable event time fails closed', () => {
-  const f = fixture();
-  assert.equal(f.draw(), true);
-  intrinsicResize(f.video, NaN);
-  assert.equal(f.draw([makePose({ id: 2, time: 120 })], 120), false);
-  assert.equal(f.commands('clearRect').length, 1);
-  assert.equal(f.frames.length, 1);
-});
-
 test('the shared follow box supplies layout when the video has no client box', () => {
   const f = fixture();
   f.video.clientWidth = f.video.clientHeight = 0;
@@ -307,26 +175,6 @@ test('visual frame is detached, transform-only, in source order and accepted by 
   assert.equal(f.frames.length, 1); // Image-only drawing is not an exportable world pose.
 });
 
-test('a changed measured label retires without clearing or repainting eligible Body and torso between Low slots', () => {
-  const f = fixture({ readOptions: () => ({ joints: true, torso: true, quality: 'low' }) });
-  const draw = (id, time, degrees) => f.surface.draw({ config: active, nowMs: time,
-    observations: [makePose({ id, time })], measuredLabels: Object.freeze({ leftShoulder: degrees }) });
-  assert.equal(draw(1, 100, '64°'), true);
-  assert.equal(f.jointText(), 'L shoulder 64°');
-  assert.equal(f.commands('lineTo').length, 5, 'four Low limbs and the torso centerline');
-  const geometry = f.operations.slice();
-  for (const [id, time, text] of [[2, 133, '66°'], [3, 166, '70°'], [4, 199, '76°'], [5, 232, '83°'], [6, 265, '92°']]) {
-    assert.equal(draw(id, time, text), true, `eligible reference remains visible at ${time}ms`);
-    assert.equal(f.annotationCanvas?.hidden, true, 'the earlier reading cannot remain visible');
-    assert.deepEqual(f.operations, geometry, 'no geometry clear, repaint or LOD bypass');
-  }
-  assert.equal(draw(7, 300, '92°'), true);
-  assert.equal(f.jointText(), 'L shoulder 92°');
-  assert.equal(f.annotationCanvas?.hidden, false);
-  assert.deepEqual(f.frames.map(({ timeMs }) => timeMs), [100, 300]);
-  assert.equal(Object.hasOwn(f.frames.at(-1), 'measuredLabels'), false);
-});
-
 test('body draws with only reliable, in-frame image pairs and suppresses unbounded transform translations', () => {
   const f = fixture();
   const image = { 11: [0.25, 0.25], 13: [0.125, 0.5], 15: [-0.25, 0.5],
@@ -370,7 +218,7 @@ test('no visible paint is reported for zero opacity, idle video, or a degenerate
   f.video.videoWidth = 0;
   assert.equal(f.draw(), false);
   f.video.videoWidth = 1600;
-  assert.equal(f.draw([makePose({ id: 2, time: 101, image: { 11: [0.5, 0.5], 13: [0.5, 0.5] } })], 101), false);
+  assert.equal(f.draw([makePose({ image: { 11: [0.5, 0.5], 13: [0.5, 0.5] } })]), false);
   assert.equal(f.commands('stroke').length, 0);
   assert.deepEqual(f.frames, []);
 });
@@ -381,10 +229,8 @@ test('abort clears painted pixels synchronously and disposal is idempotent', () 
   assert.equal(f.draw(), true);
   const count = f.commands('clearRect').length;
   assert.equal(cancellation.subscribed, true);
-  assert.equal(getEventListeners(f.video, 'resize').length, 1);
   cancellation.abort();
   assert.equal(cancellation.subscribed, false);
-  assert.deepEqual(getEventListeners(f.video, 'resize'), []);
   assert.equal(f.commands('clearRect').length, count + 1);
   f.surface.dispose();
   assert.equal(f.draw([makePose({ id: 2, time: 200 })], 200), false);

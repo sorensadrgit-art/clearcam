@@ -1,8 +1,6 @@
 // Grading core retained from L06-study/input/quiz-engine.mjs.
 import { DEVELOPMENT_CATALOG } from './catalog.mjs';
 import { projectDevelopmentSchematic } from './neuro-schematic.mjs';
-import { isStudyId, isStudyText, studyDataField, studyFields, studyLabelKey, studyList, studyRefs } from './study-content-fields.mjs';
-import { fitStudyCue } from './study-cue.mjs';
 
 const hasText = (value) => typeof value === 'string' && value.trim() !== '';
 const isId = (value) => hasText(value) && value.trim() === value;
@@ -111,7 +109,7 @@ const names = new Map(DEVELOPMENT_CATALOG.map(({ id, name }) => [id, name]));
 const question = (id, structureId, textPrompt, options, feedback) => {
   const ids = ['a', 'b', 'c'];
   return {
-    id, structureId, focusId: structureId, prompt: 'Which structure matches the cue?', textPrompt, feedback,
+    id, structureId, prompt: 'Which structure matches the cue?', textPrompt, feedback,
     choices: options.map((option, index) => ({ id: ids[index], text: names.get(option) })),
     correctChoiceId: ids[options.indexOf(structureId)],
   };
@@ -134,55 +132,10 @@ const questions = [
     ['fixture-crown-junction', 'fixture-east-terminal', 'fixture-east-gate'],
     'The east branch ends here, after its triangular node.'),
 ];
+const targetByQuestion = new Map(questions.map(({ id, structureId }) => [id, structureId]));
 
 export function createDevelopmentPractical() {
-  return createPractical(questions, new Set(names.keys()), projectDevelopmentSchematic);
-}
-
-// The attribution check is release-local. Only the released catalog supplies
-// answer labels, while keys and focus IDs stay inside each practical instance.
-export function prepareStudyPractical(input, catalog, project, attributionOf, structureCredits) {
-  const rows = studyList(input, 1, 32);
-  if (!rows) return null;
-  const records = new Map(catalog.map((row) => [row.id, row]));
-  const ids = new Set();
-  const questions = [];
-  for (const entry of rows) {
-    const id = studyDataField(entry, 'id');
-    if (!isStudyId(id) || ids.has(id)) return null;
-    const itemCredit = attributionOf(entry);
-    const row = studyFields(entry, ['id', 'kind', 'focusId', 'prompt', 'textPrompt', 'choices', 'correctChoiceId',
-      'feedback', 'sourceRefs', 'license']);
-    if (!itemCredit || !row || !isStudyText(row.prompt, 512) || !isStudyText(row.textPrompt, 512) || !isStudyText(row.feedback)) return null;
-    // A visual item still requires an actual, validated linked mesh and its
-    // approved text cue. A difficult projection isn't invalid source geometry.
-    if (row.kind === 'identification' ? row.focusId !== row.correctChoiceId || !records.get(row.focusId)?.meshId
-      : row.kind !== 'function' || row.focusId !== null) return null;
-    const choices = studyRefs(row.choices, records, 2, 6);
-    if (!choices?.includes(row.correctChoiceId)) return null;
-    const labels = choices.map((id) => records.get(id).name);
-    if (new Set(labels.map(studyLabelKey)).size !== labels.length) return null;
-    const note = records.get(row.correctChoiceId).clinicalNote;
-    ids.add(row.id);
-    questions.push({
-      id: row.id, structureId: row.correctChoiceId, focusId: row.focusId,
-      prompt: row.prompt, textPrompt: row.textPrompt,
-      choices: labels.map((text, i) => ({ id: String(i + 1), text })),
-      correctChoiceId: String(choices.indexOf(row.correctChoiceId) + 1),
-      feedback: row.feedback + (note ? ` Learning note: ${note}` : ''),
-      attribution: Object.freeze({ item: itemCredit, note: note ? structureCredits.get(row.correctChoiceId).description : null,
-        geometry: row.focusId ? structureCredits.get(row.focusId).geometry : null }),
-    });
-  }
-  const structureIds = new Set(records.keys());
-  return () => createPractical(questions, structureIds, project, true);
-}
-
-const TEXT_ONLY_CUE = Object.freeze({ kind: 'text-only' });
-
-function createPractical(questions, structureIds, project, focusOverlay = false) {
-  const quiz = createQuiz({ questions, seed: 0x4b4c, structureIds });
-  const byId = new Map(questions.map((question) => [question.id, question]));
+  const quiz = createQuiz({ questions, seed: 0x4b4c, structureIds: new Set(names.keys()) });
   let active = null;
   return Object.freeze({
     next() {
@@ -192,23 +145,16 @@ function createPractical(questions, structureIds, project, focusOverlay = false)
     },
     preview(view) {
       if (!view || view !== active) return null;
-      const target = byId.get(view.id).focusId;
-      if (target === null) return null;
-      const front = project({
+      const scene = projectDevelopmentSchematic({
         yaw: 0, pitch: 0,
-        highlightedId: target,
-        dimUnmarked: !focusOverlay,
+        highlightedId: targetByQuestion.get(view.id),
+        dimUnmarked: true,
       });
-      const scene = focusOverlay ? fitStudyCue(front) : front;
-      if (!scene) return TEXT_ONLY_CUE;
       // The mark is a visual cue, not catalog metadata or a grading key.
-      return { ...scene, focusOverlay, items: scene.items.map(({ id, ...shape }) => shape) };
+      return { ...scene, items: scene.items.map(({ id, ...shape }) => shape) };
     },
     answer: quiz.answer,
-    reveal() {
-      const result = quiz.reveal();
-      return result && focusOverlay ? Object.freeze({ ...result, attribution: byId.get(active.id).attribution }) : result;
-    },
+    reveal: quiz.reveal,
     score: quiz.score,
     reset() { active = null; quiz.reset(); },
   });

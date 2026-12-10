@@ -80,7 +80,6 @@
 .dev-study .dev-study__orbit:active { cursor: grabbing; }
 .dev-study .dev-study__link { stroke: #a9bcce; stroke-width: 2.5; stroke-linecap: round; }
 .dev-study .dev-study__facet { stroke: #091828; stroke-width: 1.15; stroke-linejoin: round; }
-.dev-study .dev-study__cue-target .dev-study__facet { stroke: #e3f0fa; stroke-width: 1.6; }
 .dev-study .dev-study__mark { stroke: #f5fbff; stroke-width: 2.3; stroke-dasharray: 5 4; }
 .dev-study :is(.dev-study__link, .dev-study__facet, .dev-study__mark) { vector-effect: non-scaling-stroke; }
 .dev-study .dev-study__viewpoint { margin-block-start: .6rem; font-variant-numeric: tabular-nums; }
@@ -113,22 +112,9 @@
 .dev-study summary { min-block-size: 2.75rem; padding-block: .55rem; font-weight: 700; cursor: pointer; }
 .dev-study .dev-study__text-map ul { margin-block-end: 0; padding-inline-start: 1.4rem; }
 .dev-study .dev-study__text-map li + li { margin-block-start: .45rem; }
-.dev-study .dev-study__credits { padding-inline: .6rem; border-inline-start: 2px solid var(--study-line); }
-.dev-study .dev-study__credits ul { margin-block: 0 .4rem; padding-inline-start: 1.4rem; }
 
 .dev-study .dev-study__practical { inline-size: 100%; max-inline-size: 52rem; }
 .dev-study .dev-study__practical figure { inline-size: 100%; max-inline-size: 30rem; }
-.dev-study .dev-study__release-practical { container: study-practical / inline-size; }
-.dev-study .dev-study__release-practical figure { max-inline-size: max(204px, 30rem); }
-/* The serialized cue is checked for a 200px effective plot. Do not show an
-   inadequate view if the container is narrower (or unsupported). The markup
-   defaults to text if this stylesheet itself is missing. */
-@container study-practical (min-width: 204px) {
-  .dev-study .dev-study__release-practical .dev-study__small-cue { display: none; }
-  .dev-study .dev-study__release-practical figure.dev-study__responsive-cue:not([hidden]) { display: grid !important; }
-  .dev-study .dev-study__release-practical label.dev-study__responsive-cue:not([hidden]) { display: flex !important; }
-  .dev-study .dev-study__release-practical span.dev-study__responsive-cue:not([hidden]) { display: inline !important; }
-}
 .dev-study :is(.dev-study__mode, .dev-study__answer) { display: flex; align-items: center; gap: .65rem; min-block-size: 2.75rem; cursor: pointer; }
 .dev-study .dev-study__mode { justify-self: start; }
 .dev-study :is(input[type='radio'], input[type='checkbox']) { flex: none; inline-size: 1.125rem; block-size: 1.125rem; margin: 0; accent-color: var(--study-accent); }
