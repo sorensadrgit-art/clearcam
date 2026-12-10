@@ -16,6 +16,8 @@ const SCENE_FIELDS = ['origin', 'fetch', 'manifest', 'reviewedAssets', 'createTh
 const PACK_FIELDS = ['id', 'path', 'sha256', 'bytes', 'metersPerUnit', 'side', 'parent', 'lod', 'source', 'license'];
 const MIN_NORMAL_F32 = 2 ** -126;
 const LEASE_CAMERA_Z = 1000; // T11's orthographic camera position.
+const LEASE_NEAR = 0.1, LEASE_FAR = 2000; // Three r160 defaults used by T11.
+const F32_ROUNDOFF_MARGIN = 2 ** -20; // 16 binary32 unit roundoffs.
 const EMPTY = Object.freeze([]);
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const isId = value => typeof value === 'string' && value.trim() === value && ID.test(value);
@@ -163,13 +165,67 @@ function solveHands(candidates, rig, body, nowMs, view, side) {
 
 const hasFit = fit => fit && (fit.scale !== 1 || fit.offsetXCssPx !== 0 || fit.offsetYCssPx !== 0);
 
+function pivotRig(raw, dimension) {
+  try {
+    const pivot = dataList(field(raw, 'pivot'), 3);
+    return pivot?.length === 3 && pivot.every(Number.isFinite) ? {
+      pivot, unit: field(raw, 'unit'), axes: field(raw, 'axes'), [dimension]: field(raw, dimension),
+    } : null;
+  } catch { return null; }
+}
+
 function fittedHead(base, fit) {
-  if (!hasFit(fit)) return base; // Preserve the exact T13 path, including legacy authored fit.
-  return {
-    inputConvention: field(base, 'inputConvention'), model: field(base, 'model'),
-    anchorIndex: field(base, 'anchorIndex'), spanIndices: field(base, 'spanIndices'),
-    scale: fit.scale, offsetX: fit.offsetXCssPx, offsetY: fit.offsetYCssPx,
-  };
+  // Give the solver and witness the very same authored pivot. Do not use this
+  // snapshot on the neutral path, which must retain the exact legacy solve.
+  try {
+    return {
+      inputConvention: field(base, 'inputConvention'), model: pivotRig(field(base, 'model'), 'spanM'),
+      anchorIndex: field(base, 'anchorIndex'), spanIndices: field(base, 'spanIndices'),
+      scale: fit.scale, offsetX: fit.offsetXCssPx, offsetY: fit.offsetYCssPx,
+    };
+  } catch { return null; }
+}
+
+function hingeTarget(headMatrix, [x, y, z], { width, height }) {
+  // The hinge is fixed by the local rotation. Its intended y-up CSS position
+  // comes from the Head alone, not from the composed matrix being checked.
+  return [headMatrix[0] * x + headMatrix[1] * y + headMatrix[2] * z + (headMatrix[3] + width / 2),
+    headMatrix[4] * x + headMatrix[5] * y + headMatrix[6] * z + (headMatrix[7] - height / 2)];
+}
+
+function stableFittedHead(matrix, units, pivot, target, { width, height }) {
+  const f32 = Math.fround;
+  const uploads = value => Number.isFinite(value) && (value === 0 || Math.abs(value) >= MIN_NORMAL_F32);
+  const vertex = pivot.map(meters => f32(meters / units));
+  if (!vertex.every(uploads)) return false;
+  const half = [width / 2, height / 2];
+  const lease = [half[0], -half[1], -LEASE_CAMERA_Z];
+  const scales = [2 / width, 2 / height, -2 / (LEASE_FAR - LEASE_NEAR)].map(f32);
+  const biases = [-1, 1, f32(-(LEASE_FAR + LEASE_NEAR) / (LEASE_FAR - LEASE_NEAR))];
+  const cssError = [];
+  for (let axis = 0; axis < 3; axis++) {
+    const i = axis * 4;
+    // r160 composes the asset scale and lease/camera translation before upload.
+    const linear = matrix.slice(i, i + 3).map(value => f32(value * units));
+    if (!linear.every(uploads)) return false;
+    const translation = f32(matrix[i + 3] + lease[axis]);
+    const terms = linear.map((value, j) => value * vertex[j]);
+    const magnitude = terms.reduce((sum, value) => sum + Math.abs(value), 1 + Math.abs(translation));
+    if (!finite32(magnitude)) return false; // Includes intermediate GPU overflow.
+    const eye = terms.reduce((sum, value) => sum + value, translation);
+    const eyeError = F32_ROUNDOFF_MARGIN * magnitude;
+    const scale = scales[axis], bias = biases[axis];
+    const clip = scale * eye + bias;
+    // Bound staged or fused multiplication/addition in the dot and projection.
+    const clipError = Math.abs(scale) * eyeError + F32_ROUNDOFF_MARGIN *
+      (1 + Math.abs(bias) + Math.abs(scale) * (Math.abs(eye) + eyeError));
+    if (axis === 2) {
+      if (!(clip - clipError > -1 && clip + clipError < 1)) return false;
+    } else {
+      cssError.push(Math.abs((clip - bias) * half[axis] - target[axis]) + clipError * half[axis]);
+    }
+  }
+  return Math.hypot(...cssError) <= 1;
 }
 
 function placementProjection({ sourceWidth, sourceHeight, width, height, fit, mirrored }) {
@@ -348,23 +404,37 @@ function ownedSurface({ scene, cancellation, slots, sessionToken, readViewport, 
       let projection;
       const project = () => projection ??= placementProjection(view);
       const placements = [];
-      const push = (slot, matrix) => {
-        if (usableMatrix(matrix, view, slot.units)) placements.push({ id: slot.assetId, matrix });
+      const push = (slot, matrix, pivot, target) => {
+        if (usableMatrix(matrix, view, slot.units) && (!pivot || stableFittedHead(matrix, slot.units, pivot, target, view))) {
+          placements.push({ id: slot.assetId, matrix });
+        }
       };
 
       if (face && active.some(slot => slot.layer !== 'hands')) {
         const pose = readEvidence(head.authoredPoseFor, authoredPose, face);
         if (!live()) return hide();
         if (pose) {
+          const headFit = visualFit?.head;
+          const adjusting = hasFit(headFit);
+          const fitInput = adjusting ? fittedHead(head.fit, headFit) : head.fit;
           const source = { observation: face, sessionToken, nowMs, poseFor: () => pose };
-          const solved = solveHeadTransform(source, fittedHead(head.fit, visualFit?.head), project());
+          const solved = solveHeadTransform(source, fitInput, project());
           if (!live()) return hide();
-          if (solved.visible) for (const slot of active) {
-            if (slot.layer === 'hands') continue;
-            if (slot.layer === 'jaw') {
-              const jaw = solveJaw(pose.jawOpen, head.jaw);
-              if (jaw.visible) push(slot, compose(solved.matrix, jaw.matrix));
-            } else push(slot, solved.matrix);
+          if (solved.visible) {
+            const anchor = adjusting && project().imageToDisplay(face.landmarks.image[fitInput.anchorIndex]);
+            const target = anchor && [anchor.x + headFit.offsetXCssPx, -anchor.y - headFit.offsetYCssPx];
+            if (!adjusting || target) for (const slot of active) {
+              if (slot.layer === 'hands') continue;
+              if (slot.layer === 'jaw') {
+                const rig = adjusting ? pivotRig(head.jaw, 'maxOpenRadians') : head.jaw;
+                const jaw = solveJaw(pose.jawOpen, rig);
+                if (!jaw.visible) continue;
+                const matrix = compose(solved.matrix, jaw.matrix);
+                if (adjusting) push(slot, matrix, rig.pivot, hingeTarget(solved.matrix, rig.pivot, view));
+                else push(slot, matrix);
+              } else if (adjusting) push(slot, solved.matrix, fitInput.model.pivot, target);
+              else push(slot, solved.matrix);
+            }
           }
         }
       }

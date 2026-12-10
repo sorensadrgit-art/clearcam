@@ -412,6 +412,77 @@ test('opted-in fit updates and resets submitted Head and articulated Hand transf
   assert.equal(h.calls.reads.length, 5, 'fit and reset never reload an asset');
 });
 
+test('nonneutral Head fit clears the independent rolled-pivot case whose 2 CSS px offset rounds away', async t => {
+  const h = setup(t);
+  const pivot = [0, 2 ** 20, 0];
+  h.options.fitCameraKey = 'fixture-camera-a';
+  h.options.mappings = [MAPPINGS[0]];
+  h.options.head.fit = { ...FIT, model: { ...FIT.model, pivot } };
+  assert.equal(await h.attach(), true);
+  h.offer(bodyAt(1), [h.face(1, undefined, [point(0.5, 0.625), FACE[1], FACE[2]])]);
+  const neutral = h.calls.draws.at(-1);
+  const row = markers(neutral, SKULL, pivot, [128, 120, 0]);
+  const eyeX = row.matrix[3] + neutral.center[0];
+  const product = Math.fround(row.matrix[1] * row.units) * Math.fround(pivot[1] / row.units);
+  assert.equal(eyeX, 201326720);
+  for (const term of [product, Math.fround(product)]) {
+    assert.equal(Math.fround(term + Math.fround(eyeX)), 128);
+    assert.equal(Math.fround(term + Math.fround(eyeX + 2)), 128);
+  }
+  const fit = h.surface.fit;
+  assert.equal(fit.apply('head', { offsetXCssPx: 2 }, fit.ticket()), true);
+  h.controller.render(100);
+  assert.deepEqual(h.calls.front, [], 'inspect the current buffer after clear, not the previous draw');
+  assert.equal(h.calls.draws.length, 1, 'no unsafe replacement is submitted');
+  assert.equal(fit.reset(fit.ticket()), true);
+  h.controller.render(100);
+  assert.deepEqual(h.calls.front, [SKULL]);
+  assert.deepEqual(h.calls.draws.at(-1), neutral); // Legacy matrix, including signed zero.
+});
+
+test('fitted jaw checks its own hinge in asset units without hiding an independently safe Head', async t => {
+  const h = setup(t);
+  const hinge = [0.5, 0.0625, 0.03125];
+  const units = 1e-39;
+  h.options.fitCameraKey = 'fixture-camera-a';
+  h.options.head.jaw = { ...HINGE, pivot: hinge };
+  for (const rows of [h.scene.manifest.assets, h.scene.reviewedAssets]) {
+    rows.find(row => row.id === JAW).metersPerUnit = units;
+  }
+  assert.equal(await h.attach(), true);
+  h.offer(bodyAt(1), [h.face(1)]);
+  const neutral = h.calls.draws.at(-1);
+  assert.deepEqual(h.calls.front, [SKULL, JAW]);
+  assert.ok(Number.isFinite(Math.fround(FIT.model.pivot[0] / units)), 'the rigid pivot alone would pass');
+  assert.equal(Math.fround(hinge[0] / units), Infinity, 'the articulated asset vertex cannot upload');
+  const fit = h.surface.fit;
+  assert.equal(fit.apply('head', { offsetXCssPx: 12 }, fit.ticket()), true);
+  h.controller.render(100);
+  assert.deepEqual(h.calls.front, [SKULL]);
+  markers(h.calls.draws.at(-1), SKULL, FIT.model.pivot, [116, 120, 0]);
+  assert.equal(fit.reset(fit.ticket()), true);
+  h.controller.render(100);
+  assert.deepEqual(h.calls.draws.at(-1), neutral);
+});
+
+test('ordinary fitted jaw preserves hinge and articulation through asset units, mirror and DPR', async t => {
+  const h = setup(t);
+  h.options.fitCameraKey = 'fixture-camera-a';
+  h.options.readViewport = () => ({ ...VIEW, mirrored: true, dpr: 2 });
+  for (const rows of [h.scene.manifest.assets, h.scene.reviewedAssets]) {
+    rows.find(row => row.id === JAW).metersPerUnit = 0.001;
+  }
+  assert.equal(await h.attach(), true);
+  const fit = h.surface.fit;
+  assert.equal(fit.apply('head', { scale: 1.5, offsetXCssPx: 12, offsetYCssPx: -8 }, fit.ticket()), true);
+  h.offer(bodyAt(1), [h.face(1)]);
+  const draw = h.calls.draws.at(-1);
+  assert.deepEqual(h.calls.front, [SKULL, JAW]);
+  markers(draw, SKULL, FIT.model.pivot, [164, 112, 0]);
+  markers(draw, JAW, [125, 62.5, 31.25], [182, 112, 9]);
+  markers(draw, JAW, [125, 187.5, 31.25], [182, 112, 45]);
+});
+
 test('Hand fit clears a link whose otherwise valid neutral pivot loses the fitted offset in Float32', async t => {
   const h = setup(t);
   h.options.fitCameraKey = 'fixture-camera-a';
