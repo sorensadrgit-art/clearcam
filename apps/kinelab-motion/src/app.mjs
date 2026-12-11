@@ -47,6 +47,7 @@ import { offlineSessionFrames, stripRawAngles } from './sessions/offline-analysi
 import { compareSessions } from './sessions/session-compare.mjs';
 import { defaultAudioSynthesizer } from './integrations/audio-cues.mjs';
 import { defaultVideoStore } from './sessions/video-store.mjs';
+import { readAnatomySurfaceAuthorization } from './anatomy/preview-gate.mjs';
 
 const el = id => document.getElementById(id);
 
@@ -318,11 +319,10 @@ let anatomyTimingOverlay = null;
 let unwatchAnatomyDevCamera = null;
 let anatomyStageEpoch = 0;
 let replayStageEpoch = 0;
-// Only the opt-in loopback server can mark the entry. Neither persisted settings
-// nor query strings/fragments can load this development surface.
-const anatomyDevPage = globalThis.location?.protocol === 'http:' &&
-  globalThis.location.hostname === '127.0.0.1' && window.top === window &&
-  document.head?.querySelector('meta[name="kinelab-anatomy-dev"][content="local-preview-v1"]') != null;
+// Only an authorized entry can mark the page: the opt-in loopback server, or
+// the dedicated HTTPS cloud preview build on its allowlisted hosts. Neither
+// persisted settings nor query strings/fragments can load this surface.
+const anatomyDevPage = readAnatomySurfaceAuthorization();
 
 // A source stamp may be slightly ahead of the readback clock. Do not turn
 // an unobserved interval into a zero or discard the underlying Motion attempt.
@@ -1946,5 +1946,5 @@ if (anatomyDevPage && nodes.stage && nodes.anatomyCanvas && nodes.video) {
     });
     anatomyBridge = anatomyDevPreview;
     syncAnatomy();
-  }).catch(() => reportAnatomyError('Could not mount local development controls'));
+  }).catch(() => reportAnatomyError('Could not mount Anatomy development controls'));
 }

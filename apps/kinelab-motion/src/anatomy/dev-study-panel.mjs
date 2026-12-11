@@ -10,8 +10,8 @@ const REFERENCE_RECOVERY = new Map([
   ['geometry', 'Required geometry is missing or unusable. Ask the release maintainer for a complete, approved bundle.'],
   ['attribution', 'Study could not verify the reference’s attribution. Ask the release maintainer to check the source credits and reuse terms.'],
   ['unapproved', 'This reference does not have the required educator and rights approval. Ask the release maintainer for an approved bundle.'],
-  ['load-failed', 'The bundled reference could not load. Reload the local preview, then select Open Study to retry.'],
-  ['verification-unsupported', 'This browser cannot check the bundled reference. Open the local preview in a recent browser.'],
+  ['load-failed', 'The bundled reference could not load. Reload the preview, then select Open Study to retry.'],
+  ['verification-unsupported', 'This browser cannot check the bundled reference. Open the preview in a recent browser.'],
 ]);
 
 function buildStudio(doc, prefix, release) {
@@ -296,7 +296,7 @@ export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {},
     const release = result.kind === 'admitted' ? result.content : null;
     let content;
     try { content = buildStudio(doc, prefix, release); } catch {
-      return fail(entry, status, 'The local Study view could not be prepared. Reload the local preview and try again.');
+      return fail(entry, status, 'The Study view could not be prepared. Reload the preview and try again.');
     }
     if (current !== entry) return false;
     describeContent(notice, release);

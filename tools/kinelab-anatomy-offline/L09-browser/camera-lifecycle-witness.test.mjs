@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { DEFAULT_SETTINGS } from '../../../apps/kinelab-motion/src/settings/settings-schema.mjs';
 import { resolveModelChoice } from '../../../apps/kinelab-motion/src/tracking/device-profile.mjs';
 import { FrameSampler, missedFrames, selectFrameTime, supportsVideoFrameCallback } from '../../../apps/kinelab-motion/src/tracking/frame-clock.mjs';
+import { readAnatomySurfaceAuthorization } from '../../../apps/kinelab-motion/src/anatomy/preview-gate.mjs';
 
 const app = new URL('../../../apps/kinelab-motion/src/app.mjs', import.meta.url);
 
@@ -168,6 +169,7 @@ function cameraHarness({ anatomy = false, negativeControl, heldStart } = {}) {
     frameLoop() { calls.frameLoop++; }, overlay: { clear: noop }, deviceLevel: { stop: noop },
     resolveModelChoice, isLikelyMobile: () => false, switchExercise: noop, supportsVideoFrameCallback, FrameSampler,
     missedFrames, selectFrameTime, performance: { now: () => frameNow },
+    readAnatomySurfaceAuthorization,
     processFrame(video, now, metadata) { processed.push({ stream: video.srcObject, now, metadata }); },
     filter: { ...resettable, setPreset: noop, setVisibilityThreshold: noop },
     worldFilter: resettable, kinematicFilter: resettable, viewEstimator: resettable,
