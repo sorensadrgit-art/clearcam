@@ -17,15 +17,23 @@ and the deployment record in [`DEPLOYMENT_LEDGER.md`](DEPLOYMENT_LEDGER.md).
 | Strict software gate | **6/36** (T04, T05, T06, T07, T10, T29) | Roadmap reconciliation |
 | Formal acceptance | **0/36** | No formal acceptance has been granted for any task |
 | Asset provenance | **0 admitted / 23 HOLD** | Asset manifest carries an empty inventory |
-| CI | **No GitHub Actions workflows exist in this repository.** The only check on the candidate tip is CodeRabbit, skipped. All verification is local `node --test` on Node 24.23.0 and 26.12.1 | `repos/.../actions/workflows` returns `total_count: 0` |
+| CI | `.github/workflows/ci.yml` runs the Motion suite on Node 24 and Node 26, the offline + PR0 suites, the frozen stock-benchmark digest, the preview build, the Python suites and the Chromium browser suites. **All jobs pass on the release SHA** (`51f2078`) — runs `48838154309`, `48838143929` | GitHub Actions check runs, every job `success` |
 
 ## Deployed state
 
-- **Anatomy preview** — live at https://kinelab-anatomy-preview.pages.dev. Source was unrecoverable; it has now been
-  recovered from the deployment and preserved on `recovery/kinelab-anatomy-cloud-preview-provenance`
-  (`b44ff382f5857b71fae836f9eb6e94f86f18da67`, PR #59). 137 of 137 deployed files verified byte-identical.
-  Cloudflare deployment ID is still uncaptured — no API token is available to the agent.
-- **Motion preview** — `kinelab-motion-preview` serves no deployment (HTTP 404, "Deployment Not Found").
+- **Unified preview (canonical)** — live at https://kinelab-anatomy-preview.pages.dev, production deployment
+  `97bab679-95aa-4505-817c-69bce1f9ffbf`. Source was unrecoverable; it has now been recovered from the deployment
+  and preserved on `recovery/kinelab-anatomy-cloud-preview-provenance` (PR #59, merged).
+- **Unified candidate (verified)** — deployment `c735aa63-a5b6-4c28-bee6-3ec5b67dc99b` on branch
+  `kinelab-unified-candidate`, built from commit `51f2078a368987a1bbda586f244736167805f258` with
+  `commit_dirty=false`. **139 of 139 served files byte-identical** to the live production deployment, and 137 of 137
+  byte-identical to the local build. The live production deployment was **not** replaced. URL:
+  https://c735aa63.kinelab-anatomy-preview.pages.dev
+- **Legacy Motion preview** — the `kinelab-motion-preview` root returned HTTP 404 ("Deployment Not Found") because
+  the project had no production deployment. It now returns **HTTP 301 to the canonical unified preview** (deployment
+  `a3274ac9-515e-46d6-ba59-ce4277f3e838`), verified root -> 301 -> 200. The historical deployment
+  https://6b8b07e7.kinelab-motion-preview.pages.dev still serves HTTP 200 and is **not** deleted: it remains the
+  recording recovery and export source.
 
 ## Test results (this session)
 
@@ -41,10 +49,18 @@ and the deployment record in [`DEPLOYMENT_LEDGER.md`](DEPLOYMENT_LEDGER.md).
 | Live deployment byte comparison | **137 of 137 deployed files byte-identical**, 0 differing, 0 missing |
 | Live browser runtime | HTTP 200, marker present, Anatomy surface mounts, Study opens, **0 console errors**, 61 resources loaded, 0 failed requests |
 
-These are offline software checks plus a hosted smoke test. They are not physical-device proof, not accessibility
-qualification and not release acceptance. Python suites in `tools/` could not be run here — no `pytest` is installed
-for any available interpreter (3.14.9, 3.15.2), and the repository defines no Python package manifest to install it
-from.
+| Live camera + tracking (deployed candidate, real webcam) | 1280x720 stream opens, MediaPipe WASM loads, tracker runs, HUD reports `NO POSE` for an empty scene with the correct guidance |
+| Browser suites (Chromium, local) | lifecycle **13/13**, study release **13/13**, stock visual **40/40**, serve **4/4** |
+| Preview build/deploy policy tests | **6/6 pass** (3 build-policy, 3 deploy-policy) |
+| Rebuilt artifact vs live deployment | **139 of 139 served paths byte-identical** |
+| Deployed candidate vs live deployment | **139 of 139 served files byte-identical** |
+| Responsive layout at 360/390/430/768/1024/1440/1920 px | **horizontal overflow 0, 0 clipped controls** at every breakpoint |
+
+These are offline software checks, a hosted runtime verification and a real-webcam pipeline check. They are **not**
+physical-device qualification of the product surface, not accessibility qualification and not release acceptance.
+`playwright` was installed locally to run the browser suites (the CI workflow installs it the same way); the
+`tools/` Python suites still need `pytest`, which is not installed for any available interpreter (3.14.9, 3.15.2)
+and which the repository defines no manifest to install from.
 
 ## Local workspace
 
@@ -70,7 +86,8 @@ the worktree is a rollback reference, not pending work.
 | Privacy and release review | Independent privacy and security reviewers | T29–T35 |
 | Deployment and rollback | Site operator plus a separate owner authorization | T35, T36 |
 | T30 availability decision | Owner decision on fail-closed behavior vs an authorized migration | T30, and the T32 follow-on |
-| Cloudflare deployment ID | Scoped API token | Deployment record completeness |
+| Cloudflare deployment ID | — | **Resolved.** Deployment IDs are now captured for the canonical, candidate and legacy-redirect deployments |
+| ~~Preview build completeness~~ | — | **Resolved.** `build.sh` now emits the two anatomy descriptor files; a rebuilt artifact is 139 of 139 served paths byte-identical to the live deployment |
 
 ## Release verdict
 

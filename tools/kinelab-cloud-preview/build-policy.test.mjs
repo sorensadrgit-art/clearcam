@@ -28,6 +28,27 @@ test('build packages committed runtime bytes rather than platform-transformed ch
     assert.ok(!existsSync(join(output, 'serve.py')));
   } finally { rmSync(tmp, {recursive: true, force: true}); }
 });
+test('build reproduces the full served file set including the anatomy descriptors', () => {
+  // The deployed preview serves /assets/anatomy/CREDITS.md and
+  // /assets/anatomy/manifest.json. They live in the PR0 bench rather than in the
+  // app directory, so the build must include them or a rebuild would drop two
+  // paths the deployment actually serves.
+  const tmp = mkdtempSync(join(tmpdir(), 'kinelab-build-test-'));
+  try {
+    const output = join(tmp, 'artifact');
+    const result = build(output);
+    assert.equal(result.status, 0, result.stderr);
+    for (const name of ['assets/anatomy/CREDITS.md', 'assets/anatomy/manifest.json']) {
+      const gitPath = 'tools/kinelab-anatomy-pr0/' + name;
+      const git = spawnSync('git', ['show', 'HEAD:' + gitPath], {cwd: root});
+      assert.equal(git.status, 0, gitPath + ' missing from HEAD');
+      assert.ok(readFileSync(join(output, name)).equals(git.stdout), name + ' differs from committed bytes');
+    }
+    const manifest = JSON.parse(readFileSync(output + '-manifest.json', 'utf8'));
+    assert.ok('assets/anatomy/CREDITS.md' in manifest.files);
+    assert.ok('assets/anatomy/manifest.json' in manifest.files);
+  } finally { rmSync(tmp, {recursive: true, force: true}); }
+});
 test('build refuses an existing output directory without deleting any content', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'kinelab-build-test-'));
   try {

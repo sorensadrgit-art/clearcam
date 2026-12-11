@@ -14,18 +14,36 @@ if out.exists() or out.is_symlink() or manifest.exists() or manifest.is_symlink(
     print("Output directory or manifest already exists; refusing to overwrite.", file=sys.stderr)
     sys.exit(2)
 app = "apps/kinelab-motion/"
-entries = subprocess.check_output(["git", "ls-tree", "-r", "-z", "HEAD", "--", app + "index.html", app + "styles.css", app + "src"], timeout=30)
+# The served anatomy descriptor files live in the PR0 bench, not in the app
+# directory, but the deployed preview serves them at /assets/anatomy/. They are
+# included here so the build output reproduces the deployed file set exactly.
+pr0_assets = "tools/kinelab-anatomy-pr0/assets/anatomy/"
+sources = [(app, "index.html"), (app, "styles.css"), (app, "src")]
 files = []
-for entry in entries.split(b"\0"):
-    if not entry:
-        continue
-    metadata, name = entry.split(b"\t", 1)
-    mode, kind, oid = metadata.split()
-    path = pathlib.PurePosixPath(name.decode("utf-8"))
-    relative = path.relative_to(app)
-    if mode not in (b"100644", b"100755") or kind != b"blob" or ".." in relative.parts:
-        raise RuntimeError(f"Unexpected runtime entry: {path}")
-    files.append((str(relative), oid))
+for base, sub in sources:
+    entries = subprocess.check_output(["git", "ls-tree", "-r", "-z", "HEAD", "--", base + sub], timeout=30)
+    for entry in entries.split(b"\0"):
+        if not entry:
+            continue
+        metadata, name = entry.split(b"\t", 1)
+        mode, kind, oid = metadata.split()
+        path = pathlib.PurePosixPath(name.decode("utf-8"))
+        relative = path.relative_to(base)
+        if mode not in (b"100644", b"100755") or kind != b"blob" or ".." in relative.parts:
+            raise RuntimeError(f"Unexpected runtime entry: {path}")
+        files.append((str(relative), oid))
+for sub in ("CREDITS.md", "manifest.json"):
+    entries = subprocess.check_output(["git", "ls-tree", "-r", "-z", "HEAD", "--", pr0_assets + sub], timeout=30)
+    for entry in entries.split(b"\0"):
+        if not entry:
+            continue
+        metadata, name = entry.split(b"\t", 1)
+        mode, kind, oid = metadata.split()
+        path = pathlib.PurePosixPath(name.decode("utf-8"))
+        relative = pathlib.PurePosixPath("assets/anatomy") / path.name
+        if mode not in (b"100644", b"100755") or kind != b"blob":
+            raise RuntimeError(f"Unexpected anatomy descriptor entry: {path}")
+        files.append((str(relative), oid))
 if not {"index.html", "styles.css", "src/app.mjs"}.issubset({name for name, _ in files}):
     raise RuntimeError("Missing unified runtime entry files")
 # One batch request reads exact Git blob bytes, irrespective of autocrlf.
