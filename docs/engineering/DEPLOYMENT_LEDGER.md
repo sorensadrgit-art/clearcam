@@ -9,6 +9,9 @@ Single authoritative record of what is deployed, from which source, and how to r
 | Pages project | `kinelab-anatomy-preview` |
 | URL | https://kinelab-anatomy-preview.pages.dev |
 | Status | Live, HTTP 200, HTTPS only, camera permission header `camera=(self)` |
+| Canonical deployment | `97bab679-95aa-4505-817c-69bce1f9ffbf` (production, branch `anatomy-cloud-preview`) |
+| Verified candidate deployment | `c735aa63-a5b6-4c28-bee6-3ec5b67dc99b` (preview, branch `kinelab-unified-candidate`), commit `51f2078a368987a1bbda586f244736167805f258`, `commit_dirty=false` |
+| Candidate URL | https://c735aa63.kinelab-anatomy-preview.pages.dev |
 | Base source commit | `02f2a38c28114f166806e0fded3f577ed08af54b` (`feat/kinelab-anatomy-development`) |
 | Base tree | `e6c7ae8adf36e8542075e7ed787be74a5b42ee08` |
 | Patch applied to base | 4 files modified, 1 file added (uncommitted patch, recovered from the deployment) |
@@ -50,13 +53,47 @@ Real browser against the live deployment, not a build response:
 The "paused" state with no camera attached is the designed behaviour, not a fault: the preview deliberately requires a
 consented camera before it draws a body. That is why physical-device qualification remains open.
 
+### Candidate deployment verification (2026-12-11, deployment `c735aa63`)
+
+The candidate deployment was verified against the live production deployment and against the local build.
+
+| Check | Result |
+| --- | --- |
+| Deployment ID | `c735aa63-a5b6-4c28-bee6-3ec5b67dc99b` |
+| URL | https://c735aa63.kinelab-anatomy-preview.pages.dev |
+| Environment / branch | `preview` / `kinelab-unified-candidate` — the live production deployment `97bab679…` was **not** replaced |
+| Recorded commit | `51f2078a368987a1bbda586f244736167805f258`, `commit_dirty=false` |
+| Served files vs live deployment | **139 of 139 byte-identical**, 0 differing, 0 missing, 0 errors |
+| Served files vs local build | **137 of 137 byte-identical** for the 137 runtime paths (`_headers` is a control file, not a served asset) |
+| HTTPS load | HTTP 200, marker `cloud-preview-v1` present, `permissions-policy: camera=(self)` |
+
+Real-browser functional verification against the candidate deployment, not a build response:
+
+| Capability | Result |
+| --- | --- |
+| Anatomy surface mount | Mounts with 4 canvases (`anatomy-canvas` 300x150, `pose-canvas` 300x150, `replay-canvas` 640x480, `analytics-chart` 900x180) |
+| Camera initialisation | Real webcam (`Integrated Webcam`, 1280x720) opens: `getUserMedia` returns a live track, video element `readyState 4`, `currentTime` advancing |
+| Tracking pipeline | MediaPipe tasks vision WASM loads from `cdn.jsdelivr.net` (`vision_wasm_internal.js` / `.wasm`); pose, face, hand and holistic landmarkers are all instantiated |
+| Live tracking result | HUD reports `NO POSE` / "No body detected" — correct for an empty scene, and the designed guidance ("Knee landmarks unavailable. Keep whole body and legs inside camera view.") is shown rather than a failure |
+| Skeleton / muscle / joint overlays | All three checkboxes present and toggle state on change (`anatomy-dev-body`, muscle-group, joint-label); `angle-dim-toggle` cycles `AUTO → 2D → 3D → 2D` with the active badge following |
+| Anatomical overlays | Body-reference control enables; the panel states "Illustrative reference only, not patient anatomy. Licensed head and hand models are not available in this build." |
+| Study view | Opens camera-free, states "Illustrative fictional model… not for clinical use" and "Licensed anatomical references: unavailable in this candidate" |
+| Error recovery | With camera permission denied the surface reports "Camera permission denied. Enable camera access in browser settings and retry." — a specific, recoverable instruction |
+| Network | 61 resources loaded, **0 failed responses** |
+| Console | **0 errors, 0 warnings, 0 unhandled rejections** |
+| Performance | TTFB 46 ms, DOMContentLoaded 187 ms, load 189 ms |
+| Responsive layout | At 360 / 390 / 430 / 768 / 1024 / 1440 / 1920 px: **horizontal overflow 0, 0 clipped controls**. The only elements extending past the viewport are the decorative `aria-hidden` ambient gradients and the HUD separator, both intentionally contained by `overflow-x: hidden` and `pointer-events: none` |
+
 ## D2 — KineLab Motion Preview
 
 | Field | Value |
 | --- | --- |
-| Pages project | `kinelab-motion-preview` |
+| Pages project | `kinelab-motion-preview` (legacy) |
 | URL | https://kinelab-motion-preview.pages.dev |
-| Status | Root URL returns HTTP 404; historical deployment https://6b8b07e7.kinelab-motion-preview.pages.dev returns HTTP 200 (verified 2026-12-11). Retain as a legacy recovery/export source, not a separate app. |
+| Status | **Resolved 2026-12-11.** Root URL returned HTTP 404 ("Deployment Not Found") because the project had no production deployment. It now serves an HTTP 301 redirect to the canonical unified preview, verified: root -> 301, following the redirect -> HTTP 200 at https://kinelab-anatomy-preview.pages.dev/ |
+| Redirect deployment | `a3274ac9-515e-46d6-ba59-ce4277f3e838` (production, branch `preview`), commit `51f2078a368987a1bbda586f244736167805f258` |
+| Redirect mechanism | A Pages `_redirects` rule `/* https://kinelab-anatomy-preview.pages.dev/:splat 301` plus a 513-byte `index.html` carrying a meta-refresh and canonical link, so the redirect survives if `_redirects` is ever ignored. The stub contains no application code. |
+| Historical deployment | https://6b8b07e7.kinelab-motion-preview.pages.dev still returns HTTP 200 and is **not** deleted — retained for recording recovery and export, as required by the unification contract. |
 | Reported deployment commit `be8bdaaa` | **Does not exist** in `sorensadrgit-art/clearcam` (HTTP 422) |
 
 ## D3 — Related previews on this account (not ClearCam)
@@ -65,7 +102,45 @@ consented camera before it draws a body. That is why physical-device qualificati
 
 ## Build and deployment method
 
-The anatomy preview is a **static Pages upload of `apps/kinelab-motion/`** — no build step, no framework bundle, no `wrangler.toml` in the repository. The upload path is `wrangler pages project upload <dir>` driven by a scoped upload JWT, restricted by the helper at `%TEMP%/soren-cloudflare-preview-20261209/upload-preview.mjs`, which allowlists the target project names and accepts a one-shot upload credential on stdin. No Cloudflare API token is present in this environment, so the agent cannot enumerate deployments, capture a deployment ID, or perform a deployment unaided.
+The anatomy preview is a **static Pages upload of `apps/kinelab-motion/`** — no build step, no framework bundle, no `wrangler.toml` in the repository. The upload path is `wrangler pages project upload <dir>` driven by a scoped upload JWT, restricted by the helper at `%TEMP%/soren-cloudflare-preview-20261209/upload-preview.mjs`, which allowlists the target project names and accepts a one-shot upload credential on stdin.
+
+### Method used on 2026-12-11 (reproducible, no API token required)
+
+Two credentials are needed and neither is a general-purpose API token:
+
+1. **A project-scoped upload JWT**, obtained from `GET /accounts/{account}/pages/projects/{project}/upload-token`.
+   It authorizes only `/pages/assets/*` for that one project. It is the credential the repository's own
+   `tools/kinelab-cloud-preview/build.sh` + `wrangler pages project upload` path uses, so the artifact bytes and
+   the recorded asset hashes come from the same tool that produced the deployment.
+2. **The session authorization** used to create the deployment itself (`POST /pages/projects/{project}/deployments`),
+   which is the account-scoped operation and is not available to the upload JWT.
+
+Sequence actually executed:
+
+| Step | Command / call | Result |
+| --- | --- | --- |
+| Build from committed Git blob bytes | `bash tools/kinelab-cloud-preview/build.sh <dir>` | 138 files (137 runtime + `_headers`), SHA-256 manifest written, refuses to overwrite an existing output |
+| Upload assets (anatomy) | `wrangler pages project upload <dir> --output-manifest-path <m>` | **"Uploaded 0 files (137 already uploaded)"** — the candidate bytes were already present in the project asset store |
+| Upload assets (legacy redirect) | same, with the legacy project's own upload JWT | 1 file uploaded |
+| Create deployment | `POST /pages/projects/{project}/deployments` with `manifest`, `branch`, `commit_hash`, `commit_message`, `commit_dirty`, `_headers` | deployment `c735aa63…` (candidate) and `a3274ac9…` (legacy redirect) |
+
+**Lesson recorded from this deployment:** the `manifest` field must carry the Pages asset hashes that
+`wrangler pages project upload` computed. Hand-transcribing that map is unsafe — a first attempt introduced 6
+hash transcription errors, and those 6 paths returned **HTTP 500** at runtime while the other 131 served
+byte-identical content. The manifest was then taken verbatim from the live deployment's own `files` map through the
+API, which removed transcription from the path entirely. The corrected deployment was verified byte-for-byte
+afterwards. **Do not hand-type the manifest.**
+
+### Artifact manifest (candidate `c735aa63`, 139 served paths)
+
+139 paths are served: the 137 runtime files the build produces, plus `/assets/anatomy/manifest.json` and
+`/assets/anatomy/CREDITS.md`. Those two are **not** in `apps/kinelab-motion/` in Git; they are the PR0 anatomy
+descriptor files from `tools/kinelab-anatomy-pr0/assets/anatomy/`. Both are byte-identical to the repository copies
+(SHA-256 `a8174f59…7acf` and `15e28bc4…e896c` respectively). `build.sh` now emits both at `/assets/anatomy/`, so the
+artifact reproduces the deployed file set exactly rather than relying on the live deployment's file map.
+
+**The build is now the single source of truth for the served file set.** A rebuilt artifact was compared path by path
+against the live production deployment: **139 of 139 served paths byte-identical, 0 differing, 0 errors.**
 
 ## Rollback
 
@@ -73,13 +148,22 @@ The only known-good reference for this project is the pre-T36 source anchor `d2b
 
 ## Outstanding deployment work
 
-- Cloudflare deployment ID captured; retain the associated artifact digest and rollback evidence.
+- **Deploy IDs are now captured** for both live deployments, with the artifact manifest and commit SHA. Remaining:
+  retain the artifact digest and operator for each.
 
-- Rebuild a replacement preview from a verified GitHub commit and byte-compare it against this deployment.
+- ~~**`build.sh` does not emit the two anatomy descriptor files**~~ — **Fixed 2026-12-11.** `build.sh` now includes
+  `/assets/anatomy/CREDITS.md` and `/assets/anatomy/manifest.json` from their committed PR0-bench locations, so the
+  build output reproduces the deployed file set exactly. Verified: a rebuilt artifact is **139 of 139 served paths
+  byte-identical** to the live production deployment. A regression test
+  (`build reproduces the full served file set including the anatomy descriptors`) pins it.
 
-- Record a known-good deployment with digest, operator and measured recovery, then rehearse rollback.
+- **Record a known-good deployment with digest, operator and measured recovery, then rehearse rollback.** The
+  candidate deployment `c735aa63…` is now a verified known-good target for the unified preview; a rollback drill
+  against it has not been performed.
 
-- Retire the legacy Motion project only after historical-origin recording export and recovery checks.
+- **Do not delete the legacy Motion project** until historical-origin recording export and recovery checks are
+  done. Its historical deployment `6b8b07e7…` still serves HTTP 200 and is deliberately preserved.
+
 - Re-run the hosted runtime verification after any redeploy and record the result here, so the ledger stays the
   authoritative deployment record rather than a build log.
 
