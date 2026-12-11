@@ -3,6 +3,7 @@
 Run with Python Playwright and an installed Chromium browser. All documents and
 modules are furnished in-process; never grant a physical camera permission.
 """
+import sys
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,13 @@ import unittest
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
+# The browser suites import their shared launch policy by module name.
+# This directory must be importable however the suite is started.
+# The browser suites import shared modules by name (the launch policy and
+# the lifecycle fixtures). This directory must be importable however the
+# suite is started.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from browser_launch import chromium_launch_args, chromium_sandbox_enabled
 
 APP = Path(os.environ.get('KINELAB_FIXTURE_APP_DIR', Path(__file__).resolve().parents[1])).resolve()
 ORIGIN = 'http://127.0.0.1:45831'
@@ -118,7 +126,7 @@ class DevelopmentLifecycle(unittest.TestCase):
         cls.addClassCleanup(pw.stop)
         cls.browser = pw.chromium.launch(
             executable_path=os.environ.get('KINELAB_FIXTURE_CHROME') or None,
-            chromium_sandbox=True, headless=True,
+            chromium_sandbox=chromium_sandbox_enabled(), headless=True,
             args=['--disable-background-networking', '--proxy-server=http://127.0.0.1:9',
                   '--proxy-bypass-list=<-loopback>'],
         )
