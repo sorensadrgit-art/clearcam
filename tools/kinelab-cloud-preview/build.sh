@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Build the unified preview artifact from committed runtime bytes, not checkout
+# line endings. Local-only tools, tests, docs and held assets are excluded.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+python - "$@" <<'PY'
+import hashlib, io, json, os, pathlib, subprocess, sys
+
+if len(sys.argv) != 2 or not sys.argv[1]:
+    sys.exit("usage: bash tools/kinelab-cloud-preview/build.sh <new-output-dir>")
+out = pathlib.Path(sys.argv[1])
+manifest = pathlib.Path(str(out) + "-manifest.json")
+if out.exists() or out.is_symlink() or manifest.exists() or manifest.is_symlink():
+    print("Output directory or manifest already exists; refusing to overwrite.", file=sys.stderr)
+    sys.exit(2)
+app = "apps/kinelab-motion/"
+entries = subprocess.check_output(["git", "ls-tree", "-r", "-z", "HEAD", "--", app + "index.html", app + "styles.css", app + "src"], timeout=30)
+files = []
+for entry in entries.split(b"\0"):
+    if not entry:
+        continue
+    metadata, name = entry.split(b"\t", 1)
+    mode, kind, oid = metadata.split()
+    path = pathlib.PurePosixPath(name.decode("utf-8"))
+    relative = path.relative_to(app)
+    if mode not in (b"100644", b"100755") or kind != b"blob" or ".." in relative.parts:
+        raise RuntimeError(f"Unexpected runtime entry: {path}")
+    files.append((str(relative), oid))
+if not {"index.html", "styles.css", "src/app.mjs"}.issubset({name for name, _ in files}):
+    raise RuntimeError("Missing unified runtime entry files")
+# One batch request reads exact Git blob bytes, irrespective of autocrlf.
+batch = subprocess.run(["git", "cat-file", "--batch"], input=b"".join(oid + b"\n" for _, oid in files), stdout=subprocess.PIPE, check=True, timeout=60)
+stream = io.BytesIO(batch.stdout)
+out.mkdir(parents=True, exist_ok=False)
+digests = {}
+for name, oid in files:
+    header = stream.readline().split()
+    if len(header) != 3 or header[:2] != [oid, b"blob"]:
+        raise RuntimeError(f"Missing or invalid runtime blob: {name}")
+    size = int(header[2])
+    content = stream.read(size)
+    if len(content) != size or stream.read(1) != b"\n":
+        raise RuntimeError(f"Truncated runtime blob: {name}")
+    path = out / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
+    digests[name] = hashlib.sha256(content).hexdigest()
+headers = b"/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  Permissions-Policy: camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)\n"
+(out / "_headers").write_bytes(headers)
+digests["_headers"] = hashlib.sha256(headers).hexdigest()
+with manifest.open("x", encoding="utf-8", newline="\n") as handle:
+    json.dump({"files": digests}, handle, indent=1, sort_keys=True)
+print(f"artifact: {out} ({len(digests)} files)")
+print(f"manifest: {manifest}")
+PY
