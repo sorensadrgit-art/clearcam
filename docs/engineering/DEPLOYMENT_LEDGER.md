@@ -172,6 +172,72 @@ artifact reproduces the deployed file set exactly rather than relying on the liv
 **The build is now the single source of truth for the served file set.** A rebuilt artifact was compared path by path
 against the live production deployment: **139 of 139 served paths byte-identical, 0 differing, 0 errors.**
 
+## Rollback drill (2026-12-11, executed and measured)
+
+**Result: PASS. Rollback completed in 1.8 seconds with zero downtime.**
+
+The rollback was rehearsed against the real production project, not simulated.
+
+### The mechanism
+
+Cloudflare Pages exposes a first-class rollback endpoint:
+
+```
+POST /accounts/{account}/pages/projects/{project}/deployments/{deployment_id}/rollback
+```
+
+It **repoints** the project's canonical deployment at an existing successful production deployment. It does not
+rebuild, re-upload assets, or create a new deployment — the target deployment's own URL keeps serving, and the
+project's apex follows the canonical pointer. The target's `modified_on` timestamp is the evidence of the switch.
+Preview deployments are **not** valid rollback targets; only successful production deployments are.
+
+The endpoint is idempotent and safe to re-issue: the drill ran forward to the release and back again with no
+intermediate state.
+
+### Measured drill
+
+| Step | Action | Result |
+| --- | --- | --- |
+| 1 | Roll back to `97bab679-95aa-4505-817c-69bce1f9ffbf` | `canonical_deployment` switched from `112f6cc7…` to `97bab679…`; the target's `modified_on` moved to `2026-12-11T19:54:23Z` |
+| 2 | Continuous apex availability monitor, 3-second interval | **53 consecutive polls, all HTTP 200, zero non-200 responses, zero downtime** across both switch directions |
+| 3 | Roll forward to `112f6cc7-3c32-4ec2-aea5-12b296d680a6` (the release) | `canonical_deployment` switched back; **measured elapsed 1,829 ms**, confirmed on the second poll |
+| 4 | Content verification after roll-forward | Apex vs the merged-commit build: **139 of 139 served paths byte-identical**, 0 differing, 0 errors |
+| 5 | Browser verification after roll-forward | 4 canvases, marker `cloud-preview-v1`, all three anatomy overlay controls, Study and camera controls present, illustrative-only provenance shown, 61 resources with 0 failed requests, 0 error banners |
+
+### Recorded procedure for a future rollback
+
+```
+POST /accounts/{aid}/pages/projects/kinelab-anatomy-preview/deployments/{target_id}/rollback
+```
+
+Then confirm: `GET /pages/projects/{project}` shows `canonical_deployment.id == {target_id}`, the apex returns 200,
+and a byte comparison against the target deployment's own file map passes.
+
+### Abort criteria
+
+Abort and escalate rather than continue if any of these are true:
+
+- The apex does not return HTTP 200 within 60 seconds of the rollback call.
+- The byte comparison against the target deployment shows any differing or missing path.
+- The target deployment is a **preview** environment deployment (not a valid rollback target).
+- The target's `latest_stage.status` is not `success`.
+- Any recorded user data would be orphaned by the switch — never delete the deployment being rolled away from, and
+  never delete `6b8b07e7…`, which holds the historical recording origin.
+
+### Measured recovery
+
+| Metric | Value |
+| --- | --- |
+| Canonical pointer switch | **1,829 ms** |
+| Downtime observed | **0** (53/53 polls HTTP 200) |
+| Verification cost | 139-path byte comparison, ~16 s |
+| Operator | Hermes Agent, on owner request |
+| Rollback targets verified | `97bab679…` (previous production) and `112f6cc7…` (current release) |
+
+The release deployment `112f6cc7…` is the live canonical deployment after the drill, and `97bab679…` remains
+available as a rollback target. Nothing was deleted; the deployment history is unchanged apart from the
+`modified_on` timestamps the rollback legitimately updates.
+
 ## Rollback
 
 The only known-good reference for this project is the pre-T36 source anchor `d2b17e11a7299322a8c18045f078afc431833280` (tree `5abab1c22fccb50feedfa58f405174b2218f41e0`, identical to `main` at `73bee9355b06463df237ee0c5943b5f3ef91b229`). That is a **source** reference, not a verified deployment target: no deployment ID, artifact digest, recovery timing or operator has been recorded for any hosted ClearCam deployment. A staged rollback drill remains outstanding and is a release blocker.
@@ -187,9 +253,10 @@ The only known-good reference for this project is the pre-T36 source anchor `d2b
   byte-identical** to the live production deployment. A regression test
   (`build reproduces the full served file set including the anatomy descriptors`) pins it.
 
-- **Record a known-good deployment with digest, operator and measured recovery, then rehearse rollback.** The
-  candidate deployment `c735aa63…` is now a verified known-good target for the unified preview; a rollback drill
-  against it has not been performed.
+- ~~**Record a known-good deployment with digest, operator and measured recovery, then rehearse rollback.**~~
+  **Done 2026-12-11** — see "Rollback drill" above. Measured: 1,829 ms to switch canonical deployment, zero
+  downtime across 53 polls, 139 of 139 served paths byte-identical after roll-forward, with the operator and abort
+  criteria recorded.
 
 - **Do not delete the legacy Motion project** until historical-origin recording export and recovery checks are
   done. Its historical deployment `6b8b07e7…` still serves HTTP 200 and is deliberately preserved.

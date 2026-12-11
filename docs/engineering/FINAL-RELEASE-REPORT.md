@@ -37,6 +37,7 @@ in the deployment ledger.
 | Cloudflare deployment IDs recorded | 0 | 3 (canonical production, release promotion, legacy redirect) |
 | Legacy Motion apex | HTTP 404 | HTTP 301 -> canonical, verified |
 | Preview build reproduces served file set | No (137/139) | **Yes (139/139)** |
+| Rollback drill | Never performed | **Rehearsed: 1,829 ms, zero downtime, 53/53 apex polls HTTP 200** |
 | Open pull requests | 3 merged in this mission (#59, #60, #61) + 1 merged (#62) | 0 |
 
 ## 3. Phase results
@@ -161,8 +162,9 @@ correct result and does not qualify the product surface on a target device.
 1. **T36 HOLD; formal acceptance 0/36.** No clinical, privacy or owner acceptance is claimed.
 2. **Physical-device qualification is open.** The real webcam test scene contained no body.
 3. **Asset rights remain 0 admitted / 23 HOLD.** The anatomy surface is explicitly illustrative-only.
-4. **No rollback drill has been rehearsed.** A verified target now exists (`97bab679`), but no operator, abort criteria or
-   measured recovery time is recorded.
+4. ~~**No rollback drill has been rehearsed.**~~ **Rehearsed 2026-12-11:** the canonical pointer switched in
+   **1,829 ms** with **zero downtime** (53/53 apex polls HTTP 200) and 139/139 served paths byte-identical after
+   roll-forward. Operator and abort criteria are recorded in the deployment ledger.
 5. **The `tools/` Python suites still need `pytest`**, which has no install path in this repository.
 6. **Accessibility was audited for layout, not audited to a standard.** No WCAG conformance claim is made.
 7. **The `anatomy-finalization` worktree still carries 40 unpublished paths**, proven safe but never cleaned up.
@@ -180,14 +182,15 @@ correct result and does not qualify the product surface on a target device.
 2. Whether to promote the canonical preview to `kinelab.sorensadr.com` (never configured; deliberately untouched).
 3. Whether to retire the legacy Motion project, and when, after the historical-origin recording export is verified.
 4. Asset admission: who signs off anatomy asset rights, and whether the empty manifest stays empty.
-5. Whether to authorise a rollback rehearsal against `97bab679`.
-6. Whether to delete the `anatomy-finalization` worktree's 40 audited paths.
+5. Whether to delete the `anatomy-finalization` worktree's 40 audited paths.
 
 ## 10. Rollback
 
-**To roll the canonical preview back:** redeploy the previous production deployment `97bab679` as the
-`anatomy-cloud-preview` production deployment. It is still served, still 139 of 139 byte-identical, and its deployment
-ID is recorded in the ledger. No rebuild is required because the content is identical.
+**To roll the canonical preview back:** issue
+`POST /accounts/{aid}/pages/projects/kinelab-anatomy-preview/deployments/97bab679-95aa-4505-817c-69bce1f9ffbf/rollback`.
+This repoints the project at the existing deployment — no rebuild, no re-upload, no new deployment. **Rehearsed and
+measured: 1,829 ms to switch, zero downtime across 53 apex polls.** Then confirm `canonical_deployment.id` equals the
+target and the apex still returns 200.
 
 **To roll the legacy apex back:** deploy the previous production branch to `kinelab-motion-preview`, or delete
 deployment `a3274ac9` to return the apex to its 404 state. The historical deployment `6b8b07e7` is independent and
