@@ -13,7 +13,7 @@ Single authoritative record of what is deployed, from which source, and how to r
 | Base tree | `e6c7ae8adf36e8542075e7ed787be74a5b42ee08` |
 | Patch applied to base | 4 files modified, 1 file added (uncommitted patch, recovered from the deployment) |
 | Recovered on branch | `recovery/kinelab-anatomy-cloud-preview-provenance` |
-| Cloudflare deployment ID | **Unverified** — no `CLOUDFLARE_API_TOKEN` available to this agent; wrangler is not authenticated |
+| Cloudflare deployment ID | `97bab679-95aa-4505-817c-69bce1f9ffbf` — confirmed by account inventory on 2026-12-11 |
 | Reported deployment commit `c463d75e` | **Does not exist** in `sorensadrgit-art/clearcam` (HTTP 422 on the API) |
 | Reported deployment branch `anatomy-cloud-preview` | **Does not exist** in the repository (HTTP 404) |
 
@@ -56,7 +56,7 @@ consented camera before it draws a body. That is why physical-device qualificati
 | --- | --- |
 | Pages project | `kinelab-motion-preview` |
 | URL | https://kinelab-motion-preview.pages.dev |
-| Status | **Not deployed.** HTTP 404 with the Cloudflare `Deployment Not Found` page |
+| Status | Root URL returns HTTP 404; historical deployment https://6b8b07e7.kinelab-motion-preview.pages.dev returns HTTP 200 (verified 2026-12-11). Retain as a legacy recovery/export source, not a separate app. |
 | Reported deployment commit `be8bdaaa` | **Does not exist** in `sorensadrgit-art/clearcam` (HTTP 422) |
 
 ## D3 — Related previews on this account (not ClearCam)
@@ -73,12 +73,16 @@ The only known-good reference for this project is the pre-T36 source anchor `d2b
 
 ## Outstanding deployment work
 
-- Capture the Cloudflare deployment ID for `kinelab-anatomy-preview` (needs a scoped API token).
+- Cloudflare deployment ID captured; retain the associated artifact digest and rollback evidence.
 
 - Rebuild a replacement preview from a verified GitHub commit and byte-compare it against this deployment.
 
 - Record a known-good deployment with digest, operator and measured recovery, then rehearse rollback.
 
-- Decide whether `kinelab-motion-preview` is restored or retired; it currently serves no deployment.
+- Retire the legacy Motion project only after historical-origin recording export and recovery checks.
 - Re-run the hosted runtime verification after any redeploy and record the result here, so the ledger stays the
   authoritative deployment record rather than a build log.
+
+## Unified preview decision (2026-12-11)
+
+See [Unified KineLab deployment contract](UNIFIED_KINELAB_DEPLOYMENT.md). D1 is the single canonical unified Motion + Anatomy preview. D2 is legacy and must not receive new app deployments. Candidate uploads target an isolated branch of D1; stable promotion remains governed by T36 HOLD. The runtime authorization and existing deployments are unchanged. The historical D2 deployment remains available until data preservation and retirement are verified.
