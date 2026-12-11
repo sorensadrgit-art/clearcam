@@ -22,8 +22,11 @@ and the deployment record in [`DEPLOYMENT_LEDGER.md`](DEPLOYMENT_LEDGER.md).
 ## Deployed state
 
 - **Unified preview (canonical)** — live at https://kinelab-anatomy-preview.pages.dev, production deployment
-  `97bab679-95aa-4505-817c-69bce1f9ffbf`. Source was unrecoverable; it has now been recovered from the deployment
-  and preserved on `recovery/kinelab-anatomy-cloud-preview-provenance` (PR #59, merged).
+  `112f6cc7-3c32-4ec2-aea5-12b296d680a6`, built from the merged release commit
+  `d22b424ff68cb5b097bbc618e8f776f472bed8ed` with `commit_dirty=false`; 139 of 139 served paths verified
+  byte-identical to the build. The previous production deployment `97bab679` is still served and **not deleted** —
+  it is the rollback target. Source was unrecoverable; it has now been recovered from the deployment and preserved on
+  `recovery/kinelab-anatomy-cloud-preview-provenance` (PR #59, merged).
 - **Unified candidate (verified)** — deployment `c735aa63-a5b6-4c28-bee6-3ec5b67dc99b` on branch
   `kinelab-unified-candidate`, built from commit `51f2078a368987a1bbda586f244736167805f258` with
   `commit_dirty=false`. **139 of 139 served files byte-identical** to the live production deployment, and 137 of 137
