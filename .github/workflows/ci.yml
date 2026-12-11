@@ -89,8 +89,21 @@ jobs:
           python -m pip install playwright
           python -m playwright install --with-deps chromium
       - name: Anatomy development lifecycle
+        env:
+          # A GitHub-hosted runner cannot provide the Chromium sandbox, so the
+          # browser suites are started without it. The sandbox policy lives in
+          # apps/kinelab-motion/tests/browser_launch.py and defaults to enabled
+          # everywhere else; no assertion depends on it.
+          KINELAB_CHROMIUM_SANDBOX: "0"
+          KINELAB_CHROMIUM_NO_SANDBOX: "1"
         run: python -m unittest apps/kinelab-motion/tests/test_anatomy_development_lifecycle_browser.py -v
       - name: Anatomy study release
+        env:
+          KINELAB_CHROMIUM_SANDBOX: "0"
+          KINELAB_CHROMIUM_NO_SANDBOX: "1"
         run: python -m unittest apps/kinelab-motion/tests/test_anatomy_study_release_browser.py -v
       - name: Stock visual binding
+        env:
+          KINELAB_CHROMIUM_SANDBOX: "0"
+          KINELAB_CHROMIUM_NO_SANDBOX: "1"
         run: python -m unittest apps/kinelab-motion/tests/test_anatomy_development_stock_visual_browser.py -v
