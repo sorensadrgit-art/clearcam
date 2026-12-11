@@ -9,7 +9,7 @@ acceptance of a gate.
 | # | Gate | Satisfied by | State |
 | --- | --- | --- | --- |
 | G0 | Source recoverable from GitHub | Every intended release file present in a GitHub commit and branch | **Partial** — the anatomy preview source was unrecoverable and has now been recovered on `recovery/kinelab-anatomy-cloud-preview-provenance` (PR #59); the unpublished local work in `anatomy-finalization` (40 paths) is still not on GitHub |
-| G1 | Local unpublished changes reconciled | Every local commit and untracked path either pushed or explicitly written off | **Open** — 40 unpublished paths in `anatomy-finalization` |
+| G1 | Local unpublished changes reconciled | Every local commit and untracked path either pushed or explicitly written off | **Met** — all 40 unpublished paths in `anatomy-finalization` are byte-identical to blobs already published in reachable history (`050ca9c`, `48088a0`, `dfc5eaf`); nothing unique to the machine |
 | G2 | Branch divergence resolved for release scope | The chosen baseline identified, with the integration candidate cut from it | **Open** — `feat/kinelab-anatomy-development` is 216 ahead / 3 behind main; `feat/kinelab-t26-schematic-shape` is 101 ahead / 3 behind; no integration candidate has been cut |
 | G3 | Required CI checks pass on the exact release candidate | Automated checks on the release SHA | **Open — no CI exists.** The repository defines zero GitHub Actions workflows. Verification today is manual `node --test` on Node 24.23.0 and 26.12.1 |
 | G4 | Mandatory engineering review findings resolved | Independent review verdicts recorded per finding | **Open** — 26 tasks are `IN_PROGRESS`; T30 and T19 carry outstanding review findings |

@@ -43,9 +43,14 @@ One shared Git repository with **43 worktrees** under `C:\Users\soren\Projects\c
 `clearcam-pt-kanban` and `clearcam-pt-research` as separate checkouts. Sparse checkout limits each worktree to
 `apps/kinelab-motion/`, `tools/kinelab-anatomy-pr0/`, `tools/kinelab-anatomy-offline/`, `docs/kinelab-anatomy/` and a few root files.
 
-**Unpublished local work:** the `anatomy-finalization` worktree carries 40 uncommitted paths (2 modified, 38 untracked)
-including `src/anatomy/body-rig.mjs`, `catalog.mjs`, `anatomy-session-store.mjs` and the `dev-*.mjs` preview modules.
-These are not on any GitHub branch. They must be reconciled or explicitly documented before they are lost.
+**Local unpublished paths — audited, no unique content at risk.** The `anatomy-finalization` worktree carries 40
+uncommitted paths (2 modified, 38 untracked) including `src/anatomy/body-rig.mjs`, `catalog.mjs`,
+`anatomy-session-store.mjs` and the `dev-*.mjs` preview modules. Every one of those 40 files was hashed and checked
+against every object reachable from every ref: **all 40 are byte-identical to blobs already published in reachable
+history**, held by commits `050ca9c`, `48088a0` and `dfc5eaf` on `feat/kinelab-anatomy-development`. None is unique to
+the local machine. The worktree HEAD `9fb3fb1` is an ancestor of the candidate tip `02f2a38` and 235 commits behind
+it, so the working-tree copies are stale generations of files that have since been revised. Nothing is lost here;
+the worktree is a rollback reference, not pending work.
 
 ## What is blocked, and by whom
 

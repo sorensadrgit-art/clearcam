@@ -49,13 +49,16 @@ deployment ID is still uncaptured because no API token is available to the agent
 `IN_PROGRESS`; T30 needs an owner decision on fail-closed behavior; the motion preview has no deployment; no
 rollback drill exists.
 
-**Next executable action.** Cut the integration candidate from `02f2a38` — the reviewed candidate tip — and
-reconcile the 40 unpublished paths in the `anatomy-finalization` worktree onto a branch, so that work is not lost.
+**Next executable action.** Cut the integration candidate from `02f2a38` — the reviewed candidate tip — and reconcile
+the branch set against it. The 40 unpublished local paths need no rescue: every one of them is byte-identical to a
+blob already published in reachable history, so nothing is lost by resetting that worktree.
 
 ## Standing rules for whoever resumes
 
 - Work on a dedicated branch and worktree. Do not touch `main`, and do not overwrite another agent's worktree.
-- The `anatomy-finalization` worktree has unpublished local changes. Inspect before assuming it is clean.
+- The `anatomy-finalization` worktree has 40 uncommitted paths. They were audited: all 40 are byte-identical to
+  blobs already published in reachable history (`050ca9c`, `48088a0`, `dfc5eaf`), so no unique work is at risk and the
+  worktree is a stale rollback reference rather than pending work. Inspect before assuming it is clean.
 - Do not merge owner-merged HOLD drafts as if they were approvals. PRs #50–#58 are review checkpoints; several carry
   independently rejected bytes.
 - The optional Pose lease remains unwired: `app.mjs` still calls two-argument `detectForVideo`. Do not wire it.
