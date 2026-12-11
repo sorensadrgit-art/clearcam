@@ -23,6 +23,10 @@ deployment actually serves. Two anatomy descriptor files live in the PR0 bench r
 would have silently dropped them. The build script now emits them, and a rebuilt artifact is **139 of 139 served paths
 byte-identical** to the live deployment.
 
+A fifth item is recorded as a limitation rather than a fix: `wrangler login` cannot complete in this environment, so the
+repository's single-command `deploy.sh` was not run as-is. The equivalent two steps were run directly and are documented
+in the deployment ledger.
+
 ## 2. Original versus final repository state
 
 | | Before | After |
@@ -162,6 +166,13 @@ correct result and does not qualify the product surface on a target device.
 5. **The `tools/` Python suites still need `pytest`**, which has no install path in this repository.
 6. **Accessibility was audited for layout, not audited to a standard.** No WCAG conformance claim is made.
 7. **The `anatomy-finalization` worktree still carries 40 unpublished paths**, proven safe but never cleaned up.
+8. **The repository's own `tools/kinelab-cloud-preview/deploy.sh` was never executed end-to-end.** It requires
+   `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and `wrangler login` cannot complete in this environment
+   ("Timed out waiting for authorization code"). The deployments were instead made by the two steps the script itself
+   performs — `wrangler pages project upload` for the assets, then the deployment-creation API call carrying the exact
+   commit metadata — so the path is proven, but the script as a single command is not. Its policy is covered by three
+   passing `deploy-policy` tests (rejects the legacy project, rejects stable promotion, requires scoped credentials).
+   Running it unmodified needs a token with Pages write scope.
 
 ## 9. Remaining owner decisions
 

@@ -152,6 +152,15 @@ byte-identical content. The manifest was then taken verbatim from the live deplo
 API, which removed transcription from the path entirely. The corrected deployment was verified byte-for-byte
 afterwards. **Do not hand-type the manifest.**
 
+**The repository's `tools/kinelab-cloud-preview/deploy.sh` was not run as a single command.** It requires
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; `wrangler login` cannot complete in this environment
+("Timed out waiting for authorization code"), and no general-purpose Pages token was available. The deployments above
+were made by the same two steps the script performs — `wrangler pages project upload` for the assets, then the
+deployment-creation API call with the exact commit metadata — so the path is proven, but the script itself is not
+exercised end to end. Its policy is covered by three passing `deploy-policy` tests: it rejects the legacy Motion
+project, rejects replacing the canonical live preview, and requires scoped credentials before doing anything. Running
+it unmodified needs a token with Pages write scope.
+
 ### Artifact manifest (candidate `c735aa63`, 139 served paths)
 
 139 paths are served: the 137 runtime files the build produces, plus `/assets/anatomy/manifest.json` and
