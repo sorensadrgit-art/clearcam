@@ -9,7 +9,8 @@ Single authoritative record of what is deployed, from which source, and how to r
 | Pages project | `kinelab-anatomy-preview` |
 | URL | https://kinelab-anatomy-preview.pages.dev |
 | Status | Live, HTTP 200, HTTPS only, camera permission header `camera=(self)` |
-| Canonical deployment | `97bab679-95aa-4505-817c-69bce1f9ffbf` (production, branch `anatomy-cloud-preview`) |
+| Canonical deployment | `112f6cc7-3c32-4ec2-aea5-12b296d680a6` (production, branch `anatomy-cloud-preview`), commit `d22b424ff68cb5b097bbc618e8f776f472bed8ed`, `commit_dirty=false` — promoted 2026-12-11 |
+| Previous canonical deployment (rollback target) | `97bab679-95aa-4505-817c-69bce1f9ffbf` — still served at https://97bab679.kinelab-anatomy-preview.pages.dev, **not deleted** |
 | Verified candidate deployment | `c735aa63-a5b6-4c28-bee6-3ec5b67dc99b` (preview, branch `kinelab-unified-candidate`), commit `51f2078a368987a1bbda586f244736167805f258`, `commit_dirty=false` |
 | Candidate URL | https://c735aa63.kinelab-anatomy-preview.pages.dev |
 | Base source commit | `02f2a38c28114f166806e0fded3f577ed08af54b` (`feat/kinelab-anatomy-development`) |
@@ -52,6 +53,26 @@ Real browser against the live deployment, not a build response:
 
 The "paused" state with no camera attached is the designed behaviour, not a fault: the preview deliberately requires a
 consented camera before it draws a body. That is why physical-device qualification remains open.
+
+### Release promotion (2026-12-11, deployment `112f6cc7`)
+
+After PR #62 merged (commit `d22b424ff68cb5b097bbc618e8f776f472bed8ed`) and CI passed on that exact commit
+(run `48847351684`, all jobs `success`), the release was built from the merged commit's committed Git blob bytes and
+promoted to the canonical production branch `anatomy-cloud-preview`.
+
+| Check | Result |
+| --- | --- |
+| Release build | `bash tools/kinelab-cloud-preview/build.sh` -> 140 files (139 served + `_headers`), manifest written |
+| Asset upload | "Uploaded 0 files (139 already uploaded)" — every released asset was already in the project store with an identical hash |
+| Deployment ID | `112f6cc7-3c32-4ec2-aea5-12b296d680a6` (production, branch `anatomy-cloud-preview`) |
+| Recorded commit | `d22b424ff68cb5b097bbc618e8f776f472bed8ed`, `commit_dirty=false` |
+| New deployment vs release artifact | **139 of 139 served paths byte-identical**, 0 differing, 0 errors |
+| Canonical apex vs release artifact | **139 of 139 served paths byte-identical**, 0 differing, 0 errors |
+| Previous deployment `97bab679` | still served, still **139 of 139 byte-identical**, **not deleted** — this is the rollback target |
+| Hosted verification of the promoted apex | 4 canvases (`anatomy-canvas`, `pose-canvas`, `replay-canvas`, `analytics-chart`), all three anatomy overlay controls present, Study and camera controls present, "Illustrative reference only" provenance shown, 61 resources with 0 failed requests, 0 error banners |
+
+The manifest was taken verbatim from the verified candidate deployment's own file map through the API. The earlier
+hand-transcribed manifest is what produced the six HTTP 500 paths; see the build and deployment method section below.
 
 ### Candidate deployment verification (2026-12-11, deployment `c735aa63`)
 

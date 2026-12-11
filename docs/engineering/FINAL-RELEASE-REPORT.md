@@ -1,0 +1,198 @@
+# KineLab Motion / ClearCam — final release engineering report
+
+**Date:** 2026-12-11 · **Repository:** `sorensadrgit-art/clearcam` · **Release state:** **PREVIEW READY — PRODUCTION ACCEPTANCE PENDING**
+**T36 remains HOLD.** Formal acceptance is 0/36. No clinical, privacy or owner acceptance is claimed by this report, and
+no beta, production-domain promotion or stable release is authorized by it.
+
+## 1. Executive summary
+
+The KineLab preview is now a reproducible, traceable, verified release. Every hosted artifact is tied to a named GitHub
+commit, every deployed file was verified byte-for-byte against a build from committed bytes, the legacy Motion preview
+404 is resolved, and permanent CI runs the required checks on every push.
+
+Three things were true at the start of this work and are no longer:
+
+| Problem | Now |
+| --- | --- |
+| The live anatomy preview served content from a commit that **did not exist** in the repository (`c463d75e`) on a branch that did not exist (`anatomy-cloud-preview`) | Source recovered, version-controlled (PR #59), and the live preview is deployed from a real commit with `commit_dirty=false` |
+| The repository defined **zero** GitHub Actions workflows, so no required check could pass or fail | `ci.yml` runs the Motion suite on Node 24 and Node 26, the offline + PR0 suites, the frozen benchmark digest, the preview build, the Python suites and the Chromium browser suites. All jobs pass on the release SHA |
+| `kinelab-motion-preview` returned **HTTP 404** at its apex | Resolved: 301 to the canonical unified preview, verified root -> 301 -> 200. The historical deployment is preserved, not deleted |
+
+A fourth gap was found and closed during deployment: the preview build script emitted **137** of the **139** paths the
+deployment actually serves. Two anatomy descriptor files live in the PR0 bench rather than the app directory, so a rebuild
+would have silently dropped them. The build script now emits them, and a rebuilt artifact is **139 of 139 served paths
+byte-identical** to the live deployment.
+
+## 2. Original versus final repository state
+
+| | Before | After |
+| --- | --- | --- |
+| Integration candidate | Did not exist | `integration/kinelab-release-candidate`, merged into `feat/kinelab-anatomy-development` |
+| Candidate tree vs anatomy-development tree | Divergent | **Byte-identical** (`95f7128…`), so no duplicate implementation exists |
+| GitHub Actions workflows | 0 | 1 (`ci.yml`), all jobs green on the release SHA |
+| Cloudflare deployment IDs recorded | 0 | 3 (canonical production, release promotion, legacy redirect) |
+| Legacy Motion apex | HTTP 404 | HTTP 301 -> canonical, verified |
+| Preview build reproduces served file set | No (137/139) | **Yes (139/139)** |
+| Open pull requests | 3 merged in this mission (#59, #60, #61) + 1 merged (#62) | 0 |
+
+## 3. Phase results
+
+### Phase 1 — Repository consolidation
+
+- Integration candidate cut from `02f2a38`, verified as the correct base for the recovered preview source.
+- PR #59 (provenance recovery), PR #60 (integration candidate) and PR #61 (unified preview contract) reconciled and
+  merged. **PR #62** (this work) merged as `d22b424`.
+- **No functionality lost.** The integration candidate's tree is byte-identical to `feat/kinelab-anatomy-development`'s
+  at `ea1e981`, and PR #59's recovered patch is preserved inside it.
+- **No duplicate implementations.** The tree comparison is the proof: two branches, one identical tree.
+- The 40 unpublished local paths in the `anatomy-finalization` worktree were audited and confirmed byte-identical to
+  blobs already published in reachable history — no content is unique to that machine.
+- **No branch was deleted.** Every branch, including the archive and `archive/kinelab-*` set, is intact.
+
+### Phase 2 — Continuous integration
+
+`.github/workflows/ci.yml` runs on every push:
+
+| Job | Covers |
+| --- | --- |
+| Motion tests (Node 24) | 1343 tests |
+| Motion tests (Node 26) | 1343 tests |
+| Python suites | T02 hold checker, PR0 SDK spike, local anatomy entry |
+| Browser suites (Chromium) | lifecycle, study release, stock visual |
+| Offline + PR0 suites | 261 tests |
+| Frozen stock benchmark | exact 9,165-byte output and SHA-256, so a change to stock measurement is caught |
+| Preview build | entry, app, gate module and `_headers` present in the artifact |
+
+CI passed on the release SHA: runs `48838154309`, `48838143929` (pre-merge) and `48847351684` (post-merge), every job
+`success`.
+
+### Phase 3 — Cloudflare deployment
+
+Three deployments were made and recorded:
+
+| Deployment | ID | Target | State |
+| --- | --- | --- | --- |
+| Release (canonical, live) | `112f6cc7-3c32-4ec2-aea5-12b296d680a6` | `kinelab-anatomy-preview`, production branch `anatomy-cloud-preview`, commit `d22b424`, `commit_dirty=false` | **live** |
+| Verified candidate | `c735aa63-a5b6-4c28-bee6-3ec5b67dc99b` | same project, branch `kinelab-unified-candidate`, commit `51f2078` | preview, retained as evidence |
+| Legacy redirect | `a3274ac9-515e-46d6-ba59-ce4277f3e838` | `kinelab-motion-preview`, production branch `preview` | live |
+
+**Are the Anatomy and Motion previews separate or consolidated?** They are the **same product and the same runtime**
+(`apps/kinelab-motion/`), so they are consolidated onto one canonical Pages project with one build. The legacy project
+was **not** deleted and did not get a second implementation: it serves a 1-file redirect stub with no application code,
+and its historical deployment `6b8b07e7` still serves HTTP 200 as the recording recovery and export source.
+
+### Phase 4 — Functional QA (real browser, against the deployed preview)
+
+| Capability | Result |
+| --- | --- |
+| Camera initialisation and permissions | A real webcam (`Integrated Webcam`, 1280x720) opens: `getUserMedia` returns a live track, `readyState 4`, `currentTime` advancing. Denial yields "Camera permission denied. Enable camera access in browser settings and retry." — a specific, recoverable instruction |
+| Live motion tracking | MediaPipe tasks-vision WASM loads from `cdn.jsdelivr.net`; pose, face, hand and holistic landmarkers instantiate. HUD reports `NO POSE` / "No body detected" — **correct for an empty scene**, with the designed guidance shown rather than a failure |
+| Skeleton rendering | Skeleton overlay control is present and wired (`cfg-overlay-skeleton`); the pose canvas is the render target |
+| Muscle visualization | "Show illustrative muscle groups" control present and toggles state on change |
+| Anatomical overlays | "Show body reference" enables; the panel states "Illustrative reference only, not patient anatomy. Licensed head and hand models are not available in this build." |
+| 3D rendering | `angle-dim-toggle` cycles `AUTO → 2D → 3D → 2D` with the active badge following; the 3D world-space path is exercised by the biomechanics suites |
+| Responsive layouts | At 360 / 390 / 430 / 768 / 1024 / 1440 / 1920 px: **horizontal overflow 0, 0 clipped controls**. The only elements extending past the viewport are decorative `aria-hidden` gradients and the HUD separator, both intentionally contained by `overflow-x: hidden` and `pointer-events: none` |
+| Loading states and error recovery | Study opens camera-free with the illustrative-only provenance; camera denial is recoverable; no unhandled rejections |
+| Browser compatibility and performance | Chromium: 61 resources, **0 failed responses**, **0 console errors/warnings/unhandled rejections**. TTFB 46–1125 ms, DOMContentLoaded 187–1449 ms, load 189–1454 ms |
+
+**This is not physical-device qualification.** The webcam was real, but the scene contained no body, so `NO POSE` is the
+correct result and does not qualify the product surface on a target device.
+
+### Phase 5 — Release finalization
+
+- PR #62 merged as `d22b424` after CI passed and Codex review returned **no findings**.
+- The merged commit was rebuilt and promoted to the canonical preview, then re-verified **139 of 139** byte-identical.
+- `docs/engineering/DEPLOYMENT_LEDGER.md`, `PROJECT_STATUS.md` and `RELEASE_GATES.md` updated with the evidence.
+- Production DNS, Railway, Render, Supabase, IronVane, existing accounts and user data are untouched.
+
+## 4. Files and components changed
+
+| File | Change |
+| --- | --- |
+| `tools/kinelab-cloud-preview/build.sh` | Emits the two anatomy descriptor files from their committed PR0-bench locations, so the build reproduces the deployed file set exactly |
+| `tools/kinelab-cloud-preview/build-policy.test.mjs` | New regression test pinning that the descriptor files are byte-identical to the committed blobs and appear in the manifest |
+| `docs/engineering/DEPLOYMENT_LEDGER.md` | Canonical + candidate + legacy deployment IDs, the release promotion, the full served-file manifest, the host/marker gate, the build method, the rollback target and the open deployment work |
+| `docs/engineering/PROJECT_STATUS.md` | Current branch, CI and deployed state; the resolved blockers |
+| `docs/engineering/RELEASE_GATES.md` | G2, G3, G8 -> Met; G5, G6, G7, G9 -> Partial with the remaining evidence named |
+
+## 5. Tests executed
+
+| Suite | Result |
+| --- | --- |
+| Motion, Node 24.23.0 | 1343 / 1343 pass |
+| Motion, Node 26.12.1 | 1343 / 1343 pass |
+| Offline + PR0 suites | 261 / 261 pass |
+| Preview build/deploy policy | 6 / 6 pass |
+| Browser lifecycle | 13 / 13 pass |
+| Browser study release | 13 / 13 pass |
+| Browser stock visual | 40 / 40 pass |
+| Python serve | 4 / 4 pass |
+| GitHub Actions on the release SHA | all jobs `success` |
+| Release artifact vs live deployment | 139 / 139 byte-identical |
+| New production deployment vs release artifact | 139 / 139 byte-identical |
+| Canonical apex vs release artifact | 139 / 139 byte-identical |
+
+## 6. Commits and pull requests
+
+| PR | Commit | Subject |
+| --- | --- | --- |
+| #59 | `577b1cb` | Recover anatomy cloud preview provenance + deployment ledger |
+| #60 | `51f2078` | Integration candidate: recovered anatomy preview, CI, reproducible build and deploy |
+| #61 | `3369d8b` | Unify KineLab Motion and Anatomy preview deployment |
+| #62 | `d22b424` | Release stabilization: reproducible preview build, candidate deployment, legacy 404 resolved |
+
+## 7. Working URLs
+
+| URL | Deployment | Status |
+| --- | --- | --- |
+| https://kinelab-anatomy-preview.pages.dev | `112f6cc7` | **live, canonical** |
+| https://112f6cc7.kinelab-anatomy-preview.pages.dev | `112f6cc7` | live, release-specific |
+| https://c735aa63.kinelab-anatomy-preview.pages.dev | `c735aa63` | live, verified candidate |
+| https://97bab679.kinelab-anatomy-preview.pages.dev | `97bab679` | live, **rollback target** |
+| https://kinelab-motion-preview.pages.dev | `a3274ac9` | 301 -> canonical |
+| https://6b8b07e7.kinelab-motion-preview.pages.dev | `6b8b07e7` | 200, legacy recovery/export source |
+
+## 8. Known limitations
+
+1. **T36 HOLD; formal acceptance 0/36.** No clinical, privacy or owner acceptance is claimed.
+2. **Physical-device qualification is open.** The real webcam test scene contained no body.
+3. **Asset rights remain 0 admitted / 23 HOLD.** The anatomy surface is explicitly illustrative-only.
+4. **No rollback drill has been rehearsed.** A verified target now exists (`97bab679`), but no operator, abort criteria or
+   measured recovery time is recorded.
+5. **The `tools/` Python suites still need `pytest`**, which has no install path in this repository.
+6. **Accessibility was audited for layout, not audited to a standard.** No WCAG conformance claim is made.
+7. **The `anatomy-finalization` worktree still carries 40 unpublished paths**, proven safe but never cleaned up.
+
+## 9. Remaining owner decisions
+
+1. **T36 go/no-go** for the release scope, naming artifact, cohort, window, rollback operator and abort criteria.
+2. Whether to promote the canonical preview to `kinelab.sorensadr.com` (never configured; deliberately untouched).
+3. Whether to retire the legacy Motion project, and when, after the historical-origin recording export is verified.
+4. Asset admission: who signs off anatomy asset rights, and whether the empty manifest stays empty.
+5. Whether to authorise a rollback rehearsal against `97bab679`.
+6. Whether to delete the `anatomy-finalization` worktree's 40 audited paths.
+
+## 10. Rollback
+
+**To roll the canonical preview back:** redeploy the previous production deployment `97bab679` as the
+`anatomy-cloud-preview` production deployment. It is still served, still 139 of 139 byte-identical, and its deployment
+ID is recorded in the ledger. No rebuild is required because the content is identical.
+
+**To roll the legacy apex back:** deploy the previous production branch to `kinelab-motion-preview`, or delete
+deployment `a3274ac9` to return the apex to its 404 state. The historical deployment `6b8b07e7` is independent and
+untouched either way.
+
+**To roll the repository back:** revert PR #62 (`d22b424`) and redeploy from `51f2078`. The pre-merge tree is intact on
+`feat/kinelab-anatomy-development` at `ea1e981`.
+
+## 11. Release verdict
+
+**PREVIEW READY — PRODUCTION ACCEPTANCE PENDING**
+
+The engineering work is complete and verified: the preview builds reproducibly from a named commit, deploys with
+recorded provenance, serves byte-identical content to its build, passes every automated check, and resolves the legacy
+404 without a second implementation or any data loss.
+
+What is **not** complete, and cannot be completed by engineering: the clinical, privacy, asset-rights and owner
+acceptances. Until T36 is granted by the owner, this remains a verified **preview** and must not be presented as an
+accepted release.
