@@ -43,6 +43,8 @@ jobs:
           node --unhandled-rejections=strict apps/kinelab-motion/bench/accuracy-bench.mjs --json > bench.json
           test "$(wc -c < bench.json)" -eq 9165
           test "$(sha256sum bench.json | cut -d' ' -f1)" = "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e"
+      - name: Unified preview deployment policy
+        run: node --test tools/kinelab-cloud-preview/*.test.mjs
       - name: Preview build is reproducible
         run: |
           bash tools/kinelab-cloud-preview/build.sh dist-preview
@@ -50,6 +52,8 @@ jobs:
           test -f dist-preview/src/app.mjs
           test -f dist-preview/src/anatomy/preview-gate.mjs
           test -f dist-preview/_headers
+          bash tools/kinelab-cloud-preview/build.sh dist-preview-repeat
+          cmp dist-preview-manifest.json dist-preview-repeat-manifest.json
 
   python-tests:
     name: Python suites

@@ -1,64 +1,55 @@
 #!/usr/bin/env bash
-# Builds the deployable KineLab preview artifact from a checkout.
-#
-# The artifact is the runtime surface of apps/kinelab-motion: the app entry,
-# its stylesheet and src/. Tests, benchmarks, docs and the local dev server are
-# NOT deployed - they are repository-only. This script makes the deployed file
-# set explicit and reproducible, and writes a manifest with a SHA-256 per file
-# so a deployment can be tied to an exact artifact.
-#
-# Usage:  bash tools/kinelab-cloud-preview/build.sh <output-dir>
-# Output: <output-dir>/            the artifact, ready for `wrangler pages project upload`
-#         <output-dir>-manifest.json  { "files": { path: sha256 } }
-#
-# The build is a pure copy: there is no bundler, transpiler or dependency install.
-# A byte-for-byte comparison against the deployed artifact proves the artifact
-# matches what a given commit produced.
+# Build the unified preview artifact from committed runtime bytes, not checkout
+# line endings. Local-only tools, tests, docs and held assets are excluded.
 set -euo pipefail
-
 cd "$(dirname "$0")/../.."
-APP="apps/kinelab-motion"
-OUT="${1:-}"
+python - "$@" <<'PY'
+import hashlib, io, json, os, pathlib, subprocess, sys
 
-if [ -z "$OUT" ]; then
-  echo "usage: bash tools/kinelab-cloud-preview/build.sh <output-dir>" >&2
-  exit 2
-fi
-
-rm -rf "$OUT"
-mkdir -p "$OUT"
-
-# Runtime surface only.
-cp "$APP/index.html" "$OUT/"
-cp "$APP/styles.css" "$OUT/"
-cp -r "$APP/src" "$OUT/src"
-
-# A Pages _headers file pins the security and camera policy for every response.
-# The anatomy preview and the motion preview must carry the same policy.
-cat > "$OUT/_headers" <<'HEADERS'
-/*
-  X-Content-Type-Options: nosniff
-  Referrer-Policy: no-referrer
-  Permissions-Policy: camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)
-HEADERS
-
-python - "$OUT" <<'PY'
-import hashlib, json, os, sys
-
-out = sys.argv[1]
-files = {}
-for root, dirs, names in os.walk(out):
-    dirs[:] = sorted(d for d in dirs if d != "__pycache__")
-    for name in sorted(names):
-        path = os.path.join(root, name)
-        rel = os.path.relpath(path, out).replace(os.sep, "/")
-        with open(path, "rb") as handle:
-            files[rel] = hashlib.sha256(handle.read()).hexdigest()
-
-manifest_path = out + "-manifest.json"
-with open(manifest_path, "w", encoding="utf-8") as handle:
-    json.dump({"files": files}, handle, indent=1, sort_keys=True)
-
-print(f"artifact: {out} ({len(files)} files)")
-print(f"manifest: {manifest_path}")
+if len(sys.argv) != 2 or not sys.argv[1]:
+    sys.exit("usage: bash tools/kinelab-cloud-preview/build.sh <new-output-dir>")
+out = pathlib.Path(sys.argv[1])
+manifest = pathlib.Path(str(out) + "-manifest.json")
+if out.exists() or out.is_symlink() or manifest.exists() or manifest.is_symlink():
+    print("Output directory or manifest already exists; refusing to overwrite.", file=sys.stderr)
+    sys.exit(2)
+app = "apps/kinelab-motion/"
+entries = subprocess.check_output(["git", "ls-tree", "-r", "-z", "HEAD", "--", app + "index.html", app + "styles.css", app + "src"], timeout=30)
+files = []
+for entry in entries.split(b"\0"):
+    if not entry:
+        continue
+    metadata, name = entry.split(b"\t", 1)
+    mode, kind, oid = metadata.split()
+    path = pathlib.PurePosixPath(name.decode("utf-8"))
+    relative = path.relative_to(app)
+    if mode not in (b"100644", b"100755") or kind != b"blob" or ".." in relative.parts:
+        raise RuntimeError(f"Unexpected runtime entry: {path}")
+    files.append((str(relative), oid))
+if not {"index.html", "styles.css", "src/app.mjs"}.issubset({name for name, _ in files}):
+    raise RuntimeError("Missing unified runtime entry files")
+# One batch request reads exact Git blob bytes, irrespective of autocrlf.
+batch = subprocess.run(["git", "cat-file", "--batch"], input=b"".join(oid + b"\n" for _, oid in files), stdout=subprocess.PIPE, check=True, timeout=60)
+stream = io.BytesIO(batch.stdout)
+out.mkdir(parents=True, exist_ok=False)
+digests = {}
+for name, oid in files:
+    header = stream.readline().split()
+    if len(header) != 3 or header[:2] != [oid, b"blob"]:
+        raise RuntimeError(f"Missing or invalid runtime blob: {name}")
+    size = int(header[2])
+    content = stream.read(size)
+    if len(content) != size or stream.read(1) != b"\n":
+        raise RuntimeError(f"Truncated runtime blob: {name}")
+    path = out / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
+    digests[name] = hashlib.sha256(content).hexdigest()
+headers = b"/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  Permissions-Policy: camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)\n"
+(out / "_headers").write_bytes(headers)
+digests["_headers"] = hashlib.sha256(headers).hexdigest()
+with manifest.open("x", encoding="utf-8", newline="\n") as handle:
+    json.dump({"files": digests}, handle, indent=1, sort_keys=True)
+print(f"artifact: {out} ({len(digests)} files)")
+print(f"manifest: {manifest}")
 PY
