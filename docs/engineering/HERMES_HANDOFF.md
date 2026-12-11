@@ -42,6 +42,13 @@ check with a two-origin gate module and stamping the page with a build marker.
   `cloud-preview-v1` marker present, Anatomy surface mounts with 4 canvases and the reference/muscle/joint controls
   visible, **zero console errors and zero unhandled rejections**.
 
+**Hosted runtime verification.** Real browser against the live deployment: HTTP 200 over HTTPS with
+`permissions-policy: camera=(self)`, `cloud-preview-v1` marker present, Anatomy surface mounts with 4 canvases,
+the camera-free Study view opens and states the illustrative-not-clinical provenance, the reference and muscle-group
+toggles respond, 61 resources load with 0 failed responses, and there are **0 console errors, 0 warnings and 0
+unhandled rejections**. With no camera attached the surface reports "Body reference is paused" — the designed
+behaviour, and the reason physical-device qualification stays open.
+
 **Deployment status.** Unchanged. This session deployed nothing; the live preview was read only. The Cloudflare
 deployment ID is still uncaptured because no API token is available to the agent and wrangler is unauthenticated.
 
@@ -80,3 +87,6 @@ blob already published in reachable history, so nothing is lost by resetting tha
 - Node 24.23.0 is the pinned runtime; the ledger also records results on 26.12.1.
 - `gh` is authenticated as `sorensadrgit-art`, but `gh pr create` fails with "Access is denied" because it tries to
   shell out to the bundled Git. Create pull requests through `gh api repos/.../pulls -X POST` instead.
+- The Python suites under `tools/` cannot be run on this machine: `pytest` is not installed for any available
+  interpreter (3.14.9, 3.15.2) and the repository ships no Python package manifest. The Node suites are the only
+  automated coverage that runs here.

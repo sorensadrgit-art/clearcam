@@ -33,9 +33,18 @@ and the deployment record in [`DEPLOYMENT_LEDGER.md`](DEPLOYMENT_LEDGER.md).
 | --- | --- |
 | `node --test apps/kinelab-motion/tests/*.test.mjs` on the recovery tree, Node 24.23.0 | **1343 tests, 1343 pass, 0 fail** |
 | Same suite at the candidate base `02f2a38` | 1337 tests, 1337 pass, 0 fail |
+| All offline suites (L01–L10, T-series) | **139 tests, 139 pass, 0 fail** |
+| Stock biomechanics output parity (L04) | 52 tests, 52 pass, 0 fail |
+| T34 camera lifecycle witness | 8 tests, 8 pass, 0 fail |
 | New gate regression suite | 6 tests, 6 pass, 0 fail |
+| Frozen stock benchmark `accuracy-bench.mjs --json` | 9,165 bytes, SHA-256 `145cb604…87286e` — **exact match** to the recorded frozen value |
+| Live deployment byte comparison | **137 of 137 deployed files byte-identical**, 0 differing, 0 missing |
+| Live browser runtime | HTTP 200, marker present, Anatomy surface mounts, Study opens, **0 console errors**, 61 resources loaded, 0 failed requests |
 
-These are offline software checks. They are not physical-device proof, not accessibility qualification and not release acceptance.
+These are offline software checks plus a hosted smoke test. They are not physical-device proof, not accessibility
+qualification and not release acceptance. Python suites in `tools/` could not be run here — no `pytest` is installed
+for any available interpreter (3.14.9, 3.15.2), and the repository defines no Python package manifest to install it
+from.
 
 ## Local workspace
 

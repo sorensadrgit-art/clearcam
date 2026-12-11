@@ -33,6 +33,23 @@ Every file served by the live deployment was fetched and hashed against the reco
 
 The gate authorizes exactly two origins: `http://127.0.0.1` with the `local-preview-v1` marker, and `https://kinelab-anatomy-preview.pages.dev` (plus its subdomains) with the `cloud-preview-v1` marker. Neither persisted settings nor query strings can satisfy it.
 
+### Hosted runtime verification (2026-12-11)
+
+Real browser against the live deployment, not a build response:
+
+| Check | Result |
+| --- | --- |
+| HTTPS load | HTTP 200, `permissions-policy: camera=(self)`, `Cache-Control: no-cache` |
+| Build marker | `kinelab-anatomy-preview` = `cloud-preview-v1` present in the served document |
+| Console | **0 errors, 0 warnings, 0 unhandled rejections** across load, Study open, and reference toggles |
+| Network | 61 resources loaded, **0 failed responses** |
+| Anatomy surface | Mounts with 4 canvases; reference, muscle-group and joint-label controls present |
+| Study view | Opens as a `<dialog>`, camera-free, states "Illustrative fictional model… not for clinical use" and "Licensed anatomical references: unavailable in this candidate" |
+| Reference toggles | Body reference and muscle-group checkboxes toggle; with no camera the surface reports "Body reference is paused" rather than failing |
+
+The "paused" state with no camera attached is the designed behaviour, not a fault: the preview deliberately requires a
+consented camera before it draws a body. That is why physical-device qualification remains open.
+
 ## D2 — KineLab Motion Preview
 
 | Field | Value |
@@ -63,3 +80,5 @@ The only known-good reference for this project is the pre-T36 source anchor `d2b
 - Record a known-good deployment with digest, operator and measured recovery, then rehearse rollback.
 
 - Decide whether `kinelab-motion-preview` is restored or retired; it currently serves no deployment.
+- Re-run the hosted runtime verification after any redeploy and record the result here, so the ledger stays the
+  authoritative deployment record rather than a build log.
