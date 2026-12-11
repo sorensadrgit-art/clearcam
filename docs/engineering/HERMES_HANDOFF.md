@@ -1,0 +1,79 @@
+# ClearCam / KineLab Motion — Hermes handoff
+
+**Date:** 2026-12-11 · **Release state:** T36 HOLD · **Next executable action:** cut the integration candidate from the verified baseline, then reconcile the 40 unpublished local paths.
+
+This document is written so another authorized engineering agent can resume without repeating completed work.
+Read it together with [`PROJECT_STATUS.md`](PROJECT_STATUS.md), [`RELEASE_GATES.md`](RELEASE_GATES.md) and
+[`DEPLOYMENT_LEDGER.md`](DEPLOYMENT_LEDGER.md). The per-task evidence of record stays in
+[`../kinelab-anatomy/IMPLEMENTATION-EXECUTION-LEDGER.md`](../kinelab-anatomy/IMPLEMENTATION-EXECUTION-LEDGER.md).
+
+## Work package completed in this session — P0, Cloudflare source provenance
+
+**Problem.** The KineLab Anatomy cloud preview was live and serving a real application, but it was tied to nothing:
+the reported deployment commit `c463d75efc0c2d71b1f259c46b0f797b3d666ff2` does not exist in the repository
+(GitHub API HTTP 422), the reported deployment branch `anatomy-cloud-preview` does not exist (HTTP 404), there is
+no `wrangler.toml`, no CI, and no deployment ledger. The source could not be recovered from GitHub, from any of the
+43 local worktrees, from any dangling Git object, or from a previous session workspace.
+
+**Root cause.** The deployment was produced from an uncommitted working-tree patch that was never pushed. The patch
+authorized the Anatomy development surface on the HTTPS preview host by replacing the local-only loopback marker
+check with a two-origin gate module and stamping the page with a build marker.
+
+**Fix.** Recovered the patch from the deployment itself and preserved it under version control.
+
+| | |
+| --- | --- |
+| Branch | `recovery/kinelab-anatomy-cloud-preview-provenance` |
+| Commit | `b44ff382f5857b71fae836f9eb6e94f86f18da67` (tree `e1efcadc0705e14d34fb5310ade063244b39918c`) |
+| Pull request | https://github.com/sorensadrgit-art/clearcam/pull/59 |
+| Base of the recovered patch | `02f2a38c28114f166806e0fded3f577ed08af54b` (`feat/kinelab-anatomy-development`) |
+| Files changed | `index.html`, `src/app.mjs`, `src/anatomy/dev-preview.mjs`, `src/anatomy/dev-study-panel.mjs`, new `src/anatomy/preview-gate.mjs`, new `tests/anatomy-preview-gate.test.mjs`, new `docs/engineering/*` |
+
+**Verification.**
+
+- Every file served by the live deployment was fetched over HTTPS and hashed against the reconstructed tree:
+  **137 of 137 byte-identical, 0 differing, 0 missing.** The two remaining repository paths (`serve.py`, `docs/*`)
+  are not deployed and correctly fall back to the Pages SPA index.
+- All five recovered blobs re-read from the commit object match the deployed SHA-256 exactly — the commit is a
+  faithful record of what is running.
+- Full Motion suite on Node 24.23.0 at the recovery commit: **1343 tests, 1343 pass, 0 fail** (1337 at the base plus
+  6 new gate cases).
+- Live runtime check in a real browser against https://kinelab-anatomy-preview.pages.dev: HTTP 200, page loads,
+  `cloud-preview-v1` marker present, Anatomy surface mounts with 4 canvases and the reference/muscle/joint controls
+  visible, **zero console errors and zero unhandled rejections**.
+
+**Deployment status.** Unchanged. This session deployed nothing; the live preview was read only. The Cloudflare
+deployment ID is still uncaptured because no API token is available to the agent and wrangler is unauthenticated.
+
+**Remaining issues.** See the gate table in `RELEASE_GATES.md`. The short list: no CI exists; 26 tasks are
+`IN_PROGRESS`; T30 needs an owner decision on fail-closed behavior; the motion preview has no deployment; no
+rollback drill exists.
+
+**Next executable action.** Cut the integration candidate from `02f2a38` — the reviewed candidate tip — and
+reconcile the 40 unpublished paths in the `anatomy-finalization` worktree onto a branch, so that work is not lost.
+
+## Standing rules for whoever resumes
+
+- Work on a dedicated branch and worktree. Do not touch `main`, and do not overwrite another agent's worktree.
+- The `anatomy-finalization` worktree has unpublished local changes. Inspect before assuming it is clean.
+- Do not merge owner-merged HOLD drafts as if they were approvals. PRs #50–#58 are review checkpoints; several carry
+  independently rejected bytes.
+- The optional Pose lease remains unwired: `app.mjs` still calls two-argument `detectForVideo`. Do not wire it.
+- The Anatomy development surface is inert by default and must stay that way until T35 and T36 clear.
+- Do not describe offline Node and SwiftShader checks as physical-device, real-GPU or real-asset qualification.
+
+## Environment notes that will save time
+
+- The repository is a **shared** Git repository with 43 linked worktrees; every worktree is sparse-checked down to
+  `apps/kinelab-motion/`, `tools/kinelab-anatomy-pr0/`, `tools/kinelab-anatomy-offline/` and `docs/kinelab-anatomy/`.
+  To add a file outside those paths, use `git add --sparse <path>` or the sparse rules will refuse the add.
+- Windows + Git Bash, `core.autocrlf=false`. The committed `index.html` uses CRLF in the blob but the deployed file
+  uses LF; the recovered commit stores the deployed bytes, so a rebuild matches the live preview exactly.
+- `wrangler` 4.172.1 exists in the npx cache at
+  `C:\Users\soren\AppData\Local\npm-cache\_npx\32026684e21afda6\node_modules\wrangler`. It is **not** authenticated.
+- The Pages upload helper at
+  `%TEMP%\soren-cloudflare-preview-20261209\upload-preview.mjs` allowlists the target project names and takes a
+  one-shot upload credential on stdin.
+- Node 24.23.0 is the pinned runtime; the ledger also records results on 26.12.1.
+- `gh` is authenticated as `sorensadrgit-art`, but `gh pr create` fails with "Access is denied" because it tries to
+  shell out to the bundled Git. Create pull requests through `gh api repos/.../pulls -X POST` instead.
