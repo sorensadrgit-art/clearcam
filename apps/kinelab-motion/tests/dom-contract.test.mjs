@@ -58,5 +58,7 @@ test('DOM Contract: the integrated entry is one document with unique IDs and con
   for (const id of ['export-all-btn', 'import-bundle-btn', 'import-bundle-file', 'continuity-status']) {
     assert.ok(ids.includes(id), 'missing continuity control: ' + id);
   }
-  assert.equal((html.match(/name="kinelab-anatomy-preview" content="cloud-preview-v1"/g) ?? []).length, 1);
+  // The committed entry stays unmarked; tools/kinelab-cloud-preview/build.sh adds exactly one
+  // cloud marker to the preview artifact (build-policy.test.mjs) and serve.py adds the local one.
+  assert.doesNotMatch(html, /kinelab-anatomy-(?:dev|preview)/);
 });
