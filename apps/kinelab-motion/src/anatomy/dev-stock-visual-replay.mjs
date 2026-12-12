@@ -4,7 +4,7 @@ import { VideoStore } from '../sessions/video-store.mjs';
 import { stripRawAngles } from '../sessions/offline-analysis.mjs';
 import { MAX_VISUAL_FRAMES, MAX_VISUAL_PAYLOAD_BYTES, validBaseId } from './anatomy-session-store.mjs';
 import { createStockBaseWitness, validCaptureId } from './dev-stock-visual-base.mjs';
-import { createAuthorityPresenceWitness, createStockVisualDb, createStockVideoProbe } from './dev-stock-visual-db.mjs';
+import { createStockVisualDb, createStockVideoProbe } from './dev-stock-visual-db.mjs';
 import { createStockVisualAuthority } from './dev-stock-visual-authority.mjs';
 import { selectVisualFrame } from './select-visual-frame.mjs';
 import { encodeVisualFrame, MAX_VISUAL_TIME_MS, ownValue } from './visual-frame.mjs';
@@ -23,9 +23,7 @@ const isRemoved = ({ status }) => status === 'removed' || status === 'missing';
  * Unwired preview bridge. `cooperatingRealm:true` asserts an isolated origin
  * where all stock save/delete/clear writers use this protocol, even with consent
  * off. Inject the real same-context recorder, storage, IndexedDB, locks, crypto,
- * VideoStore, and optionally Window/onInvalidate. Optional same-context
- * `caches` lets ordinary stock writes proceed when native IndexedDB listing is
- * unusable (see createAuthorityPresenceWitness). `coordinatingMedia:true`
+ * VideoStore, and optionally Window/onInvalidate. `coordinatingMedia:true`
  * additionally requires every association writer to use this bridge's
  * `saveVideo` and playback to use that context's same VideoStore (native keys
  * are shared; fallback memory is not). Without this boundary visuals stay off.
@@ -63,14 +61,13 @@ const isRemoved = ({ status }) => status === 'removed' || status === 'missing';
  * against arbitrary same-origin code. Storage/BroadcastChannel events only hide UI.
  */
 export function createDevStockVisualReplay({ localPreview, cooperatingRealm, coordinatingMedia, recorder, storage,
-  indexedDB, caches, locks, crypto, videoStore, eventTarget, onInvalidate } = {}) {
+  indexedDB, locks, crypto, videoStore, eventTarget, onInvalidate } = {}) {
   const realm = cooperatingRealm === true;
   const enabled = localPreview === true && realm;
   const base = createStockBaseWitness(storage);
   const makeId = () => crypto.randomUUID();
-  const witness = createAuthorityPresenceWitness(caches);
-  const authority = createStockVisualAuthority(indexedDB, makeId, witness);
-  const payload = createStockVisualDb(indexedDB, witness);
+  const authority = createStockVisualAuthority(indexedDB, makeId);
+  const payload = createStockVisualDb(indexedDB);
   const probeVideo = createStockVideoProbe(indexedDB);
   const captures = new Map(), selections = new WeakMap();
   let recording, view, armed, starting = false, disposed = false, channel;

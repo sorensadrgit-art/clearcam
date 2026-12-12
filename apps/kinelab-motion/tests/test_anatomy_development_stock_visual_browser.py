@@ -58,7 +58,7 @@ class GeneratedMediaRecorder {
 const recorder = new SessionRecorder({MediaRecorderClass:GeneratedMediaRecorder});
 const video = new VideoStore();
 const ports = { localPreview: true, cooperatingRealm: true, coordinatingMedia: true, recorder, storage: localStorage, locks: navigator.locks,
-  indexedDB, caches, crypto, videoStore:video, eventTarget: window, onInvalidate() { invalidations++; } };
+  indexedDB, crypto, videoStore:video, eventTarget: window, onInvalidate() { invalidations++; } };
 const visual = createDevStockVisualReplay(ports);
 const idx = 'kinelab_sessions_index_v1';
 const key = id => 'kinelab_session_data_' + id;
@@ -94,7 +94,7 @@ async function capture(options = {}) {
   return { status:result.status, ...await result.completion, offered, id:result.sessionData?.id };
 }
 async function rows() {
-  if (!(await indexedDB.databases()).some(db => db.name === dbName)) return [];
+  if (!(await IDBFactory.prototype.databases.call(indexedDB)).some(db => db.name === dbName)) return [];
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(dbName);
     request.onerror = () => reject(request.error);
@@ -1041,7 +1041,7 @@ class StockVisualBrowser(unittest.TestCase):
           const f=fixture;
           const control=await f.capture();
           const mediaDB='kinelab_motion_media_v1';
-          const initiallyMissing=!(await indexedDB.databases()).some(db=>db.name===mediaDB);
+          const initiallyMissing=!(await IDBFactory.prototype.databases.call(indexedDB)).some(db=>db.name===mediaDB);
           await f.visual.saveVideo('session_9',new Blob(['create native media store']));
           const transaction=IDBDatabase.prototype.transaction;
           let aborted=false, unavailable;

@@ -111,3 +111,8 @@ jobs:
           KINELAB_CHROMIUM_SANDBOX: "0"
           KINELAB_CHROMIUM_NO_SANDBOX: "1"
         run: python -m unittest apps/kinelab-motion/tests/test_anatomy_development_stock_visual_browser.py -v
+      - name: T30 enumeration availability (B1 bounded probe; retained cases without listing)
+        env:
+          KINELAB_CHROMIUM_SANDBOX: "0"
+          KINELAB_CHROMIUM_NO_SANDBOX: "1"
+        run: python -m unittest apps/kinelab-motion/tests/test_anatomy_t30_enumeration_availability_browser.py -v
