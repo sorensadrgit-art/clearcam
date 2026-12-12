@@ -9,25 +9,25 @@ cd "$(dirname "$0")/../.."
 
 PROJECT="${1:-}"
 BRANCH="${2:-}"
-if [ "$PROJECT" != "kinelab-anatomy-preview" ]; then
+if [[ "$PROJECT" != "kinelab-anatomy-preview" ]]; then
   echo "Only the canonical KineLab preview project (kinelab-anatomy-preview) is supported." >&2
   exit 2
 fi
-if [ "$BRANCH" != "kinelab-unified-candidate" ]; then
+if [[ "$BRANCH" != "kinelab-unified-candidate" ]]; then
   echo "Only the isolated candidate branch (kinelab-unified-candidate) is supported; stable promotion requires a separate reviewed release." >&2
   exit 2
 fi
-if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+if [[ -z "${CLOUDFLARE_API_TOKEN:-}" || -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]]; then
   echo "CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID must be set" >&2
   exit 2
 fi
 COMMIT_SHA="$(git rev-parse HEAD)"
 COMMIT_MESSAGE="$(git log -1 --format=%s)"
-if [ "${3:-$COMMIT_SHA}" != "$COMMIT_SHA" ] || [ "${4:-$COMMIT_MESSAGE}" != "$COMMIT_MESSAGE" ]; then
+if [[ "${3:-$COMMIT_SHA}" != "$COMMIT_SHA" || "${4:-$COMMIT_MESSAGE}" != "$COMMIT_MESSAGE" ]]; then
   echo "Deployment metadata must match the checked-out Git commit." >&2
   exit 2
 fi
-if [ -n "$(git status --porcelain)" ]; then
+if [[ -n "$(git status --porcelain)" ]]; then
   echo "Deployment requires a clean, committed checkout." >&2
   exit 2
 fi

@@ -18,6 +18,11 @@ import { exportThisOrigin } from '../src/sessions/continuity-export-page.mjs';
 
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+test('v1 checksum retains the published code-unit key order independent of locale', () => {
+  const value = { 'é': 0, Z: 1, a: 2, A: 3, 'ä': 4, nested: { b: 5, B: 6 } };
+  assert.equal(checksum(value), 'b2d37e22157ec9e8');
+});
+
 class MockStorage {
   constructor({ quotaBytes = Infinity } = {}) {
     this.store = new Map();

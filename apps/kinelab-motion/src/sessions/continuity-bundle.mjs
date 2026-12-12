@@ -43,7 +43,8 @@ export function isSafeSessionId(id) {
 function canonical(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  const keys = Object.keys(value).filter(k => value[k] !== undefined).sort();
+  // Bundle v1 uses UTF-16 code-unit order, independent of the browser locale.
+  const keys = Object.keys(value).filter(k => value[k] !== undefined).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
   return `{${keys.map(k => `${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`;
 }
 

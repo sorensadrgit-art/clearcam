@@ -41,7 +41,7 @@ export function mountDevelopmentQualifiedControls(host, options) {
       compact: own(options, 'compact') ?? win.matchMedia('(max-width: 700px)').matches });
     signal.addEventListener('abort', destroy, { once: true });
   } catch (error) {
-    destroy();
+    void destroy();
     throw error;
   }
   return Object.freeze({ attachment, tick, observe, destroy });
@@ -92,7 +92,7 @@ export function mountDevelopmentQualifiedControls(host, options) {
       hosts.delete(host);
       canvases.delete(canvas);
       finish();
-    } else if (wanted() && !current && status === 'loading') start();
+    } else if (wanted() && !current && status === 'loading') void start();
   }
 
   function withdraw() {
@@ -281,7 +281,7 @@ export function mountDevelopmentQualifiedControls(host, options) {
   }
 
   function tick(ticket, input) {
-    if (!destroyed && !inHost()) { destroy(); return false; }
+    if (!destroyed && !inHost()) { void destroy(); return false; }
     const turn = current;
     if (!ticket || ticket !== attachment() || status === 'error') return false;
     return withBorrow(turn, () => {

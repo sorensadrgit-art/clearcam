@@ -134,7 +134,9 @@ export class SessionStorage {
     };
 
     // The stock recording path still evicts at the count cap.
-    while (evictAtLimit && index.length >= MAX_SESSIONS) evictOldest();
+    if (evictAtLimit) {
+      for (let remaining = index.length - MAX_SESSIONS + 1; remaining > 0; remaining--) evictOldest();
+    }
 
     let committed = false;
     for (;;) {

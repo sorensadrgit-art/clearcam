@@ -19,7 +19,7 @@ function currentBody(observations, ownership) {
 function projectSegment(sample, segment, projection) {
   const image = readBodyImageSegment(sample, segment);
   if (!image) return null;
-  const [from, to] = image.map(projection.imageToDisplay);
+  const [from, to] = image.map(point => projection.imageToDisplay(point));
   return from && to && Math.hypot(to.x - from.x, to.y - from.y) >= MIN_SPAN_PX ? { from, to } : null;
 }
 

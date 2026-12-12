@@ -19,7 +19,7 @@ const sideOf = id => id.startsWith('left-') ? 'left' : id.startsWith('right-') ?
 function onDisplay(observation, segment, projection) {
   const image = readBodyImageSegment(observation, segment);
   if (!image) return null;
-  const [from, to] = image.map(projection.imageToDisplay);
+  const [from, to] = image.map(point => projection.imageToDisplay(point));
   // Projection returns null for non-finite points, including joint anchors.
   if (!from || !to) return null;
   const span = Math.hypot(from.x - to.x, from.y - to.y);

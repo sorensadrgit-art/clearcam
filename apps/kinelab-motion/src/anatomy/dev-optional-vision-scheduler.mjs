@@ -53,7 +53,7 @@ function synchronousLease(value) {
   try {
     // Two no-op reactions: never propagate or assimilate the fulfillment, and
     // never look up the producer's .then. Success means no lease, in any realm.
-    Reflect.apply(nativeThen, value, [noop, noop]);
+    void Reflect.apply(nativeThen, value, [noop, noop]);
     return false;
   } catch {
     // Only a plain record may reach the own-data lease fields. Thenables are

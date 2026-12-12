@@ -9,7 +9,15 @@ import { execFileSync } from 'node:child_process';
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 test('Motion entry module parses before the browser boots it', () => {
-  execFileSync(process.execPath, ['--check', path.join(APP_DIR, 'src/app.mjs')], { stdio: 'pipe' });
+  assert.doesNotThrow(() => execFileSync(process.execPath, ['--check', path.join(APP_DIR, 'src/app.mjs')], { stdio: 'pipe' }));
+});
+
+test('the hidden backup file picker has an accessible name and remains off the tab order', () => {
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  const input = html.match(/<input\b[^>]*\bid="import-bundle-file"[^>]*>/)?.[0];
+  assert.ok(input, 'the backup picker exists');
+  assert.match(input, /\baria-label="Import a KineLab backup"/);
+  assert.match(input, /\shidden(?:\s|\/|>)/);
 });
 
 test('DOM Contract: Every element queried by el() in app.mjs exists in index.html', () => {

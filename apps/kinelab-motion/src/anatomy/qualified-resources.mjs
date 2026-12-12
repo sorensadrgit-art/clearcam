@@ -137,7 +137,7 @@ export function createQualifiedTransport(origin, fetch) {
       const response = await fetch(url, { method: 'GET', mode: 'same-origin', credentials: 'omit', redirect: 'error',
         referrerPolicy: 'no-referrer', cache: 'no-store', signal });
       if (signal.aborted || response?.ok !== true || response.status !== 200 || response.redirected !== false || response.url !== url) {
-        startCancel(() => response?.body?.cancel());
+        void startCancel(() => response?.body?.cancel());
         throw new Error('Unqualified resource response');
       }
       return readBody(response.body, limit, signal, startCancel);
