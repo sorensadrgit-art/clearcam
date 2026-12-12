@@ -15,6 +15,21 @@ Both live export pages still contain unsafe old advice. **Do not clear site data
 
 The approved historical Pages deployment `112f6cc7-3c32-4ec2-aea5-12b296d680a6` still matched two independently built manifests (139/139 served files) from `d22b424ff68cb5b097bbc618e8f776f472bed8ed`. It is not the current alias and is not automatic rollback authorization. The rehearsal below is historical evidence only; a new isolated candidate needs its own rollback source, target and operator confirmed before promotion. No legacy origin is approved for retirement.
 
+## Provenance reconciliation (2026-12-12, read-only)
+
+Sources: Cloudflare Pages API `GET` requests for both projects and their deployment lists, public `GET` requests without following redirects, and two local builds. No provider setting, deployment, alias or stored data was changed.
+
+| Item | Observed | Missing evidence |
+| --- | --- | --- |
+| Pages Git integration | Neither `kinelab-anatomy-preview` nor `kinelab-motion-preview` has a Git source configured. Branch pushes and merges do not deploy. | None for this item. |
+| `kinelab-anatomy-preview` canonical | `8545762b-2793-4167-9553-a0ccb32b90ba` is canonical and latest. Production, trigger `ad_hoc`, created 2026-12-12T03:09:08Z, metadata `commit_hash` `24f1455` (abbreviated), message "KineLab continuity export/import deploy (24f1455)", `commit_dirty=false`. The project lists 6 deployments. | Operator, approval, full SHA supplied at upload, exact command, artifact digest and rollback reference. |
+| Recorded source `24f1455` | Resolves uniquely to `24f1455be37219daaddf9a36553a13c2a660dbe2`, an ancestor of development. That commit contains no `tools/kinelab-cloud-preview/build.sh`. The 143/143 match in the checkpoint above was against a hand-reconstructed artifact. | A committed, rerunnable build for that commit, or a replacement through an approved, recorded deployment. |
+| `kinelab-motion-preview` canonical | Eight ad hoc production uploads between 03:09:31Z and 03:12:11Z, all reporting `24f1455`: `70dd0d89-32a7-46b4-9c5d-1682f921350d`, `6669085d-ba3b-4e83-8963-df6e8a36926b`, `e296cf2d-839e-4c3b-8351-a1c70d55dd41`, `b7f688a2-19c8-4107-a1bc-09d76569e402`, `22d1050b-aa62-42e8-a6b5-deae84218129`, `1486e768-53f7-4d12-911e-17e73bb8d7e7`, `b70f91d4-eaac-451d-86b0-e8f8212ac57d`, then canonical `d45ff824-ffb7-4fb7-ab9e-340b23fa6ba2`. The unified decision below says D2 must not receive new app deployments; these uploads replaced the 2026-12-11 redirect deployment `a3274ac9…` with the 302 redirects and same-origin export page recorded in the checkpoint above. | Operator, approval, command, exact `_redirects`/`_headers` text and the reason for each upload. |
+| Merged candidate | `300b3f129c153b11d2aba166cbfe8a352f35c300` (PR #76), tree `ccc9a96ba44c0ebe50cd7a425f23e39c27345706`, identical to reviewed `b4b06a3121db01101f7ad76b2386f2bef1739202`. Two `build.sh` runs produced identical manifests: 144 files including `_headers`, SHA-256 `582a8d8502a9dd05d0230782bd61ec595ac398566d6ae374e5e4d08c5fdfebd8`, exactly one cloud marker in the artifact index. Not deployed. | An approved isolated candidate deployment and its byte comparison (G7), plus candidate rollback operator, target and rehearsal (G9). |
+| Live vs candidate | On the canonical alias and the `8545762b` host, 134 of 143 served candidate paths are byte-identical. Eight differ: `index.html`, `styles.css`, `src/app.mjs`, `src/anatomy/dev-stock-visual-db.mjs`, `src/sessions/continuity-bundle.mjs`, `src/sessions/session-storage.mjs`, `src/sessions/video-store.mjs` and `src/settings/settings-manager.mjs`. `export.html` returns 308 to `/export`, whose bytes also differ. The live importer is therefore not the reviewed non-evicting importer. | None for the comparison; it does not authorize a deployment. |
+
+T36, real-recording migration, production promotion and every approval gate remain on HOLD. This reconciliation records evidence only.
+
 ## D1 — KineLab Anatomy Cloud Preview (recovered)
 
 | Field | Value |
@@ -22,7 +37,7 @@ The approved historical Pages deployment `112f6cc7-3c32-4ec2-aea5-12b296d680a6` 
 | Pages project | `kinelab-anatomy-preview` |
 | URL | https://kinelab-anatomy-preview.pages.dev |
 | Status | Live, HTTP 200, HTTPS only, camera permission header `camera=(self)` |
-| Canonical deployment | `112f6cc7-3c32-4ec2-aea5-12b296d680a6` (production, branch `anatomy-cloud-preview`), commit `d22b424ff68cb5b097bbc618e8f776f472bed8ed`, `commit_dirty=false` — promoted 2026-12-11 |
+| Canonical deployment | **Historical:** superseded on 2026-12-12T03:09Z by the ad hoc `8545762b…`; see the [provenance reconciliation](#provenance-reconciliation-2026-12-12-read-only). Recorded 2026-12-11: `112f6cc7-3c32-4ec2-aea5-12b296d680a6` (production, branch `anatomy-cloud-preview`), commit `d22b424ff68cb5b097bbc618e8f776f472bed8ed`, `commit_dirty=false` — promoted 2026-12-11 |
 | Previous canonical deployment (rollback target) | `97bab679-95aa-4505-817c-69bce1f9ffbf` — still served at https://97bab679.kinelab-anatomy-preview.pages.dev, **not deleted** |
 | Verified candidate deployment | `c735aa63-a5b6-4c28-bee6-3ec5b67dc99b` (preview, branch `kinelab-unified-candidate`), commit `51f2078a368987a1bbda586f244736167805f258`, `commit_dirty=false` |
 | Candidate URL | https://c735aa63.kinelab-anatomy-preview.pages.dev |
@@ -247,7 +262,8 @@ Abort and escalate rather than continue if any of these are true:
 | Operator | Hermes Agent, on owner request |
 | Rollback targets verified | `97bab679…` (previous production) and `112f6cc7…` (current release) |
 
-The release deployment `112f6cc7…` is the live canonical deployment after the drill, and `97bab679…` remains
+After the drill, the release deployment `112f6cc7…` was the live canonical deployment (superseded on 2026-12-12 by the
+ad hoc `8545762b…`; see the provenance reconciliation), and `97bab679…` remains
 available as a rollback target. Nothing was deleted; the deployment history is unchanged apart from the
 `modified_on` timestamps the rollback legitimately updates.
 
@@ -259,6 +275,10 @@ The only known-good reference for this project is the pre-T36 source anchor `d2b
 
 - **Deploy IDs are now captured** for both live deployments, with the artifact manifest and commit SHA. Remaining:
   retain the artifact digest and operator for each.
+
+- **Record provenance for `8545762b…` and `d45ff824…`** (operator, approval, full SHA, command, artifact digest and
+  rollback reference), or replace them only through an approved, recorded deployment. G7 for the merged candidate
+  `300b3f12…` requires an approved isolated candidate deployment and a byte comparison against its rebuild.
 
 - ~~**`build.sh` does not emit the two anatomy descriptor files**~~ — **Fixed 2026-12-11.** `build.sh` now includes
   `/assets/anatomy/CREDITS.md` and `/assets/anatomy/manifest.json` from their committed PR0-bench locations, so the
