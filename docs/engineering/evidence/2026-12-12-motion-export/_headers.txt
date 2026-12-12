@@ -1,0 +1,24 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)
+  Access-Control-Allow-Origin: *
+
+/*.mjs
+  Content-Type: text/javascript; charset=utf-8
+
+/index.html
+  Cache-Control: no-cache
+  Content-Security-Policy: frame-ancestors 'none'
+
+/export-page
+  Content-Type: text/html; charset=utf-8
+  Cache-Control: no-cache
+
+/export
+  Content-Type: text/html; charset=utf-8
+  Cache-Control: no-cache
+
+/export.html
+  Content-Type: text/html; charset=utf-8
+  Cache-Control: no-cache
