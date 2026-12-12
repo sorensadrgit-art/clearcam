@@ -10,14 +10,15 @@
  * Import guarantees:
  * - The whole bundle is validated before any write; format/version failures
  *   abort with zero writes.
- * - Sessions merge by id; ids already present are skipped (local copy wins),
- *   so re-importing the same bundle is a no-op.
- * - Invalid entries are skipped and reported; valid ones still import.
- * - Each imported session is read back and checksum-verified; a mismatch
- *   rolls that session back (delete + video delete) and is reported.
- * - A storage/quota failure stops the import, reports what landed and what
- *   was not attempted, and leaves prior local data intact (SessionStorage
- *   saves are themselves rollback-safe).
+ * - Existing ids with different recording content are conflicts and are never
+ *   replaced. A matching recording can recover a missing video.
+ * - Invalid entries and sessions beyond the count cap are skipped and reported.
+ * - Each new session is read back and checksum-verified before attaching video.
+ * - An imported video is only marked after its IndexedDB transaction commits.
+ *   A retry can repair stale flags only for an exact recording and committed
+ *   media match; the two stores do not share a transaction.
+ * - Import never evicts. Session storage failure stops the import and reports
+ *   what landed and what was not attempted.
  * - Imported settings pass through validateSettings() and Anatomy is forced
  *   off: a bundle can never smuggle an Anatomy enablement past the preview
  *   gate, whatever settings version it carries.
@@ -25,11 +26,12 @@
 
 import { SETTINGS_VERSION, STORAGE_KEY, validateSettings } from '../settings/settings-schema.mjs';
 import { createZip, readZip, isSafeZipEntryName } from './zip-store.mjs';
+import { MAX_SESSIONS } from './session-storage.mjs';
+export { MAX_SESSIONS };
 
 export const BUNDLE_FORMAT = 'kinelab-continuity-bundle';
 export const BUNDLE_VERSION = 1;
 export const MAX_BUNDLE_JSON_BYTES = 50 * 1024 * 1024;
-export const MAX_SESSIONS = 20; // mirrors SessionStorage's cap
 export const CONTINUITY_NOTICE_KEY = 'kinelab_continuity_notice_dismissed_v1';
 
 /** Session ids become localStorage keys and zip paths; keep them inert. */
@@ -294,20 +296,19 @@ export function validateBundle(bundle) {
   return result;
 }
 
-/** What an import would do, computed before any write (for the eviction warning). */
+/** Count prospective inserts before any write (the live store enforces the cap). */
 export function planImport(bundle, existingIds) {
   const validation = validateBundle(bundle);
   const existing = new Set(existingIds);
   const fresh = validation.valid.filter(s => !existing.has(s.id));
   const duplicates = validation.valid.filter(s => existing.has(s.id));
-  const overflow = existing.size + fresh.length - MAX_SESSIONS;
+  const seats = Math.max(0, MAX_SESSIONS - existing.size);
   return {
     validation,
     freshCount: fresh.length,
     duplicateCount: duplicates.length,
     invalidCount: validation.invalid.length,
-    evictionCount: Math.max(0, overflow),
-    needsEvictionWarning: overflow > 0,
+    overCapacityCount: Math.max(0, fresh.length - seats),
   };
 }
 
@@ -322,12 +323,16 @@ export function sanitizeImportedSettings(raw) {
   return validated;
 }
 
-/**
- * Merge a bundle into the live stores. See module header for guarantees.
- * @returns {Promise<Object>} summary with imported/skipped/invalid/evicted/
- *   videosRestored/videosMissing/failed/notAttempted/settingsApplied counts
- *   and id lists; `fatal` non-empty means nothing was written.
- */
+function sameRecording(a, b) {
+  if (!a || !b) return false;
+  // Attachment state can differ after a JSON-only import. Compare the exact
+  // canonical recording content, not only the id or a finite hash.
+  const { hasVideo: aVideo, videoBlob: aBlob, ...aRecord } = a;
+  const { hasVideo: bVideo, videoBlob: bBlob, ...bRecord } = b;
+  return canonical(aRecord) === canonical(bRecord);
+}
+
+/** Merge a bundle into the live stores. See module header for guarantees. */
 export async function importBundle({
   bundle,
   videoBlobs = new Map(),
@@ -338,7 +343,8 @@ export async function importBundle({
   importSettings = false,
 } = {}) {
   const summary = {
-    fatal: [], imported: [], skippedDuplicates: [], invalid: [], evicted: [],
+    fatal: [], imported: [], skippedDuplicates: [], conflicts: [], invalid: [],
+    evicted: [], skippedAtCapacity: [],
     videosRestored: [], videosMissing: [], failed: [], notAttempted: [],
     settingsApplied: false, warnings: [], stoppedEarly: false,
   };
@@ -350,89 +356,95 @@ export async function importBundle({
     return summary;
   }
 
-  const existing = new Map(sessionStorage.getIndex().map(item => [item.id, item]));
-  // Snapshot pre-existing sessions so anything that vanishes without a
-  // committed eviction (e.g. eviction attempts inside a save that ultimately
-  // fails) can be restored: import must never silently lose local data.
-  const snapshot = new Map();
-  for (const id of existing.keys()) {
-    const session = sessionStorage.getSession(id);
-    if (session) snapshot.set(id, session);
-  }
   const ordered = [...validation.valid].sort(
     (a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt)); // oldest first
-  const evictDeletes = [];
-  const onEvict = id => {
-    summary.evicted.push(id);
-    if (videoStore) evictDeletes.push(Promise.resolve(videoStore.deleteVideo(id)).catch(() => {}));
-  };
+  const conflict = (id, reason) => summary.conflicts.push({ id, reason });
 
   for (let i = 0; i < ordered.length; i++) {
     const session = ordered[i];
-    const blob = videoBlobs.get(session.id) || null;
-    if (existing.has(session.id)) {
-      summary.skippedDuplicates.push(session.id);
-      // A duplicate can still gain its video (e.g. JSON import, then zip).
-      if (blob && videoStore && !(await videoStore.hasVideo(session.id))) {
-        if (await videoStore.saveVideo(session.id, blob)) {
-          summary.videosRestored.push(session.id);
-          const local = sessionStorage.getSession(session.id);
-          if (local && !local.hasVideo) {
-            sessionStorage.saveSession({ ...local, hasVideo: true }, { onEvict });
-          }
-        } else summary.videosMissing.push(session.id);
+    const { id } = session;
+    const blob = videoBlobs.get(id) || null;
+    const index = sessionStorage.getIndex();
+    const entry = Array.isArray(index) ? index.find(item => item?.id === id) : null;
+    const indexed = Boolean(entry);
+    if (indexed) {
+      if (!sameRecording(sessionStorage.getSession(id), session)) {
+        conflict(id, 'same id, but the local recording differs or cannot be read');
+        continue;
       }
+      summary.skippedDuplicates.push(id);
+    } else {
+      // Replay can look up media by id even without a hasVideo flag. Do not
+      // turn unowned local video bytes into a different recording's video.
+      if (videoStore && await videoStore.hasVideo(id)) {
+        conflict(id, 'local video already uses this id');
+        continue;
+      }
+      const { videoBlob, ...toStore } = { ...session, hasVideo: false };
+      const result = sessionStorage.insertSession(toStore);
+      if (result === 'conflict') {
+        conflict(id, 'local session data already uses this id');
+        continue;
+      }
+      if (result === 'capacity') {
+        summary.skippedAtCapacity.push(id);
+        continue;
+      }
+      if (result !== 'saved') {
+        summary.failed.push({ id, reason: 'storage full or unavailable' });
+        summary.notAttempted = ordered.slice(i + 1).map(s => s.id);
+        summary.stoppedEarly = true;
+        break;
+      }
+      const landed = sessionStorage.getSession(id);
+      if (!landed || checksum(landed) !== checksum(toStore)) {
+        const rolledBack = sessionStorage.deleteSession(id); // only the new telemetry key; never delete video
+        summary.failed.push({ id, reason: rolledBack
+          ? 'integrity check failed after save; rolled back'
+          : 'integrity check failed after save; could not roll back the new session' });
+        continue;
+      }
+      summary.imported.push(id);
+    }
+
+    if (!blob || !videoStore) {
+      if (!indexed && (session.hasVideo || blob)) summary.videosMissing.push(id);
       continue;
     }
-    // hasVideo must tell the truth on this origin: only true when the video
-    // bytes actually came with the bundle (or are restored below).
-    const toStore = { ...session, hasVideo: Boolean(session.hasVideo && blob && videoStore) };
-    delete toStore.videoBlob;
-    if (!sessionStorage.saveSession(toStore, { onEvict })) {
-      summary.failed.push({ id: session.id, reason: 'storage full or unavailable' });
-      summary.notAttempted = ordered.slice(i + 1).filter(s => !existing.has(s.id)).map(s => s.id);
-      summary.stoppedEarly = true;
-      break;
-    }
-    // Integrity read-back: what landed must match what the bundle carried.
-    const landed = sessionStorage.getSession(session.id);
-    const expected = { ...session, hasVideo: toStore.hasVideo };
-    delete expected.videoBlob;
-    if (!landed || checksum(landed) !== checksum(expected)) {
-      sessionStorage.deleteSession(session.id); // roll this item back
-      if (videoStore) await videoStore.deleteVideo(session.id).catch(() => {});
-      summary.failed.push({ id: session.id, reason: 'integrity check failed after save; rolled back' });
-      continue;
-    }
-    summary.imported.push(session.id);
-    existing.set(session.id, { id: session.id });
-    snapshot.set(session.id, landed);
-    if (session.hasVideo && !blob) summary.videosMissing.push(session.id);
-    if (blob && videoStore) {
-      const saved = await videoStore.saveVideo(session.id, blob);
-      if (saved && await videoStore.hasVideo(session.id)) summary.videosRestored.push(session.id);
-      else summary.videosMissing.push(session.id);
-    }
-  }
-  await Promise.all(evictDeletes);
-  summary.restoredAfterFailure = [];
-  {
-    const remaining = new Set(sessionStorage.getIndex().map(item => item.id));
-    for (const [id, session] of snapshot) {
-      if (!remaining.has(id) && !summary.evicted.includes(id)) {
-        if (sessionStorage.saveSession(session, { onEvict })) {
-          summary.restoredAfterFailure.push(id);
-          remaining.add(id);
+    try {
+      const present = await videoStore.hasVideo(id);
+      // Recheck after the async read so a same-tab change cannot authorize a
+      // video write or metadata repair based on a stale recording snapshot.
+      const local = sessionStorage.getSession(id);
+      if (present && (!indexed || (local?.hasVideo === true && entry.hasVideo === true))) continue;
+      const matchesLocal = current => sameRecording(current, session);
+      // Keep the frame requirement for adding missing media to an existing
+      // record. Repairing flags cannot attach new bytes, even without frames.
+      if (!matchesLocal(local) || (!present && indexed && !local.frames?.length)) {
+        summary.videosMissing.push(id);
+        summary.warnings.push(`Video for ${id} skipped: could not match the local recording's frames.`);
+        continue;
+      }
+      if (present) {
+        if (await videoStore.matchesCommittedVideo?.(id, blob) !== true) {
+          summary.videosMissing.push(id);
+          summary.warnings.push(`Video for ${id} left untouched: existing media could not be verified against the bundle.`);
+          continue;
         }
+      } else if (await videoStore.saveImportedVideo?.(id, blob) !== true) {
+        summary.videosMissing.push(id);
+        continue;
       }
+      const marked = sessionStorage.markImportedVideo(id, matchesLocal);
+      if (marked === 'failed') {
+        summary.videosMissing.push(id);
+        summary.warnings.push(`Video for ${id} is stored, but could not be marked in the session list.`);
+        continue;
+      }
+      if (!present || marked === 'marked') summary.videosRestored.push(id);
+    } catch {
+      summary.videosMissing.push(id);
     }
-    await Promise.all(evictDeletes);
-  }
-  // An imported session may itself have been evicted by a later, newer one
-  // when the bundle alone exceeds the cap; report only what remains.
-  if (summary.evicted.length) {
-    const remaining = new Set(sessionStorage.getIndex().map(item => item.id));
-    summary.imported = summary.imported.filter(id => remaining.has(id));
   }
 
   if (importSettings && !summary.stoppedEarly && bundle.settings) {
@@ -455,10 +467,15 @@ export function describeImportSummary(summary) {
     `${summary.invalid.length} invalid (skipped)`,
     `${summary.videosRestored.length} videos restored`,
   ];
-  if (summary.videosMissing.length) parts.push(`${summary.videosMissing.length} without video`);
-  if (summary.evicted.length) parts.push(`${summary.evicted.length} oldest evicted (20-session limit)`);
-  if (summary.failed.length) parts.push(`${summary.failed.length} failed: ${summary.failed.map(f => f.id).join(', ')}`);
-  if (summary.notAttempted.length) parts.push(`${summary.notAttempted.length} not attempted (storage full)`);
+  if (summary.conflicts.length) parts.push(`${summary.conflicts.length} conflicts skipped (local data kept): ${summary.conflicts.map(c => c.id).join(', ')}`);
+  if (summary.skippedAtCapacity.length) parts.push(`${summary.skippedAtCapacity.length} skipped (the ${MAX_SESSIONS}-session limit was reached; local data kept)`);
+  if (summary.videosMissing.length) parts.push(`${summary.videosMissing.length} videos not restored`);
+  if (summary.failed.length) parts.push(`${summary.failed.length} failed: ${summary.failed.map(f => `${f.id} (${f.reason})`).join(', ')}`);
+  if (summary.notAttempted.length) parts.push(`${summary.notAttempted.length} not attempted after the storage failure`);
   if (summary.settingsApplied) parts.push('settings restored (Anatomy stays off)');
-  return `Import complete: ${parts.join('; ')}.`;
+  const status = summary.stoppedEarly ? 'Import stopped' : 'Import complete';
+  const retry = summary.videosMissing.length
+    ? ' Keep the original bundle and retry with a ZIP that includes the videos.' : '';
+  const notes = summary.warnings.length ? ` ${summary.warnings.join(' ')}` : '';
+  return `${status}: ${parts.join('; ')}.${retry}${notes}`;
 }

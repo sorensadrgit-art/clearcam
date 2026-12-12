@@ -70,6 +70,45 @@ test('SessionStorage evicts oldest sessions when quota is exceeded and reports e
   for (const item of manager.getIndex()) assert.ok(manager.getSession(item.id), `data for ${item.id}`);
 });
 
+test('SessionStorage stock recording saves beyond the count cap by evicting the oldest', () => {
+  const manager = new SessionStorage({ storage: new QuotaStorage() });
+  const evicted = [];
+  for (let i = 0; i <= 20; i++) {
+    assert.equal(manager.saveSession(makeSession(`stock-${i}`, 1), { onEvict: id => evicted.push(id) }), true);
+  }
+  assert.deepEqual(evicted, ['stock-0']);
+  assert.equal(manager.getIndex().length, 20);
+  assert.equal(manager.getSession('stock-0'), null);
+  assert.ok(manager.getSession('stock-20'));
+});
+
+test('SessionStorage keeps exact old bytes when a larger same-id write hits quota', () => {
+  const storage = new QuotaStorage();
+  const manager = new SessionStorage({ storage });
+  assert.equal(manager.saveSession(makeSession('keep', 5)), true);
+  const before = new Map(storage.data);
+  storage.maxChars = storage._size() + 10;
+  assert.equal(manager.saveSession(makeSession('keep', 20)), false);
+  assert.deepEqual(storage.data, before);
+});
+
+test('SessionStorage keeps exact old bytes when a same-id data write succeeds but its index write fails', () => {
+  const storage = new QuotaStorage();
+  const manager = new SessionStorage({ storage });
+  assert.equal(manager.saveSession(makeSession('keep', 5)), true);
+  assert.equal(manager.saveSession(makeSession('other', 5)), true);
+  const before = new Map(storage.data);
+  const realSet = storage.setItem.bind(storage);
+  storage.setItem = (key, value) => {
+    if (key === 'kinelab_sessions_index_v1') throw new Error('index unavailable');
+    realSet(key, value);
+  };
+  const evicted = [];
+  assert.equal(manager.saveSession(makeSession('keep', 6), { onEvict: id => evicted.push(id) }), false);
+  assert.deepEqual(evicted, []);
+  assert.deepEqual(storage.data, before);
+});
+
 test('SessionStorage returns false and keeps index consistent when a session can never fit', () => {
   const storage = new QuotaStorage(200);
   const manager = new SessionStorage({ storage });
