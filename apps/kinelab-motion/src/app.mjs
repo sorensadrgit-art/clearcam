@@ -52,6 +52,7 @@ import { offlineSessionFrames, stripRawAngles } from './sessions/offline-analysi
 import { compareSessions } from './sessions/session-compare.mjs';
 import { defaultAudioSynthesizer } from './integrations/audio-cues.mjs';
 import { defaultVideoStore } from './sessions/video-store.mjs';
+import { defaultVideoStore } from './sessions/video-store.mjs';
 import { readAnatomySurfaceAuthorization } from './anatomy/preview-gate.mjs';
 
 const el = id => document.getElementById(id);

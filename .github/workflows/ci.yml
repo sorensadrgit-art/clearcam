@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  motion-tests:
+    name: Motion tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["24", "26"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The repository uses git-blob sparse-checkout paths; a full checkout is
+          # required because the test suites live outside apps/kinelab-motion.
+          sparse-checkout: ""
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Motion unit and integration suite
+        run: node --test apps/kinelab-motion/tests/*.test.mjs
+      - name: Offline anatomy and PR0 suites
+        # node --test does not recurse into a directory argument, so the file
+        # list is expanded here. This is the same set the ledger records.
+        run: |
+          node --test $(find tools/kinelab-anatomy-offline tools/kinelab-anatomy-pr0 -name '*.test.mjs' | sort | tr '\n' ' ')
+      - name: Frozen stock biomechanics benchmark is byte-identical
+        run: |
+          node --unhandled-rejections=strict apps/kinelab-motion/bench/accuracy-bench.mjs --json > bench.json
+          test "$(wc -c < bench.json)" -eq 9165
+          test "$(sha256sum bench.json | cut -d' ' -f1)" = "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e"
+      - name: Unified preview deployment policy
+        run: node --test tools/kinelab-cloud-preview/*.test.mjs
+      - name: Preview build is reproducible
+        run: |
+          bash tools/kinelab-cloud-preview/build.sh dist-preview
+          test -f dist-preview/index.html
+          test -f dist-preview/src/app.mjs
+          test -f dist-preview/src/anatomy/preview-gate.mjs
+          test -f dist-preview/_headers
+          bash tools/kinelab-cloud-preview/build.sh dist-preview-repeat
+          cmp dist-preview-manifest.json dist-preview-repeat-manifest.json
+
+  python-tests:
+    name: Python suites
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: ""
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: T02 hold checker
+        run: python -m unittest discover -s tools/kinelab-anatomy-offline/t02-holds -p "test_*.py" -v
+      - name: PR0 SDK spike
+        run: python -m unittest discover -s tools/kinelab-anatomy-pr0/tests -p "test_*.py" -v
+      - name: Local anatomy development entry
+        run: python -m unittest discover -s apps/kinelab-motion/tests -p "test_anatomy_development_serve.py" -v
+
+  browser-tests:
+    name: Browser suites (Chromium)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: ""
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Playwright
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Anatomy development lifecycle
+        env:
+          # A GitHub-hosted runner cannot provide the Chromium sandbox, so the
+          # browser suites are started without it. The sandbox policy lives in
+          # apps/kinelab-motion/tests/browser_launch.py and defaults to enabled
+          # everywhere else; no assertion depends on it.
+          KINELAB_CHROMIUM_SANDBOX: "0"
+          KINELAB_CHROMIUM_NO_SANDBOX: "1"
+        run: python -m unittest apps/kinelab-motion/tests/test_anatomy_development_lifecycle_browser.py -v
+      - name: Anatomy study release
+        env:
+          KINELAB_CHROMIUM_SANDBOX: "0"
+          KINELAB_CHROMIUM_NO_SANDBOX: "1"
+        run: python -m unittest apps/kinelab-motion/tests/test_anatomy_study_release_browser.py -v
+      - name: Stock visual binding
+        env:
+          KINELAB_CHROMIUM_SANDBOX: "0"
+          KINELAB_CHROMIUM_NO_SANDBOX: "1"
+        run: python -m unittest apps/kinelab-motion/tests/test_anatomy_development_stock_visual_browser.py -v
+      - name: T30 enumeration availability (B1 bounded probe; retained cases without listing)
+        env:
+          KINELAB_CHROMIUM_SANDBOX: "0"
+          KINELAB_CHROMIUM_NO_SANDBOX: "1"
+        run: python -m unittest apps/kinelab-motion/tests/test_anatomy_t30_enumeration_availability_browser.py -v

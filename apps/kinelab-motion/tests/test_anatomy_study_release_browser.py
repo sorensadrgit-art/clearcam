@@ -1,4 +1,6 @@
 """Camera-free Study browser checks; synthetic content is injected only by this harness."""
+from pathlib import Path
+import sys
 import os
 import re
 import unittest
@@ -6,7 +8,14 @@ from base64 import b64encode
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
+# The browser suites import shared modules by name (the launch policy and
+# the lifecycle fixtures). This directory must be importable however the
+# suite is started.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_anatomy_development_lifecycle_browser import APP, MARKER, ORIGIN, SDK, SDK_MODULE
+# The browser suites import their shared launch policy by module name.
+# This directory must be importable however the suite is started.
+from browser_launch import chromium_launch_args, chromium_sandbox_enabled
 
 PANEL = '/src/anatomy/dev-study-panel.mjs'
 FIXTURE = '/__study_fixture__.mjs'
@@ -19,7 +28,7 @@ class StudyReleaseBrowser(unittest.TestCase):
         cls.addClassCleanup(pw.stop)
         cls.browser = pw.chromium.launch(
             executable_path=os.environ.get('KINELAB_FIXTURE_CHROME') or None,
-            chromium_sandbox=True, headless=True,
+            chromium_sandbox=chromium_sandbox_enabled(), headless=True,
             args=['--disable-background-networking', '--proxy-server=http://127.0.0.1:9',
                   '--proxy-bypass-list=<-loopback>'],
         )
@@ -414,6 +423,8 @@ class StudyReleaseBrowser(unittest.TestCase):
 
     def test_failed_study_module_load_announces_reload_and_can_recover_without_media(self):
         page, _ = self.open_app('load-failed')
+        # The Study panel runs on the loopback entry and on the authorized HTTPS
+        # preview, so the recovery copy says 'the preview' and not 'the local preview'.
         self.expect_study_recovery(page, r'could not load.*reload the preview')
         self.assertNotIn('Private Study module load failure', page.locator('body').inner_text())
         page.reload(wait_until='networkidle')

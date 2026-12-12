@@ -3,12 +3,20 @@
 Run: python -B apps/kinelab-motion/tests/test_anatomy_development_stock_visual_browser.py -v
 Optional: KINELAB_FIXTURE_CHROME points to an installed Chromium executable.
 """
+import sys
 import os
 from pathlib import Path
 import unittest
 from urllib.parse import urlsplit
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
+# The browser suites import their shared launch policy by module name.
+# This directory must be importable however the suite is started.
+# The browser suites import shared modules by name (the launch policy and
+# the lifecycle fixtures). This directory must be importable however the
+# suite is started.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from browser_launch import chromium_launch_args, chromium_sandbox_enabled
 
 APP = Path(__file__).resolve().parents[1]
 ORIGIN = 'http://127.0.0.1:45832'
@@ -86,7 +94,7 @@ async function capture(options = {}) {
   return { status:result.status, ...await result.completion, offered, id:result.sessionData?.id };
 }
 async function rows() {
-  if (!(await indexedDB.databases()).some(db => db.name === dbName)) return [];
+  if (!(await IDBFactory.prototype.databases.call(indexedDB)).some(db => db.name === dbName)) return [];
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(dbName);
     request.onerror = () => reject(request.error);
@@ -122,7 +130,7 @@ class StockVisualBrowser(unittest.TestCase):
         cls.addClassCleanup(pw.stop)
         cls.browser = pw.chromium.launch(
             executable_path=os.environ.get('KINELAB_FIXTURE_CHROME') or None,
-            chromium_sandbox=True, headless=True,
+            chromium_sandbox=chromium_sandbox_enabled(), headless=True,
             args=['--disable-background-networking', '--disable-component-update', '--disable-sync',
                   '--proxy-server=http://127.0.0.1:9', '--proxy-bypass-list=<-loopback>',
                   '--host-resolver-rules=MAP * ~NOTFOUND'],
@@ -1033,7 +1041,7 @@ class StockVisualBrowser(unittest.TestCase):
           const f=fixture;
           const control=await f.capture();
           const mediaDB='kinelab_motion_media_v1';
-          const initiallyMissing=!(await indexedDB.databases()).some(db=>db.name===mediaDB);
+          const initiallyMissing=!(await IDBFactory.prototype.databases.call(indexedDB)).some(db=>db.name===mediaDB);
           await f.visual.saveVideo('session_9',new Blob(['create native media store']));
           const transaction=IDBDatabase.prototype.transaction;
           let aborted=false, unavailable;

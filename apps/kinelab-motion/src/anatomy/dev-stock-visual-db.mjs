@@ -27,7 +27,8 @@ function allowed(access) {
   catch { return false; }
 }
 
-// Only a successful native listing can prove absence without opening a DB.
+// A successful native listing proves absence without opening a DB; without a
+// usable listing, run() falls back to one aborted non-creating probe open.
 // Authority writers hold the origin-wide stock lock across this check and the
 // stock mutation or enrollment. The upgrade guard still rejects a raced miss.
 function presence(factory, name, access) {
@@ -148,8 +149,24 @@ export function createVisualNativeStore(factory, schema) {
   return async function run(mode, create, access, fn) {
     if (typeof factory?.open !== 'function') return status('unavailable');
     const existing = await presence(factory, schema.name, access);
-    if (existing !== 'present' && !(create && existing === 'missing')) return status(existing);
-    const connection = await connect(factory, schema, create, access);
+    let connection;
+    if (existing === 'unavailable') {
+      // Listing missing, rejected or malformed (owner decision D-1, option B1):
+      // one non-creating probe open. It either returns the existing store,
+      // which is then fenced as usual, or a trusted v0 upgrade that this call
+      // aborted, which proves absence and persists nothing. Anything else
+      // (blocked, failed, stale, wrong version) stays fail-closed. Only a
+      // create after a proven miss opens a second time.
+      connection = await connect(factory, schema, false, access);
+      if (connection.status === 'raced-miss') {
+        if (!create) return status('missing');
+        connection = await connect(factory, schema, true, access);
+      }
+      if (!connection.db) return status(connection.status === 'raced-miss' ? 'unavailable' : connection.status);
+    } else {
+      if (existing !== 'present' && !(create && existing === 'missing')) return status(existing);
+      connection = await connect(factory, schema, create, access);
+    }
     if (connection.status === 'raced-miss') {
       // The same fence still owns the stock write. Never probe with a second
       // open, and do not treat a recreated catalog or an unknown listing as empty.
