@@ -7,11 +7,11 @@ Single authoritative record of what is deployed, from which source, and how to r
 | Origin | Observed artifact | Continuity evidence and limitation |
 | --- | --- | --- |
 | `kinelab-anatomy-preview.pages.dev` | **Superseded 2026-12-12T15:49Z by `bc240c7d…`, then at 17:04Z by `5043898d…`** (see the [promotion records](#production-promotion-of-07eccea9-2026-12-12)). Previously: Cloudflare `8545762b-2793-4167-9553-a0ccb32b90ba`, reported revision `24f1455`, resolved Git commit `24f1455be37219daaddf9a36553a13c2a660dbe2` | *Before 2026-12-12T15:49Z:* 143/143 served files matched the reconstructed artifact on the alias and immutable hostname: raw Git bytes except `index.html`, which is LF-normalized and stamped with the documented cloud marker. `/export.html` redirects to `/export` on the same origin. It is the previous importer, which can evict existing recordings. |
-| `kinelab-motion-preview.pages.dev` | Cloudflare `d45ff824-ffb7-4fb7-ab9e-340b23fa6ba2`, reported revision `24f1455` | Root and sampled deep paths use 302 to Anatomy. `/export.html` and its seven direct/transitive modules respond on Motion itself with the expected bytes. The behavior is consistent with deployment-scoped redirects/rewrites; exact rule text and what a profile with a cached 301 experiences are not verified. |
+| `kinelab-motion-preview.pages.dev` | **Superseded 2026-12-12T17:34Z by `09b452f0…`** (reviewed export page; see [D-M1](#motion-export-path-deployment-d-m1-2026-12-12)). Previously: Cloudflare `d45ff824-ffb7-4fb7-ab9e-340b23fa6ba2`, reported revision `24f1455` | Root and sampled deep paths use 302 to Anatomy. `/export.html` and its seven direct/transitive modules respond on Motion itself with the expected bytes. The behavior is consistent with deployment-scoped redirects/rewrites; exact rule text and what a profile with a cached 301 experiences are not verified. |
 | `6b8b07e7.kinelab-motion-preview.pages.dev` | Historical Cloudflare `6b8b07e7-ee9e-4514-b3b2-ec957998e2ab` | Serves the older studio; the export route resolves to root HTML, not a real exporter. Its storage is separate from the Motion apex. Preserve it. |
 | `cam-tracker.onrender.com` | Older studio; provider deployment and billing not verified | `/export.html` returns 404. Preserve this independent origin until its own continuity path is verified. Vercel account/project usage and actual spend across all providers remain unverified. |
 
-*Update 2026-12-12:* the Anatomy origin now serves the reviewed export page and non-evicting importer; the legacy Motion origin `d45ff824…` still serves the old export page with unsafe advice. **Still in force: do not clear site data, use a private window, substitute a hostname, or start a real migration; real-recording migration stays on HOLD.** Retain the original browser profile and any trusted existing ZIP. If redirected, stop without modifying storage. No provider changes, real recordings, or credential handling were part of this audit.
+*Update 2026-12-12:* the Anatomy origin now serves the reviewed export page and non-evicting importer; the legacy Motion origin served the old export page with unsafe advice until 2026-12-12T17:34Z, and now serves the reviewed export page (`09b452f0…`). **Still in force: do not clear site data, use a private window, substitute a hostname, or start a real migration; real-recording migration stays on HOLD.** Retain the original browser profile and any trusted existing ZIP. If redirected, stop without modifying storage. No provider changes, real recordings, or credential handling were part of this audit.
 
 The approved historical Pages deployment `112f6cc7-3c32-4ec2-aea5-12b296d680a6` still matched two independently built manifests (139/139 served files) from `d22b424ff68cb5b097bbc618e8f776f472bed8ed`. It is not the current alias and is not automatic rollback authorization. The 2026-12-11 [rollback drill](#rollback-drill-2026-12-11-executed-and-measured) is historical evidence only; the current rehearsals are in the [promotion records](#production-promotion-of-07eccea9-2026-12-12). No legacy origin is approved for retirement.
 
@@ -84,6 +84,23 @@ The owner (repository account `sorensadrgit-art`) authorized each step in Hermes
 | Rollback reference | `bc240c7d-139e-4b22-b8a9-1018c6f44457`; then `8545762b…`. Do not delete either. |
 | Abort criteria | As for `bc240c7d` above. |
 | Evidence | [`5043898d-rehearsal-apex-poll.jsonl`](evidence/2026-12-12-promotion/5043898d-rehearsal-apex-poll.jsonl) (SHA-256 `2b56abafe2fdca76117c938e6bc7d23ab3ea9766c0a2ea50f490636a81e7d821`) and [`api-and-checks.json`](evidence/2026-12-12-promotion/api-and-checks.json) (SHA-256 `83df192a69e6ff799562a491d1fdf85920073f5cd9480e37d3fd23b42e80368f`). API timings and byte-check results are transcribed from the operator session's tool output. |
+
+## Motion export-path deployment (D-M1, 2026-12-12)
+
+Approved as D-M1 in the [migration request](MIGRATION_REQUEST_2026-12-12.md). The `kinelab-motion-preview` project's production branch is `preview`.
+
+| Field | Value |
+| --- | --- |
+| Change | On top of `d45ff824…`'s files map, only `/export-page` and three modules (`session-storage.mjs`, `video-store.mjs`, `continuity-bundle.mjs`) were replaced, with the `07eccea9` bytes. The other 139 entries are unchanged. |
+| Control files | The original `_redirects` and `_headers` were never recorded, so they were reconstructed from observed behaviour. They are committed as [`_redirects.txt`](evidence/2026-12-12-motion-export/_redirects.txt) and [`_headers.txt`](evidence/2026-12-12-motion-export/_headers.txt). |
+| Preview | `d47d7d22…` (first reconstruction) differed on 4 paths. `d31868ad-b0cd-4d68-8633-7d3e87747321` (branch `export-candidate`) matched `d45ff824` on 176/176 probed paths for status, Location and headers. Only the intended export bytes differ, and 10/10 export paths match the `07eccea9` artifact. |
+| Production | `09b452f0-ec57-4a50-bf3b-a0358bc16946`, created from the `d31868ad` files map at 2026-12-12T17:34Z. Same 176-path result before and after the rehearsal ([before](evidence/2026-12-12-motion-export/table-before-d45ff824.json), [after](evidence/2026-12-12-motion-export/table-after-09b452f0.json), compared with [`cmp_table.py`](evidence/2026-12-12-motion-export/cmp_table.py)). |
+| Rollback rehearsal | Rollback to `d45ff824…`: pointer confirmed in 535 ms, apex `/export.html` switched at +1.6 s. Roll-forward: 505 ms, +0.5 s, 0 reversions in the 131 polls to the end of the log. 0 errors in 253 polls over 75 s ([log](evidence/2026-12-12-motion-export/motion-rehearsal-poll.jsonl)). The old export page, with its unsafe advice, was live for 11.6 s. |
+| Synthetic round trip | Motion origin export (videos unchecked) to canonical import passed in a throwaway headless profile ([script](evidence/2026-12-12-motion-export/roundtrip.py), [output](evidence/2026-12-12-motion-export/synthetic-roundtrip.txt)). No real data was used. |
+| Rollback reference | `d45ff824-ffb7-4fb7-ab9e-340b23fa6ba2`. Do not delete it. |
+| Operator | Hermes agent under the owner's D-M1 approval. |
+
+Unchanged: the 302 wildcard and every non-export path on the Motion origin, the canonical project, `main`, DNS and all user data. Real-recording migration is limited to the owner pilot (D-M4) until it passes.
 
 ## D1 — KineLab Anatomy Cloud Preview (recovered)
 
