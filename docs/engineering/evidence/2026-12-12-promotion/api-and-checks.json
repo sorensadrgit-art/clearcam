@@ -1,0 +1,81 @@
+{
+ "note": "Values transcribed from Cloudflare API responses returned in the operator's Hermes session; poll logs in this directory are the raw files.",
+ "bc240c7d": {
+  "promotion": {
+   "deployment": "bc240c7d-139e-4b22-b8a9-1018c6f44457",
+   "source": "e112c662e6c3c2593e53fa284a2c7cfeb1b4a9c4",
+   "from_preview": "1a879512-4af8-4081-8e0a-6ecc08a7520a",
+   "stage_ended": "2026-12-12T15:49:08.119154Z",
+   "canonical_before": "8545762b-2793-4167-9553-a0ccb32b90ba",
+   "canonical_after": "bc240c7d-139e-4b22-b8a9-1018c6f44457"
+  },
+  "rollback_to_8545762b": {
+   "start_epoch_ms": 1797090609750,
+   "api_returned_ms": 403,
+   "pointer_confirmed_ms": 621
+  },
+  "rollforward_to_bc240c7d": {
+   "start_epoch_ms": 1797090638760,
+   "api_returned_ms": 418,
+   "pointer_confirmed_ms": 789
+  },
+  "byte_checks": [
+   "apex vs e112c662 artifact after promotion: 143/143, 0 errors",
+   "apex vs 8545762b host after rollback: 143/143, 0 errors",
+   "apex vs e112c662 artifact after roll-forward: 143/143, 0 errors"
+  ],
+  "poll_log_stats": {
+   "polls": 494,
+   "errors": 0,
+   "span_s": 149.8,
+   "first_target_after_rollback_s": 1.194,
+   "first_target_after_rollforward_s": 1.509,
+   "old_served_from": "15:50:10.9Z",
+   "old_served_to": "15:50:39.9Z",
+   "old_window_s": 29.0,
+   "post_rollforward_polls": 328,
+   "post_rollforward_reversions": 0
+  }
+ },
+ "5043898d": {
+  "preview": {
+   "deployment": "ce0a7732-5498-48d1-a9d4-af1ee8c7080a",
+   "stage_ended": "2026-12-12T17:03:10.989704Z",
+   "byte_check": "deployment host and branch alias vs 07eccea9 artifact: 143/143, 0 errors"
+  },
+  "promotion": {
+   "deployment": "5043898d-3096-4c23-9963-da2ed846ae03",
+   "source": "07eccea919bef9d1ee9ba29c1db811fc2cc4c7d2",
+   "stage_ended": "2026-12-12T17:03:56.217715Z",
+   "canonical_before": "bc240c7d-139e-4b22-b8a9-1018c6f44457",
+   "canonical_after": "5043898d-3096-4c23-9963-da2ed846ae03"
+  },
+  "rollback_to_bc240c7d": {
+   "start_epoch_ms": 1797095091592,
+   "api_returned_ms": 500,
+   "pointer_confirmed_ms": 671
+  },
+  "rollforward_to_5043898d": {
+   "start_epoch_ms": 1797095117486,
+   "api_returned_ms": 403,
+   "pointer_confirmed_ms": 873
+  },
+  "byte_checks": [
+   "apex and 5043898d host vs 07eccea9 artifact after promotion: 143/143, 0 errors",
+   "apex vs 07eccea9 artifact after roll-forward: 143/143, 0 errors",
+   "No full byte check during the rollback window; the poll log covers styles.css, the only differing path."
+  ],
+  "poll_log_stats": {
+   "polls": 301,
+   "errors": 0,
+   "span_s": 89.8,
+   "first_target_after_rollback_s": 1.319,
+   "first_target_after_rollforward_s": 1.174,
+   "old_served_from": "17:04:52.9Z",
+   "old_served_to": "17:05:18.3Z",
+   "old_window_s": 25.5,
+   "post_rollforward_polls": 116,
+   "post_rollforward_reversions": 0
+  }
+ }
+}

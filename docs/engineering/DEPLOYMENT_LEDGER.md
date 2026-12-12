@@ -6,14 +6,14 @@ Single authoritative record of what is deployed, from which source, and how to r
 
 | Origin | Observed artifact | Continuity evidence and limitation |
 | --- | --- | --- |
-| `kinelab-anatomy-preview.pages.dev` | **Superseded 2026-12-12T15:49Z by `bc240c7d…`** (see the [promotion record](#production-promotion-and-rollback-rehearsal-2026-12-12)). Previously: Cloudflare `8545762b-2793-4167-9553-a0ccb32b90ba`, reported revision `24f1455`, resolved Git commit `24f1455be37219daaddf9a36553a13c2a660dbe2` | 143/143 served files match the reconstructed artifact on the alias and immutable hostname: raw Git bytes except `index.html`, which is LF-normalized and stamped with the documented cloud marker. `/export.html` redirects to `/export` on the same origin. This is the previous importer, which can evict existing recordings. |
+| `kinelab-anatomy-preview.pages.dev` | **Superseded 2026-12-12T15:49Z by `bc240c7d…`, then at 17:04Z by `5043898d…`** (see the [promotion records](#production-promotion-of-07eccea9-2026-12-12)). Previously: Cloudflare `8545762b-2793-4167-9553-a0ccb32b90ba`, reported revision `24f1455`, resolved Git commit `24f1455be37219daaddf9a36553a13c2a660dbe2` | *Before 2026-12-12T15:49Z:* 143/143 served files matched the reconstructed artifact on the alias and immutable hostname: raw Git bytes except `index.html`, which is LF-normalized and stamped with the documented cloud marker. `/export.html` redirects to `/export` on the same origin. It is the previous importer, which can evict existing recordings. |
 | `kinelab-motion-preview.pages.dev` | Cloudflare `d45ff824-ffb7-4fb7-ab9e-340b23fa6ba2`, reported revision `24f1455` | Root and sampled deep paths use 302 to Anatomy. `/export.html` and its seven direct/transitive modules respond on Motion itself with the expected bytes. The behavior is consistent with deployment-scoped redirects/rewrites; exact rule text and what a profile with a cached 301 experiences are not verified. |
 | `6b8b07e7.kinelab-motion-preview.pages.dev` | Historical Cloudflare `6b8b07e7-ee9e-4514-b3b2-ec957998e2ab` | Serves the older studio; the export route resolves to root HTML, not a real exporter. Its storage is separate from the Motion apex. Preserve it. |
 | `cam-tracker.onrender.com` | Older studio; provider deployment and billing not verified | `/export.html` returns 404. Preserve this independent origin until its own continuity path is verified. Vercel account/project usage and actual spend across all providers remain unverified. |
 
-*Update 2026-12-12:* the Anatomy origin now serves the reviewed export page and non-evicting importer; the legacy Motion origin `d45ff824…` still serves the old export page. *As recorded before the promotion:* both live export pages still contain unsafe old advice. **Do not clear site data, use a private window, substitute a hostname, or start a real migration with the current importer.** Retain the original browser profile and any trusted existing ZIP. If redirected, stop without modifying storage. No provider changes, real recordings, or credential handling were part of this audit.
+*Update 2026-12-12:* the Anatomy origin now serves the reviewed export page and non-evicting importer; the legacy Motion origin `d45ff824…` still serves the old export page with unsafe advice. **Still in force: do not clear site data, use a private window, substitute a hostname, or start a real migration; real-recording migration stays on HOLD.** Retain the original browser profile and any trusted existing ZIP. If redirected, stop without modifying storage. No provider changes, real recordings, or credential handling were part of this audit.
 
-The approved historical Pages deployment `112f6cc7-3c32-4ec2-aea5-12b296d680a6` still matched two independently built manifests (139/139 served files) from `d22b424ff68cb5b097bbc618e8f776f472bed8ed`. It is not the current alias and is not automatic rollback authorization. The rehearsal below is historical evidence only; a new isolated candidate needs its own rollback source, target and operator confirmed before promotion. No legacy origin is approved for retirement.
+The approved historical Pages deployment `112f6cc7-3c32-4ec2-aea5-12b296d680a6` still matched two independently built manifests (139/139 served files) from `d22b424ff68cb5b097bbc618e8f776f472bed8ed`. It is not the current alias and is not automatic rollback authorization. The 2026-12-11 [rollback drill](#rollback-drill-2026-12-11-executed-and-measured) is historical evidence only; the current rehearsals are in the [promotion records](#production-promotion-of-07eccea9-2026-12-12). No legacy origin is approved for retirement.
 
 ## Provenance reconciliation (2026-12-12, read-only)
 
@@ -51,7 +51,7 @@ Production promotion, real-recording migration, T36 and the remaining approval g
 
 ## Production promotion and rollback rehearsal (2026-12-12)
 
-The owner authorized promoting the 1a879512 build to the live site, with a rehearsed rollback to `8545762b`. The authorization was given in the Hermes session on 2026-12-12.
+The owner (repository account `sorensadrgit-art`) authorized each step in Hermes session `local-510025fc7003bbba28ddeb134194575366609417fa6e9758ad8b626fe1ff6bdc` on 2026-12-12, in order: "Authorize an isolated preview deployment of e112c662 for hosted checks"; "Authorize promoting 1a879512's build to the live site, with a rehearsed rollback to 8545762b"; "Redeploy development 07eccea9 (adds the #79 CSS fix) through preview, then promote". Operator: the Hermes agent executing under those authorizations; accountable human: the owner. This build was superseded by the [promotion of `07eccea9`](#production-promotion-of-07eccea9-2026-12-12).
 
 | Field | Value |
 | --- | --- |
@@ -62,12 +62,28 @@ The owner authorized promoting the 1a879512 build to the live site, with a rehea
 | Byte check | Apex and https://bc240c7d.kinelab-anatomy-preview.pages.dev: 143 of 143 byte-identical to the rebuild, 0 errors. |
 | Hosted smoke | Chrome 158 and Edge 158 at 320 px and 1440 px on the apex: no outbound requests, no page or console errors, and no IndexedDB created at startup. The export page warns users to preserve site data. |
 | Rollback safety | All IndexedDB names and versions match between `8545762b` and `bc240c7d`; the stock visual database is version 1 in both. Rolling back therefore never meets a newer schema. |
-| Rollback rehearsal | `POST …/deployments/8545762b…/rollback`: the API returned in 403 ms and the pointer was confirmed at 621 ms. The apex first served `8545762b` at +1.2 s; two later polls still saw the new build during edge propagation. Afterwards the apex matched the `8545762b` host on 143 of 143 paths. |
-| Roll-forward | `POST …/deployments/bc240c7d…/rollback`: the pointer was confirmed at 789 ms. The apex served `bc240c7d` at +1.5 s with 0 reversions in 44 polls, and 143/143 paths matched the rebuild. Across the whole rehearsal there were 0 HTTP errors in 210 apex polls. |
+| Rollback rehearsal | `POST …/deployments/8545762b…/rollback`: the API returned in 403 ms and the pointer was confirmed at 621 ms. The apex first served `8545762b` at +1.2 s; two later polls still saw the new build during edge propagation, and it was stable from +2.1 s. Afterwards the apex matched the `8545762b` host on 143 of 143 paths. |
+| Roll-forward | `POST …/deployments/bc240c7d…/rollback`: the pointer was confirmed at 789 ms. The apex served `bc240c7d` at +1.5 s with 0 reversions in the 328 polls to the end of the log, and 143/143 paths matched the rebuild. Across the whole 150 s rehearsal there were 0 HTTP errors in 494 apex root polls (about 0.3 s apart). |
+| Superseded-importer window | During the rehearsal the apex served `8545762b` (the previous, potentially evicting importer) from 15:50:10.9Z to 15:50:39.9Z, about 29 s. This is the cost of rehearsing on the production project; no user report covers that window. |
+| Evidence | [`bc240c7d-rehearsal-apex-poll.jsonl`](evidence/2026-12-12-promotion/bc240c7d-rehearsal-apex-poll.jsonl) (SHA-256 `ce789e57761d1b4c79f140991a07392abe1c65670f1b79df9d2d5e1f1b6eb359`) and [`api-and-checks.json`](evidence/2026-12-12-promotion/api-and-checks.json). API timings and post-switch byte checks are transcribed from the operator session's tool output; the apex has since moved, so they cannot be re-run. |
 | Rollback reference | `8545762b-2793-4167-9553-a0ccb32b90ba`, a successful production deployment, using the same endpoint. Do not delete it. |
 | Abort criteria | Roll back to `8545762b…` if the apex byte check reports any differing or erroring path, if a hosted smoke check fails, or if any report shows a saved session or recording no longer listed after loading the new build. |
 
-Unchanged: `main`, DNS, the legacy `kinelab-motion-preview` project (`d45ff824…` still redirects to this origin and serves its old export page) and all stored user data. Real-recording migration, T36 formal release and the remaining human qualification gates stay on HOLD.
+Unchanged: `main`, DNS and the legacy `kinelab-motion-preview` project (`d45ff824…` still redirects to this origin and serves its old export page). No operation targeted stored user data, which lives in visitors' browsers; see the superseded-importer window above. Real-recording migration, T36 formal release and the remaining human qualification gates stay on HOLD.
+
+## Production promotion of 07eccea9 (2026-12-12)
+
+The owner (repository account `sorensadrgit-art`) authorized each step in Hermes session `local-510025fc7003bbba28ddeb134194575366609417fa6e9758ad8b626fe1ff6bdc` on 2026-12-12, in order: "Authorize an isolated preview deployment of e112c662 for hosted checks"; "Authorize promoting 1a879512's build to the live site, with a rehearsed rollback to 8545762b"; "Redeploy development 07eccea9 (adds the #79 CSS fix) through preview, then promote". Operator: the Hermes agent executing under those authorizations; accountable human: the owner.
+
+| Field | Value |
+| --- | --- |
+| Source | `07eccea919bef9d1ee9ba29c1db811fc2cc4c7d2`, which is `e112c662` plus the #79 `.topbar` deduplication. Two clean `build.sh` runs gave identical manifests, SHA-256 `a91d912acb93cae44a9033bb1f9743b63fa83e6ae05da899b4ce66128fbc3e98` (144 files). Only `styles.css` differs from the `e112c662` artifact. |
+| Preview | `ce0a7732-5498-48d1-a9d4-af1ee8c7080a`, branch `kinelab-unified-candidate`: 143/143 served paths byte-identical on the deployment host and alias. Hosted smoke passed on Chrome and Edge at 320 px and 1440 px. |
+| Deployment | `5043898d-3096-4c23-9963-da2ed846ae03`, production, created from the `ce0a7732` API files map. Canonical moved from `bc240c7d…` to `5043898d…` at 2026-12-12T17:04Z. Apex and deployment host: 143/143 byte-identical; hosted smoke passed. |
+| Rollback rehearsal | Rolled back to `bc240c7d…` (pointer confirmed at 671 ms; apex first served it at +1.3 s) and forward to `5043898d…` (873 ms; +1.2 s, 0 reversions in the 116 polls that followed). There were 0 HTTP errors in 301 polls of `styles.css`, the only differing path, over 90 s. A full apex byte check passed after the roll-forward; none ran during the rollback window. Both builds carry the same non-evicting importer, so no superseded importer was served. |
+| Rollback reference | `bc240c7d-139e-4b22-b8a9-1018c6f44457`; then `8545762b…`. Do not delete either. |
+| Abort criteria | As for `bc240c7d` above. |
+| Evidence | [`5043898d-rehearsal-apex-poll.jsonl`](evidence/2026-12-12-promotion/5043898d-rehearsal-apex-poll.jsonl) (SHA-256 `2b56abafe2fdca76117c938e6bc7d23ab3ea9766c0a2ea50f490636a81e7d821`) and [`api-and-checks.json`](evidence/2026-12-12-promotion/api-and-checks.json) (SHA-256 `83df192a69e6ff799562a491d1fdf85920073f5cd9480e37d3fd23b42e80368f`). API timings and byte-check results are transcribed from the operator session's tool output. |
 
 ## D1 — KineLab Anatomy Cloud Preview (recovered)
 
@@ -316,8 +332,8 @@ The only known-good reference for this project is the pre-T36 source anchor `d2b
   retain the artifact digest and operator for each.
 
 - **Record provenance for `8545762b…` and `d45ff824…`** (operator, approval, full SHA, command, artifact digest and
-  rollback reference), or replace them only through an approved, recorded deployment. G7 for the merged candidate
-  `300b3f12…` requires an approved isolated candidate deployment and a byte comparison against its rebuild.
+  rollback reference), or replace them only through an approved, recorded deployment. G7 is met for the
+  promoted builds; see the [promotion records](#production-promotion-of-07eccea9-2026-12-12).
 
 - ~~**`build.sh` does not emit the two anatomy descriptor files**~~ — **Fixed 2026-12-11.** `build.sh` now includes
   `/assets/anatomy/CREDITS.md` and `/assets/anatomy/manifest.json` from their committed PR0-bench locations, so the
@@ -338,4 +354,4 @@ The only known-good reference for this project is the pre-T36 source anchor `d2b
 
 ## Unified preview decision (2026-12-11)
 
-See [Unified KineLab deployment contract](UNIFIED_KINELAB_DEPLOYMENT.md). D1 is the single canonical unified Motion + Anatomy preview. D2 is legacy and must not receive new app deployments. Candidate uploads target an isolated branch of D1; stable promotion remains governed by T36 HOLD. The runtime authorization and existing deployments are unchanged. The historical D2 deployment remains available until data preservation and retirement are verified.
+See [Unified KineLab deployment contract](UNIFIED_KINELAB_DEPLOYMENT.md). D1 is the single canonical unified Motion + Anatomy preview. D2 is legacy and must not receive new app deployments. Candidate uploads target an isolated branch of D1; stable promotion remains governed by T36 HOLD. The one exception is the owner-authorized 2026-12-12 promotion of the preview-grade `e112c662` and `07eccea9` builds to D1, which is not a release, beta or T36 acceptance. The runtime authorization and existing deployments are unchanged. The historical D2 deployment remains available until data preservation and retirement are verified.
