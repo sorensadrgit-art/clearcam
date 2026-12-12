@@ -1,0 +1,3 @@
+# PyPI wheel hashes for the browser CI job (CPython 3.13, Linux x86_64).
+playwright==1.66.0 --hash=sha256:1c761e39d5b665e38d99abf939781ea41d4d23a18c161683816c353d9726a143
+greenlet==3.5.6 --hash=sha256:f98e8215e172f567ce80eeaed9107fb4d32b6c44f26983d9b8334658136a205a
