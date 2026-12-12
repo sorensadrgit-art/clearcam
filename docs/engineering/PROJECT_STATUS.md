@@ -11,7 +11,7 @@ and the deployment record in [`DEPLOYMENT_LEDGER.md`](DEPLOYMENT_LEDGER.md).
 | Area | State | Evidence |
 | --- | --- | --- |
 | Main branch | `73bee9355b06463df237ee0c5943b5f3ef91b229`, tree `5abab1c22fccb50feedfa58f405174b2218f41e0` | Matches the pre-T36 anchor `d2b17e11a7299322a8c18045f078afc431833280` — owner PR #53 restored the pre-T36 source baseline |
-| Anatomy development | `02f2a38c28114f166806e0fded3f577ed08af54b`, 216 commits ahead / 3 behind main | The working candidate branch; carries the reviewed dormant anatomy slices |
+| Anatomy development | `5498b19fc39087c8be30de7baba03ded375e15e6` (refreshed 2026-12-12; was recorded here as `02f2a38`, which is 21 commits earlier) | The working candidate branch; carries the reviewed dormant anatomy slices. Mission work continues on `feat/kinelab-mission-20261212` — see [`../superpowers/plans/2026-12-12-kinelab-unified-mission-master-plan.md`](../superpowers/plans/2026-12-12-kinelab-unified-mission-master-plan.md) |
 | Review baseline | `review/kinelab-anatomy-candidate-baseline` at `a72fc1c33150a710b151d874dff36c2bd75d4ae6` | Carries the identical tree as PR #58 |
 | T-series ledger (36 tasks) | 3 `IMPLEMENTED_DEV_VERIFIED`, 3 `IMPLEMENTED_QUALIFICATION_PENDING`, 3 `BLOCKED_EXTERNAL`, 26 `IN_PROGRESS`, 1 `HOLD` (T36) | Ledger task table |
 | Strict software gate | **6/36** (T04, T05, T06, T07, T10, T29) | Roadmap reconciliation |
