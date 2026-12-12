@@ -77,7 +77,7 @@ for name, oid in files:
 # ("! Name") before setting their own. /export.html is served as /export by Pages clean URLs; both are listed.
 EXPORT_PAGE_HEADERS = (
     "  ! Permissions-Policy\n"
-    "  Permissions-Policy: camera=(), microphone=(), geolocation=(), accelerometer=(), gyroscope=()\n"
+    "  Permissions-Policy: camera=(), microphone=(), geolocation=(), accelerometer=(), gyroscope=(), magnetometer=()\n"
     "  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline';"
     " object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\n"
     "  X-Frame-Options: DENY\n"

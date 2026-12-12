@@ -15,7 +15,7 @@
   Content-Type: text/html; charset=utf-8
   Cache-Control: no-cache
   ! Permissions-Policy
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), accelerometer=(), gyroscope=()
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), accelerometer=(), gyroscope=(), magnetometer=()
   Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Frame-Options: DENY
 
@@ -23,7 +23,7 @@
   Content-Type: text/html; charset=utf-8
   Cache-Control: no-cache
   ! Permissions-Policy
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), accelerometer=(), gyroscope=()
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), accelerometer=(), gyroscope=(), magnetometer=()
   Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Frame-Options: DENY
 
@@ -31,6 +31,6 @@
   Content-Type: text/html; charset=utf-8
   Cache-Control: no-cache
   ! Permissions-Policy
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), accelerometer=(), gyroscope=()
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), accelerometer=(), gyroscope=(), magnetometer=()
   Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Frame-Options: DENY
