@@ -41,7 +41,12 @@ import { SessionRecorder } from './sessions/session-recorder.mjs';
 import { defaultSessionStorage } from './sessions/session-storage.mjs';
 import { TimelinePlayer } from './sessions/timeline-player.mjs';
 import { ChartRenderer } from './sessions/chart-renderer.mjs';
-import { exportToCSV, exportToJSON, exportRepsToCSV, downloadFile } from './sessions/export-helpers.mjs';
+import { exportToCSV, exportToJSON, exportRepsToCSV, downloadFile, downloadBlob } from './sessions/export-helpers.mjs';
+import {
+  buildBundle, bundleToBlob, bundleFilename, parseBundleFile, planImport,
+  importBundle, describeImportSummary, CONTINUITY_NOTICE_KEY,
+} from './sessions/continuity-bundle.mjs';
+import { STORAGE_KEY as SETTINGS_STORAGE_KEY } from './settings/settings-schema.mjs';
 import { RepTracker, analyzeReps, summarizeSession, profileFor, countedReps } from './exercises/rep-analysis.mjs';
 import { offlineSessionFrames, stripRawAngles } from './sessions/offline-analysis.mjs';
 import { compareSessions } from './sessions/session-compare.mjs';
@@ -178,6 +183,15 @@ const nodes = {
   resQuality: el('res-quality'),
   setGhostBtn: el('set-ghost-btn'),
   deleteSessionBtn: el('delete-session-btn'),
+  moduleNavAnatomy: el('module-nav-anatomy'),
+  continuityBanner: el('continuity-banner'),
+  continuityBannerDismiss: el('continuity-banner-dismiss'),
+  exportAllBtn: el('export-all-btn'),
+  exportAllVideos: el('export-all-videos'),
+  importBundleBtn: el('import-bundle-btn'),
+  importBundleFile: el('import-bundle-file'),
+  importBundleSettings: el('import-bundle-settings'),
+  continuityStatus: el('continuity-status'),
 };
 
 // Subsystem Instances
@@ -1721,6 +1735,103 @@ nodes.exportCsvBtn.addEventListener('click', () => {
   downloadFile(csvStr, `${appState.currentSessionViewing.id}.csv`, 'text/csv');
 });
 
+// Continuity export-all / import (origin migration). Local files only.
+function continuityStatus(message) {
+  if (nodes.continuityStatus) nodes.continuityStatus.textContent = message;
+  announce(message);
+}
+
+if (nodes.continuityBanner) {
+  try {
+    if (localStorage.getItem(CONTINUITY_NOTICE_KEY)) nodes.continuityBanner.hidden = true;
+  } catch { /* storage unavailable: banner simply stays */ }
+  nodes.continuityBannerDismiss?.addEventListener('click', () => {
+    nodes.continuityBanner.hidden = true;
+    try { localStorage.setItem(CONTINUITY_NOTICE_KEY, '1'); } catch { /* ignore */ }
+  });
+}
+
+// Settings restore defaults on only when this origin has no saved settings.
+if (nodes.importBundleSettings) {
+  try { nodes.importBundleSettings.checked = !localStorage.getItem(SETTINGS_STORAGE_KEY); }
+  catch { nodes.importBundleSettings.checked = false; }
+}
+
+nodes.exportAllBtn?.addEventListener('click', async () => {
+  nodes.exportAllBtn.disabled = true;
+  try {
+    const { bundle, videoBlobs, report } = await buildBundle({
+      sessionStorage: storage,
+      videoStore,
+      storage: localStorage,
+      sourceOrigin: location.origin,
+      includeVideos: Boolean(nodes.exportAllVideos?.checked),
+    });
+    const withVideos = videoBlobs.size > 0;
+    downloadBlob(await bundleToBlob(bundle, videoBlobs), bundleFilename(bundle, { withVideos }));
+    const notes = [];
+    if (report.missingSessionIds.length) notes.push(`${report.missingSessionIds.length} index entries had no data and were skipped`);
+    if (report.videosMissing.length) notes.push(`${report.videosMissing.length} videos could not be read`);
+    continuityStatus(
+      `Exported ${report.sessionCount} sessions and settings${withVideos ? ` with ${report.videosIncluded} videos (zip)` : ' (JSON)'}. ` +
+      'The file contains movement data and possibly video of you; keep it private.' +
+      (notes.length ? ` Note: ${notes.join('; ')}.` : ''));
+  } catch (err) {
+    continuityStatus(`Export failed: ${err?.message || err}`);
+  } finally {
+    nodes.exportAllBtn.disabled = false;
+  }
+});
+
+nodes.importBundleBtn?.addEventListener('click', () => nodes.importBundleFile?.click());
+
+nodes.importBundleFile?.addEventListener('change', async () => {
+  const file = nodes.importBundleFile.files?.[0];
+  nodes.importBundleFile.value = '';
+  if (!file) return;
+  try {
+    const { bundle, videoBlobs } = await parseBundleFile(file);
+    const plan = planImport(bundle, storage.getIndex().map(item => item.id));
+    if (!plan.validation.ok) {
+      continuityStatus(plan.validation.fatal.join(' '));
+      return;
+    }
+    if (plan.needsEvictionWarning && !confirm(
+      `Importing ${plan.freshCount} new sessions would exceed the 20-session limit. ` +
+      `The ${plan.evictionCount} oldest session(s) (and their videos) will be evicted. Continue?`)) {
+      continuityStatus('Import cancelled; nothing was changed.');
+      return;
+    }
+    const summary = await importBundle({
+      bundle,
+      videoBlobs,
+      sessionStorage: storage,
+      videoStore,
+      settingsManager: settings,
+      importSettings: Boolean(nodes.importBundleSettings?.checked),
+    });
+    if (summary.settingsApplied) {
+      populateSettingsForm();
+      applySettingsToUI();
+      switchExercise(settings.get().exercise.activeExercise);
+    }
+    updateSessionsList();
+    continuityStatus(describeImportSummary(summary));
+  } catch (err) {
+    continuityStatus(`Import failed, nothing was changed by this step: ${err?.message || err}`);
+  }
+});
+
+// Shared module navigation: Anatomy unlocks only where the preview gate
+// already authorizes the surface; the nav itself grants nothing.
+if (anatomyDevPage && nodes.moduleNavAnatomy) {
+  nodes.moduleNavAnatomy.disabled = false;
+  nodes.moduleNavAnatomy.title = 'Anatomy preview (gated) on this address';
+  nodes.moduleNavAnatomy.addEventListener('click', () => {
+    nodes.stage?.scrollIntoView({ behavior: 'smooth' });
+  });
+}
+
 nodes.setGhostBtn.addEventListener('click', () => {
   const curFrame = player.getCurrentFrame();
   if (curFrame?.landmarks) {
@@ -1913,6 +2024,10 @@ nodes.resetDefaultsBtn.addEventListener('click', () => {
 });
 
 nodes.clearAllSessionsBtn.addEventListener('click', async () => {
+  const count = storage.getIndex().length;
+  if (count > 0 && !confirm(
+    `Clear all ${count} saved sessions and their videos from this browser? ` +
+    'Export all from the Sessions panel first if you want a backup. This cannot be undone.')) return;
   storage.clearAll();
   await videoStore.clearAll();
   resetReplayView('No session loaded.');

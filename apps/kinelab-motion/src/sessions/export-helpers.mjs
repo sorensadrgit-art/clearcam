@@ -67,9 +67,8 @@ export function exportRepsToCSV(reps, phaseLabels = ['phase1', 'phase2']) {
   return [header.join(','), ...rows].join('\n') + '\n';
 }
 
-export function downloadFile(content, filename, mimeType = 'text/plain') {
+export function downloadBlob(blob, filename) {
   if (typeof document === 'undefined') return;
-  const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -78,4 +77,8 @@ export function downloadFile(content, filename, mimeType = 'text/plain') {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+export function downloadFile(content, filename, mimeType = 'text/plain') {
+  downloadBlob(new Blob([content], { type: mimeType }), filename);
 }
