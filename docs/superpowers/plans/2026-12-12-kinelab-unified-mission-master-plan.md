@@ -106,6 +106,18 @@ node --unhandled-rejections=strict apps/kinelab-motion/bench/accuracy-bench.mjs 
 
 **Completion criteria.** Independent spec PASS, quality APPROVE and privacy PASS on the exact commit; owner decision D-1; then dormant intake into development by owner merge. T30 does **not** become FORMALLY ACCEPTED from this work.
 
+**Independent review result (deleg_bfde78bf, 2026-12-12) on `bba86a9`:** Spec PASS (conditional) / Quality CHANGES / Privacy PASS with P2. Both reviewers reproduced the same P2:
+- If the marker Cache is removed separately from the IndexedDB stores and listing is unusable, the journal is bypassed and a deleted session's sidecar survives, with later saves reported as `base-unsaved`.
+- A writer constructed without `caches` can create the stores without a marker.
+
+The findings are recorded on PR #67. The design choice is now an owner decision:
+
+| D-1 option | Behaviour when listing is unusable | Opens on a fresh origin | Marker-loss risk | Residue |
+| --- | --- | --- | --- | --- |
+| **A — fail-closed (current dev)** | Stock save/delete/clear refused | 0 | none | none |
+| **B3 — Cache marker (PR #67) + fixes** | Marker absent ⇒ proceed; marker present ⇒ fenced. Fixes: `caches` required in a cooperating realm, comment and test corrections | 0 | **accepted in writing** | one empty Cache |
+| **B1 — non-persisting probe open** | A `create:false` open whose trusted v0 upgrade is aborted proves absence; otherwise fenced. No marker. | 1 aborted open per stock mutation (nothing persisted); relaxes the zero-opens rule **only where listing is unusable** and changes the reviewed Node assertion `opens()===0` | none | none |
+
 ## 6. Owner decisions required
 
 | ID | Decision | Default if undecided |
