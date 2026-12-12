@@ -115,6 +115,16 @@ the rehearsal.
 
 ## Motion continuity runbook (D-M1 export update deployed; steps 4–6 HOLD)
 
+Steps 2 and 3 were carried out on 2026-12-12 between 03:09Z and 03:12Z by
+eight production uploads to `kinelab-motion-preview`. They were made with the
+same owner-account API credential through `wrangler`, and their deployment
+messages record each step: export exception, then 301 → 302 at `22d1050b…`,
+then content-type headers at `d45ff824…`
+([audit-log evidence](../../../docs/engineering/evidence/2026-12-12-completion/h3-cloudflare-audit-provenance.json)). Step 1 was not done as
+written: the uploaded rule text was never recorded, so it was reconstructed
+from behaviour. D-M1 (`09b452f0…`) then replaced only the export page and
+three modules with the reviewed bytes; it did not change the redirect status.
+
 Soren must explicitly lift the hold before deployment or edge changes.
 Verify same-origin export and destination import before changing the redirect
 status or announcing the window. Any approved Cloudflare work requires a

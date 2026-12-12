@@ -1,11 +1,18 @@
 """Synthetic migration round trip in a throwaway headless profile (no real data).
 Seed synthetic sessions on the source origin, export them with the export page (videos unchecked, per D-M2a),
-import them on the canonical origin, and check the result. Usage: roundtrip.py <source_base> <dest_base>"""
+import them on the canonical origin, and check the result.
+
+Usage: roundtrip.py <source_base> <dest_base> [--legacy-source]
+
+--legacy-source runs the Phase 0 compatibility check against the OLD export page (d45ff824): the source page's
+safety copy and module count are recorded but not required (the old page predates them), and the synthetic video is
+seeded with the old VideoStore.saveVideo API. Every import-side check is unchanged."""
 import json, re, sys, tempfile, pathlib
 from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 SRC, DST = (u.rstrip('/') for u in sys.argv[1:3])
+LEGACY = '--legacy-source' in sys.argv[3:]
 ALLOWED = {'{0.scheme}://{0.netloc}'.format(urlsplit(u)) for u in (SRC, DST)}
 IDS = ['synthetic-a', 'synthetic-b', 'synthetic-c']
 res, fail = {}, []
@@ -15,6 +22,14 @@ def check(name, cond, detail=''):
     res[name] = bool(cond)
     if not cond:
         fail.append(f'{name}: {detail}')
+
+
+def new_page_check(name, cond, detail=''):
+    """A property of the reviewed export page; informational only for the legacy source."""
+    if LEGACY:
+        res[f'(legacy, informational) {name}'] = bool(cond)
+    else:
+        check(name, cond, detail)
 
 
 with sync_playwright() as pw:
@@ -32,32 +47,40 @@ with sync_playwright() as pw:
     ctx.route('**/*', route)
     page = ctx.new_page()
     src_responses = []
-    page.on('response', lambda r: src_responses.append((r.url, r.status, r.request.redirected_from is not None))
-            if r.url.startswith(SRC) else None)
+    def capture_source(r):
+        src_responses.append((r.url, r.status, r.request.redirected_from is not None))
+
+    page.on('response', capture_source)
     page.on('pageerror', lambda e: errors.append(str(e)))
 
     # 1. Source origin: export page, seed synthetic sessions + one synthetic video.
     r = page.goto(SRC + '/export.html', wait_until='networkidle')
     check('source export page 200 on same origin', r.ok and page.url.startswith(SRC), (r.status, page.url))
-    check('source page has preserve warning', 'Do not clear site data' in page.content())
-    check('source page has no clear-site-data advice', 'Clear site data /' not in page.content())
+    new_page_check('source page has preserve warning', 'Do not clear site data' in page.content())
+    new_page_check('source page has no clear-site-data advice', 'Clear site data /' not in page.content())
     page.evaluate('''async ids => {
       const { defaultSessionStorage: s } = await import('/src/sessions/session-storage.mjs');
       const { defaultVideoStore: v } = await import('/src/sessions/video-store.mjs');
       ids.forEach((id, i) => {
-        const r = s.insertSession({ id, exerciseId: 'squat', recordedAt: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
-          frameCount: 2, frames: [{ timeMs: 0 }, { timeMs: 33 }], durationMs: 900 + i, finalReps: i, hasVideo: i === 0 });
+        const rec = { id, exerciseId: 'squat', recordedAt: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
+          frameCount: 2, frames: [{ timeMs: 0 }, { timeMs: 33 }], durationMs: 900 + i, finalReps: i, hasVideo: i === 0 };
+        // The old (d45ff824) store only has saveSession; the reviewed store has insertSession.
+        const r = s.insertSession ? s.insertSession(rec) : (s.saveSession(rec), 'saved');
         if (r !== 'saved') throw new Error('seed failed ' + r);
       });
-      if (!await v.saveImportedVideo(ids[0], new Blob(['synthetic-video'], { type: 'video/webm' }))) throw new Error('video seed');
+      const blob = new Blob(['synthetic-video'], { type: 'video/webm' });
+      const ok = v.saveImportedVideo ? await v.saveImportedVideo(ids[0], blob) : await v.saveVideo(ids[0], blob);
+      if (ok === false) throw new Error('video seed');
     }''', IDS)
     src_before = page.evaluate("localStorage.getItem('kinelab_sessions_index_v1')")
     page.reload(wait_until='networkidle')
     expect(page.locator('#export-summary')).to_contain_text('3', timeout=10000)
     res['source summary'] = page.locator('#export-summary').inner_text()
-    bad = [x for x in src_responses if x[1] != 200 or x[2]]
+    page.remove_listener('response', capture_source)
+    source_origin = urlsplit(SRC)[:2]
+    bad = [x for x in src_responses if urlsplit(x[0])[:2] != source_origin or x[1] != 200 or x[2]]
     check('source page and modules all same-origin 200, no redirects', src_responses and not bad, bad)
-    check('source loaded 8 resources (page + 7 modules)', len({u.split('?')[0] for u, _, _ in src_responses}) == 8,
+    new_page_check('source loaded 8 resources (page + 7 modules)', len({u.split('?')[0] for u, _, _ in src_responses}) == 8,
           sorted({u for u, _, _ in src_responses}))
     page.locator('#export-include-videos').uncheck()
     with page.expect_download(timeout=20000) as dl:
@@ -110,6 +133,7 @@ with sync_playwright() as pw:
     check('no page errors', not errors, errors)
     browser.close()
 
+res['mode'] = 'legacy-source (Phase 0)' if LEGACY else 'reviewed source'
 print(json.dumps(res, indent=1, ensure_ascii=False))
 print('FAILURES:', fail or 'none')
 sys.exit(1 if fail else 0)

@@ -1,0 +1,25 @@
+{
+ "source export page 200 on same origin": true,
+ "(legacy, informational) source page has preserve warning": false,
+ "(legacy, informational) source page has no clear-site-data advice": false,
+ "source summary": "3 saved sessions on https://d45ff824.kinelab-motion-preview.pages.dev, 1 with video.",
+ "source page and modules all same-origin 200, no redirects": true,
+ "(legacy, informational) source loaded 8 resources (page + 7 modules)": true,
+ "export file": "kinelab-export-20261212-1929.json",
+ "export is JSON (no videos)": true,
+ "bundle has 3 sessions and no video bytes": true,
+ "bundle source origin": true,
+ "export status": "Exported 3 sessions (JSON). Import the file from the Sessions panel on the current KineLab address.",
+ "source storage unchanged by export": true,
+ "destination load": true,
+ "import status": "Import complete: 3 imported; 0 already present (skipped); 0 invalid (skipped); 0 videos restored; 1 videos not restored. Keep the original bundle and retry with a ZIP that includes the videos.",
+ "import prompts": [],
+ "destination lists all 3": true,
+ "re-import status": "Import complete: 0 imported; 3 already present (skipped); 0 invalid (skipped); 0 videos restored.",
+ "re-import adds nothing": true,
+ "source still has 3 sessions": true,
+ "no outbound requests": true,
+ "no page errors": true,
+ "mode": "legacy-source (Phase 0)"
+}
+FAILURES: none

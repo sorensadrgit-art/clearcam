@@ -1,0 +1,176 @@
+{
+  "source": "Cloudflare account audit log v2 (GET /accounts/{account}/logs/audit), read-only, queried 2026-12-12. Selected Pages events only; account identifiers, email, token identifiers/names and IP addresses are omitted.",
+  "rows": [
+    {
+      "time": "2026-12-11T14:43:46.961Z",
+      "action": "Create a Pages deployment",
+      "project": "kinelab-anatomy-preview",
+      "deployment": "97bab679-95aa-4505-817c-69bce1f9ffbf",
+      "env": "production",
+      "actor": "account API credential",
+      "ua": "wrangler/4.172.1",
+      "commit_hash": "c463d75efc0c2d71b1f259c46b0f797b3d666ff2",
+      "message": "KineLab Anatomy Cloud Preview: anatomy-development runtime + authorized HTTPS preview gate"
+    },
+    {
+      "time": "2026-12-11T18:02:14.447Z",
+      "action": "Create a Pages deployment",
+      "project": "kinelab-anatomy-preview",
+      "deployment": "0b92cdcf-85a8-4640-927c-21033efb11c5",
+      "env": "preview",
+      "actor": "owner-account OAuth identity",
+      "ua": "cloudflare-mcp",
+      "commit_hash": "51f2078a368987a1bbda586f244736167805f258",
+      "message": "Merge anatomy development baseline after PR #59"
+    },
+    {
+      "time": "2026-12-11T18:08:39.387Z",
+      "action": "Create a Pages deployment",
+      "project": "kinelab-anatomy-preview",
+      "deployment": "c735aa63-a5b6-4c28-bee6-3ec5b67dc99b",
+      "env": "preview",
+      "actor": "owner-account OAuth identity",
+      "ua": "cloudflare-mcp",
+      "commit_hash": "51f2078a368987a1bbda586f244736167805f258",
+      "message": "Merge anatomy development baseline after PR #59"
+    },
+    {
+      "time": "2026-12-11T18:12:44.461Z",
+      "action": "Create a Pages deployment",
+      "project": "kinelab-motion-preview",
+      "deployment": "a3274ac9-515e-46d6-ba59-ce4277f3e838",
+      "env": "production",
+      "actor": "owner-account OAuth identity",
+      "ua": "cloudflare-mcp",
+      "commit_hash": "51f2078a368987a1bbda586f244736167805f258",
+      "message": "KineLab unified preview: legacy Motion apex now redirects to the canonical unified preview"
+    },
+    {
+      "time": "2026-12-11T18:30:07.726Z",
+      "action": "Create a Pages deployment",
+      "project": "kinelab-anatomy-preview",
+      "deployment": "112f6cc7-3c32-4ec2-aea5-12b296d680a6",
+      "env": "production",
+      "actor": "owner-account OAuth identity",
+      "ua": "cloudflare-mcp",
+      "commit_hash": "d22b424ff68cb5b097bbc618e8f776f472bed8ed",
+      "message": "Release stabilization: reproducible preview build, candidate deployment, legacy 404 resolved"
+    },
+    {
+      "time": "2026-12-11T19:54:23.184Z",
+      "action": "Roll back a Pages deployment",
+      "project": "kinelab-anatomy-preview",
+      "deployment": "97bab679-95aa-4505-817c-69bce1f9ffbf",
+      "actor": "owner-account OAuth identity",
+      "ua": "cloudflare-mcp"
+    },
+    {
+      "time": "2026-12-11T19:57:41.788Z",
+      "action": "Roll back a Pages deployment",
+      "project": "kinelab-anatomy-preview",
+      "deployment": "112f6cc7-3c32-4ec2-aea5-12b296d680a6",
+      "actor": "owner-account OAuth identity",
+      "ua": "cloudflare-mcp"
+    },
+    {
+      "time": "2026-12-12T03:09:07.867Z",
+      "action": "Create a Pages deployment",
+      "project": "kinelab-anatomy-preview",
+      "deployment": "8545762b-2793-4167-9553-a0ccb32b90ba",
+      "env": "production",
+      "actor": "owner-account user API credential (same credential for the nine historical uploads)",
+      "ua": "wrangler/4.172.1",
+      "commit_hash": "24f1455",
+      "message": "KineLab continuity export/import deploy (24f1455)"
+    },
+    {
+      "time": "2026-12-12T03:09:31.778Z",
+      "action": "Create a Pages deployment",
+      "project": "kinelab-motion-preview",
+      "deployment": "70dd0d89-32a7-46b4-9c5d-1682f921350d",
+      "env": "production",
+      "actor": "owner-account user API credential (same credential for the nine historical uploads)",
+      "ua": "wrangler/4.172.1",
+      "commit_hash": "24f1455",
+      "message": "KineLab continuity export on motion origin, 301 wildcard kept (24f1455)"
+    },
+    {
+      "time": "2026-12-12T03:09:47.838Z",
+      "action": "Create a Pages deployment",
+      "project": "kinelab-motion-preview",
+      "deployment": "6669085d-ba3b-4e83-8963-df6e8a36926b",
+      "env": "production",
+      "actor": "owner-account user API credential (same credential for the nine historical uploads)",
+      "ua": "wrangler/4.172.1",
+      "commit_hash": "24f1455",
+      "message": "KineLab motion export exception incl /export clean URL, 301 kept"
+    },
+    {
+      "time": "2026-12-12T03:10:27.078Z",
+      "action": "Create a Pages deployment",
+      "project": "kinelab-motion-preview",
+      "deployment": "e296cf2d-839e-4c3b-8351-a1c70d55dd41",
+      "env": "production",
+      "actor": "owner-account user API credential (same credential for the nine historical uploads)",
+      "ua": "wrangler/4.172.1",
+      "commit_hash": "24f1455",
+      "message": "KineLab motion export clean-url asset, 301 kept"
+    },
+    {
+      "time": "2026-12-12T03:10:47.825Z",
+      "action": "Create a Pages deployment",
+      "project": "kinelab-motion-preview",
+      "deployment": "b7f688a2-19c8-4107-a1bc-09d76569e402",
+      "env": "production",
+      "actor": "owner-account user API credential (same credential for the nine historical uploads)",
+      "ua": "wrangler/4.172.1",
+      "commit_hash": "24f1455",
+      "message": "KineLab motion export.html exception verified path, 301 kept"
+    },
+    {
+      "time": "2026-12-12T03:11:04.607Z",
+      "action": "Create a Pages deployment",
+      "project": "kinelab-motion-preview",
+      "deployment": "22d1050b-aa62-42e8-a6b5-deae84218129",
+      "env": "production",
+      "actor": "owner-account user API credential (same credential for the nine historical uploads)",
+      "ua": "wrangler/4.172.1",
+      "commit_hash": "24f1455",
+      "message": "KineLab motion wildcard 301 to 302, export exceptions kept"
+    },
+    {
+      "time": "2026-12-12T03:11:34.829Z",
+      "action": "Create a Pages deployment",
+      "project": "kinelab-motion-preview",
+      "deployment": "1486e768-53f7-4d12-911e-17e73bb8d7e7",
+      "env": "production",
+      "actor": "owner-account user API credential (same credential for the nine historical uploads)",
+      "ua": "wrangler/4.172.1",
+      "commit_hash": "24f1455",
+      "message": "KineLab motion export directory index exception"
+    },
+    {
+      "time": "2026-12-12T03:11:52.864Z",
+      "action": "Create a Pages deployment",
+      "project": "kinelab-motion-preview",
+      "deployment": "b70f91d4-eaac-451d-86b0-e8f8212ac57d",
+      "env": "production",
+      "actor": "owner-account user API credential (same credential for the nine historical uploads)",
+      "ua": "wrangler/4.172.1",
+      "commit_hash": "24f1455",
+      "message": "KineLab motion export-page asset exception"
+    },
+    {
+      "time": "2026-12-12T03:12:11.368Z",
+      "action": "Create a Pages deployment",
+      "project": "kinelab-motion-preview",
+      "deployment": "d45ff824-ffb7-4fb7-ab9e-340b23fa6ba2",
+      "env": "production",
+      "actor": "owner-account user API credential (same credential for the nine historical uploads)",
+      "ua": "wrangler/4.172.1",
+      "commit_hash": "24f1455",
+      "message": "KineLab motion export content-type headers, 302 wildcard"
+    }
+  ],
+  "not_in_audit_log": "The uploaded _redirects/_headers text, the full commit SHA (24f1455 resolves uniquely to 24f1455be37219daaddf9a36553a13c2a660dbe2 in this repository), who held the user API credential when it was used, and any written approval."
+}

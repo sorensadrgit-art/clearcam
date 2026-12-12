@@ -27,3 +27,5 @@ browser edge test_continuity_video_durability_browser (attempt 1): Ran 8 tests i
 browser edge test_sessions_import_browser (attempt 1): Ran 7 tests in 10.003s OK
 browser edge test_anatomy_pose_input_browser (attempt 1): Ran 1 test in 1.446s OK
 DONE
+
+# The baseline script did not capture exact browser versions. Do not use this log as version evidence.

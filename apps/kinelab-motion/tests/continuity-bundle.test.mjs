@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SessionStorage } from '../src/sessions/session-storage.mjs';
@@ -587,28 +588,70 @@ test('continuity: export page exports this origin without camera or Anatomy', as
   assert.equal(parsed.bundle.sourceOrigin, 'https://kinelab-motion-preview.pages.dev');
 });
 
-// The export page's full module closure. Every import form is recognised;
-// an unrecognised or dynamic import fails instead of being silently skipped.
+// The export page's full module closure. Static imports are read by V8 itself
+// (vm.SourceTextModule in a child process, since it needs --experimental-vm-modules),
+// so same-line, multi-line, `export ... from`, side-effect and `.js` imports are all
+// seen and strings or comments are not. Anything V8 cannot list statically
+// (dynamic import(), workers, importScripts, non-module scripts, preloads) fails
+// the test instead of being skipped.
+const STATIC_IMPORTS = `
+  import vm from 'node:vm';
+  let input = '';
+  for await (const chunk of process.stdin) input += chunk;
+  const out = JSON.parse(input).map((source) => {
+    const m = new vm.SourceTextModule(source);
+    return m.moduleRequests ? m.moduleRequests.map((r) => r.specifier) : m.dependencySpecifiers;
+  });
+  process.stdout.write(JSON.stringify(out));
+`;
+function staticImports(sources) {
+  const run = spawnSync(process.execPath,
+    ['--experimental-vm-modules', '--no-warnings', '--input-type=module', '-e', STATIC_IMPORTS],
+    { input: JSON.stringify(sources), encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+  return JSON.parse(run.stdout);
+}
+
 function exportPageClosure() {
   const seen = new Set(['export.html']);
-  const queue = ['export.html'];
-  while (queue.length) {
-    const rel = queue.pop();
-    const text = fs.readFileSync(path.join(APP_DIR, rel), 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$|<!--[\s\S]*?-->/gm, '');
-    assert.doesNotMatch(text, /\bimport\s*\(|new\s+(?:Shared)?Worker\s*\(|importScripts\s*\(/,
-      `${rel} must not load code dynamically; the Motion path exception cannot follow it`);
-    const specs = [
-      ...text.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/g),
-      ...text.matchAll(/^\s*(?:import|export)\b[^;'"]*?\bfrom\s*["']([^"']+)["']/gm),
-      ...text.matchAll(/^\s*import\s*["']([^"']+)["']/gm),
-    ].map(m => m[1]);
-    const statements = [...text.matchAll(/^\s*import\b(?!\s*\()/gm)].length;
-    const parsed = [...text.matchAll(/^\s*import\b[^;'"]*?\bfrom\s*["']|^\s*import\s*["']/gm)].length;
-    assert.equal(parsed, statements, `${rel}: every import statement must be recognised`);
-    for (const spec of specs) {
-      assert.match(spec, /^\.\.?\//, `${rel}: export-path imports must be relative (${spec})`);
-      const dep = path.posix.normalize(path.posix.join(path.posix.dirname(rel), spec));
-      if (!seen.has(dep)) { seen.add(dep); queue.push(dep); }
+  let frontier = ['export.html'];
+  while (frontier.length) {
+    const units = [];
+    for (const rel of frontier) {
+      const text = fs.readFileSync(path.join(APP_DIR, rel), 'utf8');
+      if (rel.endsWith('.html')) {
+        const html = text.replace(/<!--[\s\S]*?-->/g, '');
+        assert.doesNotMatch(html, /<link\b[^>]*\brel=["']?(?:modulepreload|preload|stylesheet|import)\b/i,
+          `${rel}: linked resources would escape the Motion path exception`);
+        for (const [, attrs, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+          assert.match(attrs, /\btype=["']module["']/i, `${rel}: only module scripts are allowed`);
+          const src = attrs.match(/\bsrc=["']([^"']+)["']/i);
+          if (src) {
+            assert.equal(body.trim(), '', `${rel}: a module script with src must be empty`);
+            units.push({ rel, specs: [src[1]] });
+          } else {
+            units.push({ rel, source: body });
+          }
+        }
+      } else {
+        units.push({ rel, source: text });
+      }
+    }
+    const parsed = staticImports(units.filter((u) => 'source' in u).map((u) => u.source));
+    for (const u of units) if ('source' in u) u.specs = parsed.shift();
+    for (const u of units) {
+      if ('source' in u) {
+        assert.doesNotMatch(u.source, /\bimport\s*\(|\b(?:Shared)?Worker\s*\(|\bimportScripts\s*\(|\bserviceWorker\b/,
+          `${u.rel} must not load code dynamically; the Motion path exception cannot follow it`);
+      }
+    }
+    frontier = [];
+    for (const { rel, specs } of units) {
+      for (const spec of specs) {
+        assert.match(spec, /^\.\.?\//, `${rel}: export-path imports must be relative (${spec})`);
+        const dep = path.posix.normalize(path.posix.join(path.posix.dirname(rel), spec.split(/[?#]/)[0]));
+        if (!seen.has(dep)) { seen.add(dep); frontier.push(dep); }
+      }
     }
   }
   return seen;
@@ -634,12 +677,14 @@ test('continuity: deployed Motion _redirects serves exactly the export closure a
   const served = rules.slice(0, -1);
   for (const rule of served) assert.equal(rule.length, 3, `malformed rule: ${rule.join(' ')}`);
   for (const [, , status] of served) assert.equal(status, '200');
-  const modules = served.filter(([from]) => from.endsWith('.mjs'));
+  const PAGE_PATHS = new Set(['/export', '/export-page', '/export.html']);
+  const modules = served.filter(([from]) => !PAGE_PATHS.has(from));
   for (const [from, to] of modules) assert.equal(to, from, `${from} must be served from its own path`);
+  // Every closure file except the page itself, whatever its extension, needs its own rule.
   assert.deepEqual(modules.map(([from]) => from).sort(),
-    closure.filter(rel => rel.endsWith('.mjs')).map(rel => `/${rel}`).sort());
+    closure.filter(rel => rel !== 'export.html').map(rel => `/${rel}`).sort());
   // The page itself is an extension-less asset, reachable at the three d45ff824-compatible paths.
-  assert.deepEqual(served.filter(([from]) => !from.endsWith('.mjs')).sort(),
+  assert.deepEqual(served.filter(([from]) => PAGE_PATHS.has(from)).sort(),
     [['/export', '/export-page', '200'], ['/export-page', '/export-page', '200'], ['/export.html', '/export-page', '200']]);
 });
 

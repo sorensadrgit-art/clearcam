@@ -5,7 +5,7 @@
  "source summary": "3 saved sessions on https://kinelab-motion-preview.pages.dev, 1 with video.",
  "source page and modules all same-origin 200, no redirects": true,
  "source loaded 8 resources (page + 7 modules)": true,
- "export file": "kinelab-export-20261212-1855.json",
+ "export file": "kinelab-export-20261212-1929.json",
  "export is JSON (no videos)": true,
  "bundle has 3 sessions and no video bytes": true,
  "bundle source origin": true,
@@ -19,6 +19,7 @@
  "re-import adds nothing": true,
  "source still has 3 sessions": true,
  "no outbound requests": true,
- "no page errors": true
+ "no page errors": true,
+ "mode": "reviewed source"
 }
 FAILURES: none
