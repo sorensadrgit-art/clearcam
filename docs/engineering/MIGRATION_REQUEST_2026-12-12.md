@@ -87,7 +87,7 @@ All approved as recommended. Where the request offered options, the recommended 
 | --- | --- |
 | 0 | Synthetic round trip in a throwaway headless profile passed. 3 sessions were exported with videos unchecked, giving a JSON bundle with video metadata only and no bytes. All 3 imported on canonical, re-import added nothing, the source still holds all 3, and there were no outbound requests and no page errors. The importer reports "1 videos not restored", which is expected under D-M2(a). |
 | 1 | Motion preview `d31868ad` matched `d45ff824` on all 176 probed paths (status, Location and headers). Only the intended export bytes differ, and 10/10 export paths are byte-identical to the `07eccea9` artifact. |
-| 2 | Motion production `09b452f0` is live, with the same 176-path match. A rollback rehearsal to `d45ff824` and back gave 0 errors in 183 polls; the old export page was live for 11.6 s. The synthetic round trip passed again on the real origins. See the [ledger record](DEPLOYMENT_LEDGER.md#motion-export-path-deployment-d-m1-2026-12-12). |
+| 2 | Motion production `09b452f0` is live, with the same 176-path match. A rollback rehearsal to `d45ff824` and back gave 0 errors in 253 polls over 75 s; the old export page was live for 11.6 s. The synthetic round trip passed again on the real origins. See the [ledger record](DEPLOYMENT_LEDGER.md#motion-export-path-deployment-d-m1-2026-12-12). |
 | 3 | **Next — owner action.** See the pilot steps below. |
 | 4 | Blocked until Phase 3 passes and D-M6's channel and responder are named. |
 
