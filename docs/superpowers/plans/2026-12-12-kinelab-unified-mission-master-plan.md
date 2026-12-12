@@ -56,7 +56,7 @@ External human gates: asset owner / licence reviewer (C), anatomy educator (C, E
 
 | WS | Priority | This session | Next eligible step | Blocked by |
 | --- | --- | --- | --- | --- |
-| A — T30 | P0 | **Option B prepared and tested** (see §5). Feature branch only, not merged. | Independent spec / quality / privacy review of the exact commit; owner decision D-1 | Owner D-1, independent privacy review |
+| A — T30 | P0 | **B1 owner-approved; HOLD for independent review** (see §5). PR #70 merged into development, which is not acceptance. | Review the listing-validation correction and verify its exact candidate | Independent specification, quality, and privacy approval |
 | B — camera/vision | P0 | Not started (no code change; baselines green) | Operator checklist for human-subject tracking (T01/T03/T34) | Physical device + consenting participant |
 | C — asset rights | P0 | Not started | Inventory schema (fields per brief §8) seeded from `ASSET-PROVENANCE-MANIFEST.md`; candidate source survey | Asset owner/licence reviewer, educator |
 | D — 3D anatomy | P1 | T19 status reconciled | Wire reviewed dormant modules only after C admits assets; meanwhile stays fixture-only | C, I |
@@ -69,30 +69,21 @@ External human gates: asset owner / licence reviewer (C), anatomy educator (C, E
 | K — legacy recordings | P0 before retirement | Not started | Export/import contract + synthetic-data tests | Owner approval before any real-data run |
 | L — governance | P2 | Docs discrepancies found | Classify 43 worktrees + 209 branches; re-verify the 40 unpublished paths | — (read-only) |
 
-## 5. Subsystem plan A — T30 enumeration availability (Option B)
+## 5. Subsystem plan A — T30 enumeration availability (owner decision D-1: B1)
 
-**Goal.** Ordinary stock save / delete / clear must not be blocked when `indexedDB.databases()` is missing or rejected, while preserving every established T30 invariant: no IndexedDB open and no journal creation on a fresh origin before authorized manual recording; existing authority always fenced; fail-closed when authority cannot be established.
+**Goal.** When `indexedDB.databases()` is missing, rejected, or unusable, ordinary stock save/delete/clear may use a bounded native check. Normal enumeration still avoids unnecessary opens. Startup and consent-only preparation never open or create the journal. Existing authority must be respected and uncertainty must stop the stock mutation.
 
-**Root cause (reproduced).** `dev-stock-visual-db.mjs` `presence()` is the only absence proof. When listing is unusable it returns `unavailable`; `authority.begin` returns `unavailable`; `stockMutate` returns `authority-unavailable` and the stock write is refused, even on an empty origin. Reproduced in native Chrome 158.0.8127.109 and Edge 158.0.4370.61 (3 RED cases; control GREEN).
+**Decision and history.** The owner selected B1. The localStorage experiment changed stock-quota behavior and was discarded. The Cache Storage approach (PR #67) admitted an authority misclassification when the marker and IndexedDB diverged; B1 removes that dependency. PR #70 (`50f3177e20ceed02069684c7da64cd994e969c9b`) merged as `bf1abcd47cdc23379c5e70c35364d769683a42a3`; merge does not satisfy the review or acceptance gates.
 
-**Options evaluated.**
-- *A — keep fail-closed.* Zero risk to fencing; on any engine or profile without usable listing, ordinary stock recording is unavailable whenever the realm cooperates. Requires user-facing recovery text and blocks T32.
-- *B1 — probe open.* Use a `create:false` open whose trusted v0 upgrade is aborted as absence proof. Persists nothing, but **violates the owner-authorized "zero IndexedDB opens before manual recording"** rule. Rejected.
-- *B2 — localStorage presence marker.* Implemented first; it **broke the reviewed invariant** `test_round1_opt_in_history_does_not_change_stock_quota_threshold` (Chrome and Edge) and two T31 storage-untouched tests. Rejected; the tests were not modified.
-- *B3 — Cache Storage presence marker (selected).* An empty named Cache `kinelab-motion-stock-visual-authority-present-v1`. `caches.has()` creates nothing and opens no database. It lives in the same storage bucket as IndexedDB (site-data clearing removes both) and outside the localStorage quota.
+**Design.** Each store access makes at most one initial fallback open when the listing cannot establish presence or absence. An existing database goes through its ordinary schema and transaction checks. A trusted version-zero upgrade aborted by this access establishes absence; no logical database, journal, or payload is committed by the check. A second open is possible only on an already-authorized create path after a proven miss. A blocked, failed, malformed or otherwise uncertain native check does not authorize a stock mutation. Media association uses the same conservative native checks; in-memory or otherwise uncertain video state cannot authorize visual replay.
 
-**Design (B3).**
-1. Every create of the authority or payload store first records the marker under the stock lock; if recording fails, the create fails closed (visuals unavailable; stock unaffected).
-2. **Migration/backfill:** whenever native listing finds either store, the marker is (re)created. It is idempotent, adds one empty Cache, and changes no stock key, payload row or catalog entry.
-3. When listing is unusable: marker absent ⇒ `missing` with **zero opens**; marker present ⇒ ordinary fenced open (`unlisted`); a trusted aborted v0 upgrade in that mode ⇒ `missing`; Cache Storage unusable ⇒ `unavailable` (fail closed).
-4. No `caches` port ⇒ no witness ⇒ byte-for-byte prior behavior.
-5. The marker is never trusted as publication or erasure authority, and never removed automatically.
+**Review result for `50f3177`.** Independent privacy review failed (P2): incomplete enumeration could be mistaken for a confirmed empty result. The focused correction checks each slot before accepting a listing; an incomplete listing goes through the normal fallback. The browser service blocked the first specification/quality review without a verdict. Neither verdict transfers to a new commit.
 
-**Residual risk (for owner/privacy review).** An authority store created by a *pre-marker* build and never since observed by a marker-aware build with working listing would be treated as absent when listing later fails. Scope: the stock visual authority has **never been imported by the application** (`src/`, `index.html` have no import of `dev-native-replay-view` or the authority), so such stores can exist only on development/test origins. A selective deletion of Cache Storage alone (DevTools) has the same effect; arbitrary same-origin tampering is already out of scope per the module contract.
+**Browser metadata.** In the independent review’s isolated profiles, one aborted check left enumeration empty but increased the reported browser-managed storage usage from 0 to 292 bytes, then to 722 bytes in Chrome and 718 bytes in Edge after a browser restart. After 80 checks the reviewer observed 467 bytes before restart and 901/897 bytes afterward. This records native browser metadata, not an application journal, payload, named Cache, or persisted logical database. Treat the figures as observations on the tested browser versions, not a portable size guarantee.
 
-**Known limitation (kept fail-closed).** Telemetry-only *visual replay* still needs listing to prove there is no stock video (`createStockVideoProbe`), so it reports `video-unproven` when listing is unusable. Stock data is unaffected.
+**Cache cleanup.** No runtime cleanup was added: tracked application paths never imported the Cache-enabled bridge, and the deployment ledger lists no deployment from the marker commits. A manual developer import cannot be ruled out. Any old development Cache is ignored; do not clear site data or touch user recordings.
 
-**Files.** `apps/kinelab-motion/src/anatomy/dev-stock-visual-db.mjs`, `dev-stock-visual-authority.mjs`, `dev-stock-visual-replay.mjs`, `dev-native-replay-view.mjs` (port pass-through); tests: new `tests/test_anatomy_t30_enumeration_availability_browser.py` (8 native cases), fixture port in `tests/test_anatomy_development_stock_visual_browser.py` (`caches` added; no assertion changed).
+**Files.** `apps/kinelab-motion/src/anatomy/dev-stock-visual-db.mjs` and `apps/kinelab-motion/tests/test_anatomy_t30_enumeration_availability_browser.py`. CI already runs the dedicated T30 suite. The existing Node zero-open assertion still applies to a fixture without Web Locks and was not changed.
 
 **Verification commands.**
 ```
@@ -102,27 +93,15 @@ node --test apps/kinelab-motion/tests/*.test.mjs            # Node 24 and 26
 node --unhandled-rejections=strict apps/kinelab-motion/bench/accuracy-bench.mjs --json   # 9165 B, 145cb604…
 ```
 
-**Rollback boundary.** Feature-branch only; reverting the single commit restores fail-closed Option A. No data migration is executed against real recordings; the module remains unwired and default OFF.
+**Rollback boundary.** Do not deploy, activate, or migrate real recordings from this branch. Keep the feature dormant and default OFF until intake is verified; the Cache-marker design is not an acceptable rollback target.
 
-**Completion criteria.** Independent spec PASS, quality APPROVE and privacy PASS on the exact commit; owner decision D-1; then dormant intake into development by owner merge. T30 does **not** become FORMALLY ACCEPTED from this work.
-
-**Independent review result (deleg_bfde78bf, 2026-12-12) on `bba86a9`:** Spec PASS (conditional) / Quality CHANGES / Privacy PASS with P2. Both reviewers reproduced the same P2:
-- If the marker Cache is removed separately from the IndexedDB stores and listing is unusable, the journal is bypassed and a deleted session's sidecar survives, with later saves reported as `base-unsaved`.
-- A writer constructed without `caches` can create the stores without a marker.
-
-The findings are recorded on PR #67. The design choice is now an owner decision:
-
-| D-1 option | Behaviour when listing is unusable | Opens on a fresh origin | Marker-loss risk | Residue |
-| --- | --- | --- | --- | --- |
-| **A — fail-closed (current dev)** | Stock save/delete/clear refused | 0 | none | none |
-| **B3 — Cache marker (PR #67) + fixes** | Marker absent ⇒ proceed; marker present ⇒ fenced. Fixes: `caches` required in a cooperating realm, comment and test corrections | 0 | **accepted in writing** | one empty Cache |
-| **B1 — non-persisting probe open** | A `create:false` open whose trusted v0 upgrade is aborted proves absence; otherwise fenced. No marker. | 1 aborted open per stock mutation (nothing persisted); relaxes the zero-opens rule **only where listing is unusable** and changes the reviewed Node assertion `opens()===0` | none | none |
+**Completion criteria.** Obtain independent spec PASS, quality APPROVE and privacy PASS on the exact corrected candidate, with regressions green. Owner decision D-1 is already recorded; neither a merge nor the correction formally accepts T30. T31/T32 integration remains gated.
 
 ## 6. Owner decisions required
 
 | ID | Decision | Default if undecided |
 | --- | --- | --- |
-| D-1 | Accept T30 Option B3 (Cache Storage presence witness + backfill) vs keep Option A fail-closed | Option A stays in development |
+| D-1 | **Decided: B1 bounded native check** when listing is unusable | No further owner decision pending; independent acceptance remains open |
 | D-2 | Scoped Cloudflare token for an **isolated** preview project to run `deploy.sh` end-to-end | `deploy.sh` stays unverified as a single command |
 | D-3 | Asset licence reviewer and anatomy educator named | 0 admitted assets; illustrative fallback only |
 | D-4 | Physical-device qualification session (devices, consenting participant) | All device rows NOT RUN |

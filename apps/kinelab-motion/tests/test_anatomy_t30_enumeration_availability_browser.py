@@ -25,6 +25,7 @@ window.enumeration = mode => {
   if (mode === 'native') { delete indexedDB.databases; return; }
   const value = mode === 'missing' ? undefined
     : mode === 'malformed' ? () => Promise.resolve([{ name: 7, version: 'x' }])
+    : mode === 'incomplete' ? () => Promise.resolve(Array(1))
     : () => Promise.reject(new DOMException('fixture enumeration rejected', 'UnknownError'));
   Object.defineProperty(indexedDB, 'databases', { value, configurable: true });
 };
@@ -82,8 +83,8 @@ class T30EnumerationAvailability(unittest.TestCase):
         self.assertEqual(actual['steps'][:1] + actual['steps'][1::2], ['saved', 'removed', 'removed'])
         self.assertEqual([actual['databases'], actual['caches'], actual['stock']], [[], [], 0])
 
-    def test_listing_unusable_fresh_origin_bounded_aborted_probes_persist_nothing(self):
-        for mode in ('missing', 'rejected', 'malformed'):
+    def test_listing_unusable_fresh_origin_bounded_aborted_probes_commit_no_database(self):
+        for mode in ('missing', 'rejected', 'malformed', 'incomplete'):
             with self.subTest(mode=mode):
                 self.fresh_origin()
                 actual = self.stock_ops(mode)
