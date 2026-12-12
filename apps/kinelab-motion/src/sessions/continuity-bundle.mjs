@@ -317,7 +317,7 @@ export function planImport(bundle, existingIds) {
  * existing schema, with Anatomy forced off regardless of bundle contents.
  */
 export function sanitizeImportedSettings(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const validated = validateSettings(raw);
   validated.anatomy = { ...validated.anatomy, enabled: false, mode: 'motion', replayConsent: false };
   return validated;
@@ -447,20 +447,26 @@ export async function importBundle({
     }
   }
 
-  if (importSettings && !summary.stoppedEarly && bundle.settings) {
-    const sanitized = sanitizeImportedSettings(bundle.settings);
-    if (sanitized) {
-      try {
-        if (settingsManager) summary.settingsApplied = settingsManager.restoreFromBackup(sanitized) === true;
-        else if (storage) {
-          storage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
-          summary.settingsApplied = true;
-        }
-      } catch { /* Preserve completed session results if settings storage fails. */ }
-      if (!summary.settingsApplied) {
-        summary.settingsFailed = true;
-        summary.warnings.push('Settings could not be saved. Existing settings were kept.');
+  if (importSettings && !summary.stoppedEarly && bundle.settings != null) {
+    let sanitized;
+    try {
+      sanitized = sanitizeImportedSettings(bundle.settings);
+    } catch { /* Unsupported settings data must not discard session results. */ }
+    if (!sanitized) {
+      summary.settingsFailed = true;
+      summary.warnings.push('Settings in the backup are invalid. Existing settings were kept.');
+      return summary;
+    }
+    try {
+      if (settingsManager) summary.settingsApplied = settingsManager.restoreFromBackup(sanitized) === true;
+      else if (storage) {
+        storage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
+        summary.settingsApplied = true;
       }
+    } catch { /* Preserve completed session results if settings storage fails. */ }
+    if (!summary.settingsApplied) {
+      summary.settingsFailed = true;
+      summary.warnings.push('Settings could not be saved. Existing settings were kept.');
     }
   }
   return summary;

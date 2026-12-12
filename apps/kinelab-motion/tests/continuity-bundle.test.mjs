@@ -164,6 +164,29 @@ test('continuity: a settings quota failure reports partial import and preserves 
   }
 });
 
+test('continuity: invalid backup settings do not hide imported sessions or change local settings', async () => {
+  const source = seedOrigin([makeSession('incoming')], {
+    settings: { version: { toString: null }, tracking: { model: 'heavy' } },
+  });
+  const { bundle } = await buildBundle({ sessionStorage: source.sessionStorage, storage: source.storage });
+  const dest = seedOrigin([makeSession('local')], { settings: CUSTOM_SETTINGS });
+  const settingsManager = new SettingsManager({ storage: dest.storage });
+  const prior = dest.storage.getItem(STORAGE_KEY);
+  const current = structuredClone(settingsManager.get());
+  let notifications = 0;
+  settingsManager.subscribe(() => notifications++);
+
+  const summary = await importBundle({ bundle, sessionStorage: dest.sessionStorage, settingsManager, importSettings: true });
+  assert.deepEqual(summary.imported, ['incoming']);
+  assert.equal(summary.settingsApplied, false);
+  assert.equal(summary.settingsFailed, true);
+  assert.match(describeImportSummary(summary), /^Import partially complete:.*1 imported.*Settings in the backup are invalid/);
+  assert.equal(dest.storage.getItem(STORAGE_KEY), prior);
+  assert.deepEqual(settingsManager.get(), current);
+  assert.equal(notifications, 0);
+  assert.deepEqual(dest.sessionStorage.getIndex().map(row => row.id).sort(), ['incoming', 'local']);
+});
+
 test('continuity: JSON-only round-trip flags sessions imported without video', async () => {
   const source = seedOrigin([makeSession('sess-v', { hasVideo: true })],
     { videos: { 'sess-v': 'bytes' } });
