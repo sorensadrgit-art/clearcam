@@ -96,3 +96,25 @@ All approved as recommended. Where the request offered options, the recommended 
 Follow the [real-recording pilot and redacted evidence checklist](owner-packet/REAL_RECORDING_PILOT.md). Do not send the backup or a recording.
 
 **Copy gap for Phase 4:** the export page ticks "Include videos" by default. Until the default changes, the window notice must tell users to untick it.
+
+### Phase 4 notice — draft only; do not publish
+
+**Subject: Move your saved KineLab Motion sessions to KineLab**
+
+From **[start date and time zone]** through **[end date and time zone; 30 days]**, use the original device, browser and
+regular profile where you recorded. Open [Motion Export](https://kinelab-motion-preview.pages.dev/export.html). Make
+sure you are still on `kinelab-motion-preview.pages.dev` and see your expected sessions. If redirected or anything is
+missing, stop. Do not clear browser data, use a private window, or try a deployment-link hostname.
+
+Uncheck **Include videos**, select **Export all**, and keep the JSON backup in a private local folder. This process does
+not move video files or delete the original recordings. In [KineLab](https://kinelab-anatomy-preview.pages.dev/), open
+**Recordings** and check capacity before importing (20 sessions total). Uncheck **Also restore settings** before clicking
+**Import backup…**. File selection starts import. If capacity or counts are unexpected, stop and keep the backup and both
+origins' browser storage intact. Compare the counts and confirm the original Motion list is unchanged before you finish.
+
+For help, contact **[responsible responder / private support channel]**. Send counts and redacted error text only; do not
+send the backup, photos, videos, or movement data. The original Motion origin remains available for recovery; the notice
+window ending is not authorization to clear storage or retire the recovery origin.
+
+**Publication gate:** D-M4 PASS with redacted receipt, owner-confirmed dates, approved channel and named responder with
+a private contact path. Use D-M7 abort criteria; no automated publication or redirect change.

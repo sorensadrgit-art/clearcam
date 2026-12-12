@@ -6,6 +6,7 @@ different origin (127.0.0.1:8792). Usage: hardening_check.py <artifact-dir> <chr
 """
 import http.server, json, pathlib, sys, threading, tempfile
 from playwright.sync_api import sync_playwright
+from urllib.parse import urlsplit
 
 ART = pathlib.Path(sys.argv[1]).resolve()
 CHROME = sys.argv[2]
@@ -50,6 +51,10 @@ class H(http.server.SimpleHTTPRequestHandler):
             self.send_header(k, v)
         super().end_headers()
 
+    def translate_path(self, path):
+        # Serve the same export document at the Pages clean URL too.
+        return super().translate_path('/export.html' if urlsplit(path).path == '/export' else path)
+
     def log_message(self, format, *args):
         pass
 
@@ -80,20 +85,45 @@ def check(name, cond, detail=''):
 
 
 res['served headers /export.html'] = headers_for('/export.html')
-res['served headers /index.html (app keeps camera=(self))'] = headers_for('/index.html').get('Permissions-Policy')
 with sync_playwright() as pw:
-    b = pw.chromium.launch(executable_path=CHROME, headless=True)
+    b = pw.chromium.launch(executable_path=CHROME, headless=True, args=['--use-fake-device-for-media-stream'])
     res['browser'] = b.version
     ctx = b.new_context(accept_downloads=True, service_workers='block')
+    # Never contact external origins or request a physical camera in this check.
+    ctx.route('**/*', lambda route: route.continue_() if
+              route.request.url.startswith(('http://127.0.0.1:8791/', 'http://127.0.0.1:8792/')) else route.abort())
+    ctx.grant_permissions(['camera'], origin='http://127.0.0.1:8791')
+    app = ctx.new_page()
+    for app_path in ('/', '/index.html'):
+        response = app.goto('http://127.0.0.1:8791' + app_path, wait_until='domcontentloaded')
+        policy = response.header_value('permissions-policy') if response else None
+        check(f'{app_path} keeps camera=(self)', bool(policy and 'camera=(self)' in policy.split(', ')), policy)
+        check(f'{app_path} runtime camera policy allows same origin',
+              app.evaluate("document.featurePolicy?.allowsFeature('camera')") is True)
+    camera = app.evaluate('''async () => {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      try {
+        return stream.getVideoTracks().some(track => track.readyState === 'live');
+      } finally {
+        stream.getTracks().forEach(track => track.stop());
+      }
+    }''')
+    check('main app origin opens a synthetic camera under its policy', camera is True)
+    app.close()
     page = ctx.new_page()
     console = []
     page.on('console', lambda m: console.append(m.text) if m.type in ('error', 'warning') else None)
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
-    r = page.goto('http://127.0.0.1:8791/export.html', wait_until='networkidle')
-    check('export page 200', r is not None and r.ok, r and r.status)
-    check('camera disallowed by policy', page.evaluate("document.featurePolicy ? !document.featurePolicy.allowsFeature('camera') : null") is True)
-    check('accelerometer disallowed by policy', page.evaluate("document.featurePolicy ? !document.featurePolicy.allowsFeature('accelerometer') : null") is True)
+    for export_path in ('/export', '/export.html'):
+        r = page.goto('http://127.0.0.1:8791' + export_path, wait_until='networkidle')
+        check(f'{export_path} returns 200', r is not None and r.ok, r and r.status)
+        policy = r.header_value('permissions-policy') if r else None
+        check(f'{export_path} denies magnetometer in response',
+              bool(policy and 'magnetometer=()' in policy.split(', ')), policy)
+        for feature in ('camera', 'accelerometer'):
+            check(f'{export_path} disallows {feature} by policy', page.evaluate(
+                'feature => document.featurePolicy?.allowsFeature(feature)', feature) is False)
     page.evaluate('''async () => {
       const { defaultSessionStorage: s } = await import('/src/sessions/session-storage.mjs');
       for (const id of ['h-a', 'h-b']) {
@@ -107,9 +137,10 @@ with sync_playwright() as pw:
     page.locator('#export-include-videos').uncheck()
     with page.expect_download(timeout=15000) as dl:
         page.locator('#export-all-btn').click()
-    path = pathlib.Path(tempfile.mkdtemp()) / dl.value.suggested_filename
-    dl.value.save_as(path)
-    bundle = json.loads(path.read_text(encoding='utf-8'))
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / 'synthetic-backup.json'
+        dl.value.save_as(path)
+        bundle = json.loads(path.read_text(encoding='utf-8'))
     check('export download works under CSP', len(bundle.get('sessions', [])) == 2, dl.value.suggested_filename)
     csp_msgs = [m for m in console if 'Content Security Policy' in m or 'Refused' in m]
     check('no CSP violations', not csp_msgs, csp_msgs)

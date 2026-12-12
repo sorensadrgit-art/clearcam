@@ -106,7 +106,7 @@ test('build hardens the export page: no framing, no camera or sensors, site-wide
     for (const path of ['/export', '/export.html']) {
       const r = rules[path];
       assert.ok(r.indexOf('! Permissions-Policy') === 0, `${path}: the site-wide policy is detached before the override`);
-      assert.ok(r.includes('Permissions-Policy: camera=(), microphone=(), geolocation=(), accelerometer=(), gyroscope=()'), path);
+      assert.ok(r.includes('Permissions-Policy: camera=(), microphone=(), geolocation=(), accelerometer=(), gyroscope=(), magnetometer=()'), `${path}: exact export permissions denylist`);
       const csp = r.find((x) => x.startsWith('Content-Security-Policy: '));
       assert.ok(csp, `${path}: CSP present`);
       for (const directive of ["frame-ancestors 'none'", "default-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'none'"]) {
