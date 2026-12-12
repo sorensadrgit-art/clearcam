@@ -114,6 +114,9 @@ class AccessibilityBasicsBrowser(unittest.TestCase):
                         bodyScroll: document.body.scrollWidth,
                         workspace: workspace.getBoundingClientRect().right,
                         column: getComputedStyle(workspace).gridTemplateColumns,
+                        headerControls: [...document.querySelectorAll('.topbar a, .topbar button, .local-pill')]
+                            .map(el => ({left: el.getBoundingClientRect().left,
+                                right: el.getBoundingClientRect().right})),
                         panels: [...workspace.querySelectorAll('.capture-panel, .telemetry-panel')]
                             .map(el => ({left: el.getBoundingClientRect().left,
                                 right: el.getBoundingClientRect().right,
@@ -122,6 +125,10 @@ class AccessibilityBasicsBrowser(unittest.TestCase):
                 print(f'{width}px workspace: {dimensions}', flush=True)
                 self.assertEqual(dimensions['client'], width)
                 self.assertLessEqual(max(dimensions['scroll'], dimensions['bodyScroll']), width, dimensions)
+                self.assertGreaterEqual(len(dimensions['headerControls']), 6)
+                for control in dimensions['headerControls']:
+                    self.assertGreaterEqual(control['left'], 0, dimensions)
+                    self.assertLessEqual(control['right'], width, dimensions)
                 self.assertEqual(len(dimensions['panels']), 2)
                 for panel in dimensions['panels']:
                     self.assertGreaterEqual(panel['left'], 0)
