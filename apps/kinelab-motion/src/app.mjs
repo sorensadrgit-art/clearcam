@@ -44,7 +44,7 @@ import { ChartRenderer } from './sessions/chart-renderer.mjs';
 import { exportToCSV, exportToJSON, exportRepsToCSV, downloadFile, downloadBlob } from './sessions/export-helpers.mjs';
 import {
   buildBundle, bundleToBlob, bundleFilename, parseBundleFile, planImport,
-  importBundle, describeImportSummary, CONTINUITY_NOTICE_KEY,
+  importBundle, describeImportSummary, CONTINUITY_NOTICE_KEY, MAX_SESSIONS,
 } from './sessions/continuity-bundle.mjs';
 import { STORAGE_KEY as SETTINGS_STORAGE_KEY } from './settings/settings-schema.mjs';
 import { RepTracker, analyzeReps, summarizeSession, profileFor, countedReps } from './exercises/rep-analysis.mjs';
@@ -1789,6 +1789,8 @@ nodes.importBundleFile?.addEventListener('change', async () => {
   const file = nodes.importBundleFile.files?.[0];
   nodes.importBundleFile.value = '';
   if (!file) return;
+  let importStarted = false;
+  let resultMessage;
   try {
     const { bundle, videoBlobs } = await parseBundleFile(file);
     const plan = planImport(bundle, storage.getIndex().map(item => item.id));
@@ -1796,12 +1798,14 @@ nodes.importBundleFile?.addEventListener('change', async () => {
       continuityStatus(plan.validation.fatal.join(' '));
       return;
     }
-    if (plan.needsEvictionWarning && !confirm(
-      `Importing ${plan.freshCount} new sessions would exceed the 20-session limit. ` +
-      `The ${plan.evictionCount} oldest session(s) (and their videos) will be evicted. Continue?`)) {
-      continuityStatus('Import cancelled; nothing was changed.');
+    if (plan.overCapacityCount > 0 && !confirm(
+      `Based on the current library and the ${MAX_SESSIONS}-session limit, ` +
+      `${plan.overCapacityCount} of ${plan.freshCount} new sessions may be skipped. ` +
+      'Existing local sessions and videos will not be removed to make room. Continue?')) {
+      continuityStatus('Import cancelled; this import made no changes.');
       return;
     }
+    importStarted = true;
     const summary = await importBundle({
       bundle,
       videoBlobs,
@@ -1810,15 +1814,23 @@ nodes.importBundleFile?.addEventListener('change', async () => {
       settingsManager: settings,
       importSettings: Boolean(nodes.importBundleSettings?.checked),
     });
+    resultMessage = describeImportSummary(summary);
     if (summary.settingsApplied) {
       populateSettingsForm();
       applySettingsToUI();
       switchExercise(settings.get().exercise.activeExercise);
     }
     updateSessionsList();
-    continuityStatus(describeImportSummary(summary));
+    continuityStatus(resultMessage);
   } catch (err) {
-    continuityStatus(`Import failed, nothing was changed by this step: ${err?.message || err}`);
+    const detail = err?.message || err;
+    if (resultMessage) {
+      continuityStatus(`${resultMessage} The app view could not refresh. Reload and check Sessions: ${detail}`);
+    } else if (importStarted) {
+      continuityStatus(`Import interrupted. Some changes may already have been saved. Reload and check Sessions before retrying: ${detail}`);
+    } else {
+      continuityStatus(`Import could not start; nothing was changed by this import: ${detail}`);
+    }
   }
 });
 
