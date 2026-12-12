@@ -85,7 +85,7 @@ All approved as recommended. Where the request offered options, the recommended 
 
 | Phase | Result |
 | --- | --- |
-| 0 | Synthetic round trip in a throwaway headless profile passed. 3 sessions were exported with videos unchecked, giving a JSON bundle with video metadata only and no bytes. All 3 imported on canonical, re-import added nothing, the source still holds all 3, and there were no outbound requests and no page errors. The importer reports "1 videos not restored", which is expected under D-M2(a). |
+| 0 | **Old export → new import, evidenced 2026-12-12:** an export made with the **old** `d45ff824` export page ([output](evidence/2026-12-12-motion-export/synthetic-roundtrip-legacy-source.txt), `roundtrip.py --legacy-source`) imported 3/3 on canonical; re-import added nothing; the source session index and synthetic video bytes were unchanged; no outbound requests or page errors. The old page's unsafe advice is recorded as expected. The earlier pre-deployment run against preview `d31868ad` used the new page and its output was not saved; the [new-page output](evidence/2026-12-12-motion-export/synthetic-roundtrip.txt) is a re-run against production. 3 sessions were exported with videos unchecked, giving a JSON bundle with video metadata only and no bytes. All 3 imported on canonical, re-import added nothing, the source still holds all 3, and there were no outbound requests and no page errors. The importer reports "1 videos not restored", which is expected under D-M2(a). |
 | 1 | Motion preview `d31868ad` matched `d45ff824` on all 176 probed paths (status, Location and headers). Only the intended export bytes differ, and 10/10 export paths are byte-identical to the `07eccea9` artifact. |
 | 2 | Motion production `09b452f0` is live, with the same 176-path match. A rollback rehearsal to `d45ff824` and back gave 0 errors in 253 polls over 75 s; the old export page was live for 11.6 s. The synthetic round trip passed again on the real origins. See the [ledger record](DEPLOYMENT_LEDGER.md#motion-export-path-deployment-d-m1-2026-12-12). |
 | 3 | **Next — owner action.** See the pilot steps below. |
@@ -93,14 +93,6 @@ All approved as recommended. Where the request offered options, the recommended 
 
 ### Phase 3 pilot steps (owner, real recordings)
 
-1. Use the **same browser and profile** you recorded in. Do not clear site data or use a private window.
-2. Open `https://kinelab-motion-preview.pages.dev/export.html`. Do not start from the root, which redirects. Note the session count the page shows.
-3. **Uncheck "Include videos"** (D-M2a), click **Export all**, and keep the downloaded file.
-4. Open `https://kinelab-anatomy-preview.pages.dev/`, open Recordings, choose **Import backup…** and pick the file.
-5. Pass means all of the following:
-   - the import summary shows `N imported`, with N equal to the count from step 2;
-   - Recordings lists them;
-   - reloading `…motion-preview…/export.html` still shows the same count.
-6. If anything else happens, stop and report it. Keep the file and do not retry with videos.
+Follow the [real-recording pilot and redacted evidence checklist](owner-packet/REAL_RECORDING_PILOT.md). Do not send the backup or a recording.
 
 **Copy gap for Phase 4:** the export page ticks "Include videos" by default. Until the default changes, the window notice must tell users to untick it.

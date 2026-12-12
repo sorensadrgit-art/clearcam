@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SessionStorage } from '../src/sessions/session-storage.mjs';
@@ -587,23 +588,138 @@ test('continuity: export page exports this origin without camera or Anatomy', as
   assert.equal(parsed.bundle.sourceOrigin, 'https://kinelab-motion-preview.pages.dev');
 });
 
-test('continuity: transition doc lists every file export.html transitively imports', () => {
-  const doc = fs.readFileSync(path.join(APP_DIR, 'docs/continuity-export-import.md'), 'utf8');
+// The export page's full module closure. Static imports are read by V8 itself
+// (vm.SourceTextModule in a child process, since it needs --experimental-vm-modules),
+// so same-line, multi-line, `export ... from`, side-effect and `.js` imports are all
+// seen and strings or comments are not. Anything V8 cannot list statically
+// (dynamic import(), workers, importScripts, non-module scripts, preloads) fails
+// the test instead of being skipped.
+const STATIC_IMPORTS = `
+  import vm from 'node:vm';
+  let input = '';
+  for await (const chunk of process.stdin) input += chunk;
+  const out = JSON.parse(input).map((source) => {
+    const m = new vm.SourceTextModule(source);
+    return m.moduleRequests ? m.moduleRequests.map((r) => r.specifier) : m.dependencySpecifiers;
+  });
+  process.stdout.write(JSON.stringify(out));
+`;
+function staticImports(sources) {
+  const run = spawnSync(process.execPath,
+    ['--experimental-vm-modules', '--no-warnings', '--input-type=module', '-e', STATIC_IMPORTS],
+    { input: JSON.stringify(sources), encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+  return JSON.parse(run.stdout);
+}
+
+// Parse the attribute subset used by the static export document. Reject malformed
+// and duplicate attributes rather than treating an unfamiliar src as inline JS.
+function readExportAttributes(text) {
+  const attrs = new Map();
+  const attr = /\s+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/y;
+  while (text.slice(attr.lastIndex).trim()) {
+    const match = attr.exec(text);
+    assert.ok(match, 'unsupported export-page tag attribute');
+    const key = match[1].toLowerCase();
+    assert.ok(!attrs.has(key), `duplicate export-page attribute: ${key}`);
+    attrs.set(key, match[2] ?? match[3] ?? match[4] ?? '');
+  }
+  return attrs;
+}
+
+test('continuity: export markup recognizes spaced and unquoted script src attributes', () => {
+  assert.equal(readExportAttributes(' type=module src = ./extra.js').get('src'), './extra.js');
+  assert.equal(readExportAttributes(' TYPE = "module" SRC = "./extra.js"').get('src'), './extra.js');
+  assert.equal(readExportAttributes(' type=module data-src="./extra.js"').has('src'), false);
+  assert.throws(() => readExportAttributes(' type=module src='), /unsupported/);
+});
+
+function exportPageClosure() {
   const seen = new Set(['export.html']);
-  const queue = ['export.html'];
-  while (queue.length) {
-    const rel = queue.pop();
-    const text = fs.readFileSync(path.join(APP_DIR, rel), 'utf8');
-    for (const match of text.matchAll(/(?:src="|from\s+')(\.[^"']+\.mjs)/g)) {
-      const dep = path.posix.normalize(path.posix.join(path.posix.dirname(rel), match[1]));
-      if (!seen.has(dep)) { seen.add(dep); queue.push(dep); }
+  let frontier = ['export.html'];
+  while (frontier.length) {
+    const units = [];
+    for (const rel of frontier) {
+      const text = fs.readFileSync(path.join(APP_DIR, rel), 'utf8');
+      if (rel.endsWith('.html')) {
+        const html = text.replace(/<!--[\s\S]*?-->/g, '');
+        const tags = /<(script|link)\b((?:[^"'<>]|"[^"]*"|'[^']*')*)>/gi;
+        const openings = [...html.matchAll(tags)];
+        assert.equal(openings.length, [...html.matchAll(/<(?:script|link)\b/gi)].length,
+          `${rel}: unrecognized script or link tag`);
+        for (const opening of openings) {
+          const [tag, name, markup] = opening;
+          const attrs = readExportAttributes(markup.replace(/\s+\/$/, ''));
+          if (name.toLowerCase() === 'link') {
+            assert.equal(attrs.get('rel'), 'icon', `${rel}: only the inline favicon link is allowed`);
+            assert.equal(attrs.get('href'), 'data:,', `${rel}: no external linked resources`);
+            continue;
+          }
+          assert.equal(attrs.get('type'), 'module', `${rel}: only module scripts are allowed`);
+          const body = html.slice(opening.index + tag.length).match(/^([\s\S]*?)<\/script\s*>/i)?.[1];
+          assert.notEqual(body, undefined, `${rel}: script must have a closing tag`);
+          if (attrs.has('src')) {
+            assert.equal(body?.trim(), '', `${rel}: a module script with src must be empty`);
+            units.push({ rel, specs: [attrs.get('src')] });
+          } else {
+            units.push({ rel, source: body });
+          }
+        }
+      } else {
+        units.push({ rel, source: text });
+      }
+    }
+    const parsed = staticImports(units.filter((u) => 'source' in u).map((u) => u.source));
+    for (const u of units) if ('source' in u) u.specs = parsed.shift();
+    for (const u of units) {
+      if ('source' in u) {
+        assert.doesNotMatch(u.source, /\bimport\s*\(|\b(?:Shared)?Worker\s*\(|\bimportScripts\s*\(|\bserviceWorker\b/,
+          `${u.rel} must not load code dynamically; the Motion path exception cannot follow it`);
+      }
+    }
+    frontier = [];
+    for (const { rel, specs } of units) {
+      for (const spec of specs) {
+        assert.match(spec, /^\.\.?\//, `${rel}: export-path imports must be relative (${spec})`);
+        const dep = path.posix.normalize(path.posix.join(path.posix.dirname(rel), spec.split(/[?#]/)[0]));
+        if (!seen.has(dep)) { seen.add(dep); frontier.push(dep); }
+      }
     }
   }
-  for (const rel of seen) {
-    assert.ok(doc.includes(`/${rel}`), `docs/continuity-export-import.md must list /${rel} in the path exception`);
-  }
+  return seen;
+}
+
+test('continuity: transition doc lists exactly the files export.html transitively imports', () => {
+  const closure = [...exportPageClosure()].map(rel => `/${rel}`).sort();
+  const doc = fs.readFileSync(path.join(APP_DIR, 'docs/continuity-export-import.md'), 'utf8');
+  const section = doc.split(/^## /m).find(s => s.startsWith('Motion-origin export path'));
+  assert.ok(section, 'docs/continuity-export-import.md must keep the Motion-origin export path section');
+  const block = section.match(/```\r?\n([\s\S]*?)```/);
+  assert.ok(block, 'the Motion-origin export path section must contain a fenced path list');
+  const listed = block[1].trim().split(/\r?\n/).map(s => s.trim()).sort();
+  assert.deepEqual(listed, closure);
   const html = fs.readFileSync(path.join(APP_DIR, 'export.html'), 'utf8');
   assert.doesNotMatch(html, /getUserMedia|src\/anatomy\/|anatomy-canvas/i);
+});
+
+test('continuity: deployed Motion _redirects serves exactly the export closure and 302s the rest', () => {
+  const closure = [...exportPageClosure()];
+  const rulesFile = path.join(APP_DIR, '../../docs/engineering/evidence/2026-12-12-motion-export/_redirects.txt');
+  const rules = fs.readFileSync(rulesFile, 'utf8').trim().split('\n').map(line => line.trim().split(/\s+/));
+  assert.deepEqual(rules.at(-1), ['/*', 'https://kinelab-anatomy-preview.pages.dev/:splat', '302'],
+    'the wildcard must stay last and must stay a 302 to the canonical origin');
+  const served = rules.slice(0, -1);
+  for (const rule of served) assert.equal(rule.length, 3, `malformed rule: ${rule.join(' ')}`);
+  for (const [, , status] of served) assert.equal(status, '200');
+  const PAGE_PATHS = new Set(['/export', '/export-page', '/export.html']);
+  const modules = served.filter(([from]) => !PAGE_PATHS.has(from));
+  for (const [from, to] of modules) assert.equal(to, from, `${from} must be served from its own path`);
+  // Every closure file except the page itself, whatever its extension, needs its own rule.
+  assert.deepEqual(modules.map(([from]) => from).sort(),
+    closure.filter(rel => rel !== 'export.html').map(rel => `/${rel}`).sort());
+  // The page itself is an extension-less asset, reachable at the three d45ff824-compatible paths.
+  assert.deepEqual(served.filter(([from]) => PAGE_PATHS.has(from)).sort(),
+    [['/export', '/export-page', '200'], ['/export-page', '/export-page', '200'], ['/export.html', '/export-page', '200']]);
 });
 
 test('continuity: legacy recovery copy preserves recordings on the original origin', async (t) => {

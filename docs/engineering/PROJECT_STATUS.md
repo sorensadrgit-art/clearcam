@@ -103,7 +103,7 @@ the worktree is a rollback reference, not pending work.
 | Physical device qualification | Target devices, SDK/network reviewer | T01, T03, T22, T33 |
 | Privacy and release review | Independent privacy and security reviewers | T29–T35 |
 | Deployment and rollback | Site operator plus a separate owner authorization | T35, T36 |
-| T30 availability decision | Owner decision on fail-closed behavior vs an authorized migration | T30, and the T32 follow-on |
+| T30 formal acceptance | **Decision made:** owner D-1 = B1, implemented in `50f3177e` (#70) and `87cdde16` (#73, independent spec PASS / quality APPROVE / privacy PASS at the exact head), with the discovery deadline `1ec39ac5` in the reviewed #76 candidate. The T30 suite passes 50/50 on Chrome and Edge at `4261435f`. Still open: independent **acceptance** against the T30 criterion, and the owner's decision to lift the T31/T32 runtime-intake hold (the feature stays dormant and default-off). | T30 acceptance; T31/T32 activation |
 | Cloudflare deployment ID | — | **Resolved.** Deployment IDs are now captured for the canonical, candidate and legacy-redirect deployments |
 | ~~Preview build completeness~~ | — | **Resolved.** `build.sh` now emits the two anatomy descriptor files; a rebuilt artifact is 139 of 139 served paths byte-identical to the live deployment |
 

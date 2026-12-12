@@ -1,19 +1,19 @@
 # KineLab continuity: export/import + origin transition
 
-Status: **HOLD — do not deploy, change redirects, or retire an origin under
-this runbook.** Export/import is implemented in code; that does not verify
-that a legacy recovery route is live. The steps below are planning only.
+Status: the Motion-origin export path is **live** (D-M1, 2026-12-12; see
+below). Everything else in this runbook is **HOLD — do not execute**: no
+further redirect change, no 301, no origin retirement, and no public migration
+window until the owner pilot (D-M4) passes.
 
 ## Why
 
 Settings (`kinelab_motion_settings_v2`), sessions (localStorage, max 20), and
 session videos (IndexedDB `kinelab_motion_media_v1`) are origin-scoped.
-`kinelab-motion-preview.pages.dev` 301-redirects (path-preserving wildcard,
-edge/project-level config, not in this repo) to the temporary canonical
-`kinelab-anatomy-preview.pages.dev`, so Motion-origin data is stranded in
-browsers: not deleted by the redirect, but unreachable while it prevents
-access to the original origin. Verify the export route on the original origin
-and the import destination before changing the wildcard redirect status.
+`kinelab-motion-preview.pages.dev` serves `/export.html`, `/export`, `/export-page`
+and the seven export modules on the original origin. Remaining paths use a path-preserving **302** to
+`kinelab-anatomy-preview.pages.dev`. The redirect does not delete Motion-origin
+recordings, but the canonical origin cannot read them. Use the same-origin
+export route in the original browser profile; if it redirects, stop.
 
 ## Local code under review
 
@@ -73,13 +73,15 @@ and the import destination before changing the wildcard redirect status.
   already-present frameless record. Keep the original ZIP; restoring missing
   media in that case needs a separate recording-identity decision.
 
-## Motion-origin export path (design; edge change NOT made)
+## Motion-origin export path (deployed 2026-12-12 under D-M1)
 
-`export.html` is a standalone page (no camera, no Anatomy) that exports
-**the origin it is served from**. To make it reachable on
-`kinelab-motion-preview.pages.dev` while the wildcard redirect is active,
-the edge rule needs a **path exception** for exactly these paths (this list
-is test-enforced against `export.html`'s transitive imports):
+`export.html` is a standalone page with no camera and no Anatomy. It exports
+**the origin it is served from**. Since 2026-12-12 the legacy origin
+`kinelab-motion-preview.pages.dev` (deployment `09b452f0…`) serves it under the
+owner-approved D-M1 decision, and every other path returns a **302** to the
+canonical origin. The page's transitive module closure is exactly the set
+below. `continuity-bundle.test.mjs` enforces equality in both directions,
+against this list and against the deployed rules:
 
 ```
 /export.html
@@ -92,31 +94,36 @@ is test-enforced against `export.html`'s transitive imports):
 /src/settings/settings-schema.mjs
 ```
 
-Why every module: if only `/export.html` were excepted, its module imports
-would 301 to the canonical origin and fail (module scripts require CORS;
-the canonical origin sends no `Access-Control-Allow-Origin`). Excepting the
-exact files keeps the exception minimal — no wildcard over `/src/*`.
+The deployed rules are committed as
+[`_redirects.txt`](../../../docs/engineering/evidence/2026-12-12-motion-export/_redirects.txt)
+and [`_headers.txt`](../../../docs/engineering/evidence/2026-12-12-motion-export/_headers.txt).
+The page itself is an extension-less asset, `/export-page`. It is served at
+`/export.html`, `/export` and `/export-page`, the same three paths the earlier
+`d45ff824` deployment answered. Each module is served from its own path.
 
-Depending on the (still unverified) redirect mechanism, the exception is:
+Every module must be listed, and the reason is version skew rather than
+breakage. The canonical origin sends `Access-Control-Allow-Origin: *`, so a
+module missing from the list would 302 and then load **canonical's** bytes
+into the Motion document. It would still run against Motion's storage, but
+the code could differ from the page that imported it. The test therefore
+requires exact equality, and it rejects dynamic `import()`, workers and any
+import form it cannot parse.
 
-- **Bulk Redirect / redirect rule**: add a higher-priority rule matching
-  hostname `kinelab-motion-preview.pages.dev` AND path in the list above →
-  no redirect (serve origin), above the wildcard rule.
-- **Pages `_redirects`** (if that is the mechanism): exception lines must
-  precede the wildcard, e.g. `/export.html /export.html 200` per path —
-  verify against Pages static-asset precedence in a preview deploy first.
-  Do **not** add a `_redirects` file to this repo as a side effect; it would
-  change redirect behavior on deploy without the runbook below.
-- **Pages domain redirect with no path exceptions**: temporarily remove the
-  redirect for the window (302-first sequence below) instead.
+See the [D-M1 deployment record](../../../docs/engineering/DEPLOYMENT_LEDGER.md#motion-export-path-deployment-d-m1-2026-12-12)
+for the path-by-path behaviour check, the rollback reference `d45ff824…` and
+the rehearsal.
 
-Transition prerequisite, not a deploy instruction: the owner must verify
-that export works on the exact Motion origin and that import works on the
-destination. `cam-tracker.onrender.com` is a separate origin: verify its
-own recovery path before considering retirement. An alternate hostname
-cannot read recordings saved on the original origin.
+## Motion continuity runbook (D-M1 export update deployed; steps 4–6 HOLD)
 
-## 301 → 302 transition runbook (HOLD — do not execute)
+Steps 2 and 3 were carried out on 2026-12-12 between 03:09Z and 03:12Z by
+eight production uploads to `kinelab-motion-preview`. They were made with the
+same owner-account API credential through `wrangler`, and their deployment
+messages record each step: export exception, then 301 → 302 at `22d1050b…`,
+then content-type headers at `d45ff824…`
+([audit-log evidence](../../../docs/engineering/evidence/2026-12-12-completion/h3-cloudflare-audit-provenance.json)). Step 1 was not done as
+written: the uploaded rule text was never recorded, so it was reconstructed
+from behaviour. D-M1 (`09b452f0…`) then replaced only the export page and
+three modules with the reviewed bytes; it did not change the redirect status.
 
 Soren must explicitly lift the hold before deployment or edge changes.
 Verify same-origin export and destination import before changing the redirect
@@ -129,8 +136,9 @@ valid credential; never reuse chat-pasted or exposed tokens.
    exception above; verify `curl -sI` on `/export.html` returns 200 there
    while `/` still redirects. A 200 response alone does not verify access to
    recordings in the original browser profile.
-3. Change the wildcard status **301 → 302**, target unchanged. Verify `/`
-   and a deep path return 302 with correct `Location`; canonical root 200.
+3. D-M1 preserved the **302** wildcard and its canonical target. The
+   prior deployment already returned 302; D-M1 did not change the redirect
+   status. See the before-and-after probes in the D-M1 deployment record.
 4. Announce a continuity window (suggested 30 days; Soren sets it): export
    at `https://kinelab-motion-preview.pages.dev/export.html`, import in the
    Sessions panel on the canonical origin.

@@ -230,6 +230,73 @@ class StockVisualBrowser(unittest.TestCase):
                                     'erased': 'removed', 'after': ['unbound', 'loaded'], 'untouched': True,
                                     'remaining': [b['id']]})
 
+    def test_native_view_keeps_peer_seekable_after_scoped_erase(self):
+        result = self.page.evaluate('''async () => {
+          const { createDevNativeReplayView } = await import('/src/anatomy/dev-native-replay-view.mjs');
+          const f = fixture, target = await f.capture();
+          const prepared = (await f.prepare()).status;
+          const peer = f.start({ms:1});
+          const ready = await peer.visualReady;
+          const offered = [[0, -1], [180, 1]].map(([timeMs, x]) =>
+            f.visual.offer(peer.receipt, timeMs, () => ({ timeMs, quality:'good',
+              rigTransforms:[{id:'left-shank', translation:[x,0,0], rotation:[0,0,0,1]}] })));
+          const stopped = await f.visual.finish(peer.receipt);
+          const peerVisual = (await stopped.completion).visualStatus;
+          const ids = [target.id, stopped.sessionData.id];
+          const exportSnapshot = () => ids.map(id => {
+            const row = f.stock.getSession(id);
+            return [f.exportToJSON(row), f.exportToCSV(row)];
+          });
+          const keys = [f.idx, ...ids.map(f.key)];
+          const stockSnapshot = () => keys.map(key => localStorage.getItem(key));
+          const exportsBefore = exportSnapshot(), stockBefore = stockSnapshot();
+
+          const canvas = document.createElement('canvas');
+          canvas.width = 320; canvas.height = 240;
+          const view = createDevNativeReplayView({ canvas, stock: {
+            cooperatingRealm:true, coordinatingMedia:true, storage:localStorage,
+            indexedDB, locks:navigator.locks, crypto, videoStore:f.video, eventTarget:window,
+          } });
+          try {
+            const grant = {localPreview:true, consent:true, telemetryOnly:true};
+            const selected = await view.select(ids[1], grant);
+            const player = new f.TimelinePlayer();
+            player.loadSession(selected.baseRecord);
+            const opened = await view.open(selected, {...grant, player});
+            const ctx = canvas.getContext('2d');
+            const hasInk = (x, width) => ctx.getImageData(x, 0, width, 240).data
+              .some((value, index) => index % 4 === 3 && value !== 0);
+            const snapshot = () => {
+              const {angles, reps} = player.getCurrentFrame();
+              return [canvas.hidden, hasInk(0, 160), hasInk(160, 160), angles.leftKnee, reps];
+            };
+            player.seek(0);
+            await view.tick();
+            const initial = snapshot();
+            const erasedTarget = await f.erase(ids[0]);
+            const remaining = (await f.rows()).map(row => row.baseId);
+            player.seek(2);
+            await view.tick();
+            const afterTarget = snapshot();
+            const erasedPeer = await f.erase(ids[1]);
+            player.seek(0);
+            await view.tick();
+            return { prepared, ready, offered, saved:[target.visualStatus, peerVisual], opened,
+              initial, erasedTarget, peerOnly:remaining.length === 1 && remaining[0] === ids[1], afterTarget,
+              erasedPeer, afterPeer:snapshot(), remaining:(await f.rows()).length,
+              stockUnchanged:JSON.stringify(stockBefore) === JSON.stringify(stockSnapshot()),
+              exportsUnchanged:JSON.stringify(exportsBefore) === JSON.stringify(exportSnapshot()) };
+          } finally { view.dispose(); }
+        }''')
+        self.assertEqual(result, {
+            'prepared': 'ready', 'ready': 'ready', 'offered': ['accepted', 'accepted'],
+            'saved': ['saved', 'saved'], 'opened': 'loaded',
+            'initial': [False, True, False, 90, 0],
+            'erasedTarget': 'removed', 'peerOnly': True, 'afterTarget': [False, False, True, 92, 2],
+            'erasedPeer': 'removed', 'afterPeer': [True, False, False, 90, 0], 'remaining': 0,
+            'stockUnchanged': True, 'exportsUnchanged': True,
+        })
+
     def test_cooperative_identical_replacement_fences_across_tabs(self):
         self.page.evaluate('''async () => { await fixture.prepare(); fixture.recording = fixture.start(); return fixture.offers(fixture.recording); }''')
         other = self.fixture_page()
