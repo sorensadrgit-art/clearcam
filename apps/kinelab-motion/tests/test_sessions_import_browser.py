@@ -2,11 +2,14 @@
 import os
 from pathlib import Path
 import re
+import sys
 import unittest
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
+# Match the shared browser launch import in the other CI-invoked fixtures.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from browser_launch import chromium_launch_args, chromium_sandbox_enabled
 
 APP = Path(__file__).resolve().parents[1]
@@ -68,7 +71,8 @@ class SessionsImportBrowserTest(unittest.TestCase):
           const source = ids.map((id, i) => recording(id, i, localCount > 0 && i === 0));
           const { bundle, videoBlobs } = await buildBundle({
             sessionStorage: { getIndex: () => source, getSession: id => source.find(s => s.id === id) },
-            settings: { camera: { mirror: false } }, includeVideos: true,
+            storage: { getItem: () => JSON.stringify({ camera: { facingMode: 'user' } }) },
+            includeVideos: true,
             videoStore: { getVideo: async () => new Blob(['incoming-fixture'], { type: 'video/webm' }) },
           });
           const file = await bundleToBlob(bundle, videoBlobs);
@@ -158,6 +162,30 @@ class SessionsImportBrowserTest(unittest.TestCase):
         expect(self.page.locator('#session-count-badge')).to_have_text('1')
         self.assertEqual(self.index_ids(), ['in-1'])
         self.assertEqual(self.page.evaluate("localStorage.getItem('kinelab_motion_settings_v2')"), settings_before)
+
+    def test_settings_quota_reports_partial_result_and_keeps_the_saved_session(self):
+        file = self.backup(['in-1'])
+        self.page.get_by_label('Also restore settings').check()
+        settings_before = self.page.evaluate('''async () => {
+          const { defaultSettingsManager: settings } = await import('/src/settings/settings-manager.mjs');
+          const { STORAGE_KEY: key } = await import('/src/settings/settings-schema.mjs');
+          const prior = localStorage.getItem(key);
+          const set = Storage.prototype.setItem;
+          Storage.prototype.setItem = function(k, value) {
+            if (k === key) throw new DOMException('fixture settings quota', 'QuotaExceededError');
+            return set.call(this, k, value);
+          };
+          return [prior, settings.get().camera.facingMode];
+        }''')
+        self.assertEqual(self.upload(file), [])
+        expect(self.status).to_contain_text(re.compile(r'Import partially complete: 1 imported.*Settings could not be saved'))
+        expect(self.page.locator('#session-count-badge')).to_have_text('1')
+        self.assertEqual(self.index_ids(), ['in-1'])
+        self.assertEqual(self.page.evaluate('''async () => {
+          const { defaultSettingsManager: settings } = await import('/src/settings/settings-manager.mjs');
+          const { STORAGE_KEY: key } = await import('/src/settings/settings-schema.mjs');
+          return [localStorage.getItem(key), settings.get().camera.facingMode];
+        }'''), settings_before)
 
     def test_unexpected_import_error_warns_about_already_saved_changes(self):
         file = self.backup(['in-1', 'in-2'])
