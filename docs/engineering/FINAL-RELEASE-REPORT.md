@@ -1,8 +1,45 @@
 # KineLab Motion / ClearCam — final release engineering report
 
-**Date:** 2026-12-11 · **Repository:** `sorensadrgit-art/clearcam` · **Release state:** **PREVIEW READY — PRODUCTION ACCEPTANCE PENDING**
-**T36 remains HOLD.** Formal acceptance is 0/36. No clinical, privacy or owner acceptance is claimed by this report, and
-no beta, production-domain promotion or stable release is authorized by it.
+**2026-12-12 · T36 NO-GO / HOLD · formal acceptance 0/36.** One unified development application. The legacy Motion origin remains a recovery route, not a second product. This report authorizes no deployment, release, beta, or public notice. [Completion checklist](COMPLETION_CHECKLIST.md) is the authority for open items.
+
+## Current qualification checkpoint
+
+| Role | Commit | Tree | Canonical build manifest SHA-256 |
+| --- | --- | --- | --- |
+| Development after #85 | `f74219ebba05b76e948fbefeada7ac48a034f7fd` | `4bc1433c62e8dc261bbf5bcd9fc49f58c6831782` | `e916702ddde422d958cc57a1b45463f5abdaef9e40b9de3192a3befd94d7dad3` |
+| Follow-up [PR #86](https://github.com/sorensadrgit-art/clearcam/pull/86) | `8d35d2e0de00744286b23a62b085f1f3f3f4f657` | `fce2d21eb7c6c64543936c2386add70e940bb57d` | `e97f062562825892217bac137787bd41e260c0bf7eaef65c5b5d7db4cdccd079` |
+| `main` (unchanged) | `96a22f878ad33d5fea262f119776538fef1a9e09` | `2d0d0a6395c9a377d85dca2f9bc47508c52597b9` | Not a unified release build |
+
+- [PR #84](https://github.com/sorensadrgit-art/clearcam/pull/84) merged as `7341583d` and passed [post-merge CI](https://github.com/sorensadrgit-art/clearcam/actions/runs/49019153451). Its independent review and SonarCloud A apply to that exact reviewed tree.
+- [PR #85](https://github.com/sorensadrgit-art/clearcam/pull/85) had already merged on arrival. [Post-merge CI](https://github.com/sorensadrgit-art/clearcam/actions/runs/49020192277) passed. Copilot did not review due to quota. Five Cubic threads required triage: the live-route assertion is correct per D-M1 evidence; #86 fixes magnetometer policy, app-camera verification, hosted procedure, and the misuse of the historical comparator. Local checks do not prove Cloudflare behavior.
+- Exact `f74219eb`: Node 24.23.0 and 26.12.1 each passed 1,395 Motion, 261 offline/PR0 and 8 policy cases. Both matched the 9,165-byte frozen benchmark. Python passed 12; Chrome and Edge each passed 138 synthetic tests, including 51 B1 cases. [Regression receipt](evidence/2026-12-12-completion/regression-f74219eb.txt). Both candidate snapshots built twice with matching manifests (144 files including `_headers`). #86 also locally verified download and both export routes under the scoped policy, framing blocked, and app-origin synthetic camera access. Exact-head review and CI of #86 are separate; skipped checks are not approvals.
+- T30 B1 is settled; independent [formal qualification](../kinelab-anatomy/FORMAL-QUALIFICATION-PLAN.md) is not closed. T31/T32 stay dormant. No new release mode is authorized.
+- `main` and development diverge at `d83dbc8de844cb93353331b902e3690b44bbc4bf`: 5 main-only / 302 development-only, with 20 bare merge conflicts. The old pre-T36 rollback and raw legacy Pages config remain in history. Do not merge the raw `wrangler.toml` or app `_headers` into a unified deployment plan. No provider-facing changes are authorized. Exact integration candidate proof is separate from the snapshots above.
+
+| Origin | Canonical pointer | Qualification |
+| --- | --- | --- |
+| [Anatomy](https://kinelab-anatomy-preview.pages.dev/) | `5043898d-3096-4c23-9963-da2ed846ae03` | Unchanged; historical 143-path byte check. `bc240c7d` is a prior rollback reference. |
+| [Motion recovery](https://kinelab-motion-preview.pages.dev/export.html) | `09b452f0-ec57-4a50-bf3b-a0358bc16946` | Unchanged; D-M1 recovery exceptions and temporary 302 preserved. `d45ff824` is retained as historical evidence. |
+| [Isolated staging proposal](owner-packet/ISOLATED_STAGING.md) | Not provisioned | Hosted verification, measured rollback and roll-forward **NOT RUN**. Historical live rehearsals do not satisfy staging evidence. |
+
+### Owner decisions, in order of dependency
+
+| Classification | Decision text (substitute bracketed values) | Receipt |
+| --- | --- | --- |
+| OWNER REQUIRED after E1 checks and review | “Authorize PR #86 at `8d35d2e0de00744286b23a62b085f1f3f3f4f657` into development only after exact-head CI and independent review pass. No main, deployment or release.” Re-pin if the head changes. | Written approval and post-merge CI. |
+| OWNER REQUIRED | “Authorize one synthetic-only Direct Upload project `kinelab-qualification-staging` and staging-only rollback/roll-forward in the existing account; no live project, custom domain, DNS, Git integration or paid services.” An exact staging-only Anatomy gate variant requires separate approval. | Named operator; project, SHA, manifest and staging readback. |
+| OWNER REQUIRED | “I will run D-M4 in my original browser profile and send only redacted counts and PASS/STOP.” | [Pilot receipt](owner-packet/REAL_RECORDING_PILOT.md), never the backup. |
+| BLOCKED on D-M4 PASS | “Publish the draft 30-day notice only after D-M4 PASS, in [channel], supported by [named responder/private contact] on [start and end with time zone].” | [Draft](MIGRATION_REQUEST_2026-12-12.md#phase-4-notice--draft-only-do-not-publish); approved dates and channel. No retirement. |
+| OWNER REQUIRED | “For H3 I confirm [operator, approval, exact evidence] for [IDs], or retain these items as unverified.” | Dated sanitized records, no credentials and no backdated authority. |
+| EXTERNAL REQUIRED | “Appoint [license reviewer] and [qualified educator]; preserve quarantine pending signed approval.” | [23 asset records](owner-packet/ASSET_LICENSING_INVENTORY.md) and [versioned educator sign-off](owner-packet/EDUCATOR_REVIEW_PACKET.md). |
+| EXTERNAL REQUIRED | “Appoint [consented operators] for [desktop, Android, iOS, browser and assistive-technology matrix]. No patient data.” | [Device](owner-packet/DEVICE_TESTING_CHECKLIST.md) and [accessibility](owner-packet/ACCESSIBILITY_QUALIFICATION.md) receipts. |
+| EXTERNAL REQUIRED | “Assign [independent reviewers] to privacy, security, B1 and T35 release qualification on the pinned artifact.” | [Privacy/security](owner-packet/PRIVACY_REVIEW_PACKET.md) and [formal review](../kinelab-anatomy/FORMAL-QUALIFICATION-PLAN.md), named rollback operator. |
+| OWNER REQUIRED; no exclusion granted yet | “Exclude held assets, unreviewed educational content, combined/dormant T31/T32 modes, and any unqualified platforms from this release. Verify excluded features remain disabled; retain safety and accessibility requirements for all included features.” | Written scoped decision and fail-closed evidence. |
+| BLOCKED on scoped gates | “T36 NO-GO; preserve both deployments and recovery.” A later GO must identify commit/digest, scope, cohort/window, operator, rollback target and abort criteria. `main` and production authority must be explicit. | Dated decision tied to all applicable evidence. |
+
+Recommended scope after approval: verified stock Motion, recording/replay and continuity; include only explicitly accepted Anatomy and Study experiences. Do not imply clinical validation or untested platform support.
+
+## Historical report (2026-12-11; not current instructions)
 
 ## 1. Executive summary
 
@@ -192,9 +229,7 @@ This repoints the project at the existing deployment — no rebuild, no re-uploa
 measured: 1,829 ms to switch, zero downtime across 53 apex polls.** Then confirm `canonical_deployment.id` equals the
 target and the apex still returns 200.
 
-**To roll the legacy apex back:** deploy the previous production branch to `kinelab-motion-preview`, or delete
-deployment `a3274ac9` to return the apex to its 404 state. The historical deployment `6b8b07e7` is independent and
-untouched either way.
+**Legacy historical rollback note:** this snapshot predates D-M1. Do not delete deployments or restore the 404. For current evidence and restrictions see the [deployment ledger](DEPLOYMENT_LEDGER.md).
 
 **To roll the repository back:** revert PR #62 (`d22b424`) and redeploy from `51f2078`. The pre-merge tree is intact on
 `feat/kinelab-anatomy-development` at `ea1e981`.
