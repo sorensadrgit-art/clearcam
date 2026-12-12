@@ -587,23 +587,60 @@ test('continuity: export page exports this origin without camera or Anatomy', as
   assert.equal(parsed.bundle.sourceOrigin, 'https://kinelab-motion-preview.pages.dev');
 });
 
-test('continuity: transition doc lists every file export.html transitively imports', () => {
-  const doc = fs.readFileSync(path.join(APP_DIR, 'docs/continuity-export-import.md'), 'utf8');
+// The export page's full module closure. Every import form is recognised;
+// an unrecognised or dynamic import fails instead of being silently skipped.
+function exportPageClosure() {
   const seen = new Set(['export.html']);
   const queue = ['export.html'];
   while (queue.length) {
     const rel = queue.pop();
-    const text = fs.readFileSync(path.join(APP_DIR, rel), 'utf8');
-    for (const match of text.matchAll(/(?:src="|from\s+')(\.[^"']+\.mjs)/g)) {
-      const dep = path.posix.normalize(path.posix.join(path.posix.dirname(rel), match[1]));
+    const text = fs.readFileSync(path.join(APP_DIR, rel), 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$|<!--[\s\S]*?-->/gm, '');
+    assert.doesNotMatch(text, /\bimport\s*\(|new\s+(?:Shared)?Worker\s*\(|importScripts\s*\(/,
+      `${rel} must not load code dynamically; the Motion path exception cannot follow it`);
+    const specs = [
+      ...text.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/g),
+      ...text.matchAll(/^\s*(?:import|export)\b[^;'"]*?\bfrom\s*["']([^"']+)["']/gm),
+      ...text.matchAll(/^\s*import\s*["']([^"']+)["']/gm),
+    ].map(m => m[1]);
+    const statements = [...text.matchAll(/^\s*import\b(?!\s*\()/gm)].length;
+    const parsed = [...text.matchAll(/^\s*import\b[^;'"]*?\bfrom\s*["']|^\s*import\s*["']/gm)].length;
+    assert.equal(parsed, statements, `${rel}: every import statement must be recognised`);
+    for (const spec of specs) {
+      assert.match(spec, /^\.\.?\//, `${rel}: export-path imports must be relative (${spec})`);
+      const dep = path.posix.normalize(path.posix.join(path.posix.dirname(rel), spec));
       if (!seen.has(dep)) { seen.add(dep); queue.push(dep); }
     }
   }
-  for (const rel of seen) {
-    assert.ok(doc.includes(`/${rel}`), `docs/continuity-export-import.md must list /${rel} in the path exception`);
-  }
+  return seen;
+}
+
+test('continuity: transition doc lists exactly the files export.html transitively imports', () => {
+  const closure = [...exportPageClosure()].map(rel => `/${rel}`).sort();
+  const doc = fs.readFileSync(path.join(APP_DIR, 'docs/continuity-export-import.md'), 'utf8');
+  const section = doc.split(/^## /m).find(s => s.startsWith('Motion-origin export path'));
+  assert.ok(section, 'docs/continuity-export-import.md must keep the Motion-origin export path section');
+  const listed = section.match(/```\n([\s\S]*?)```/)[1].trim().split('\n').map(s => s.trim()).sort();
+  assert.deepEqual(listed, closure);
   const html = fs.readFileSync(path.join(APP_DIR, 'export.html'), 'utf8');
   assert.doesNotMatch(html, /getUserMedia|src\/anatomy\/|anatomy-canvas/i);
+});
+
+test('continuity: deployed Motion _redirects serves exactly the export closure and 302s the rest', () => {
+  const closure = [...exportPageClosure()];
+  const rulesFile = path.join(APP_DIR, '../../docs/engineering/evidence/2026-12-12-motion-export/_redirects.txt');
+  const rules = fs.readFileSync(rulesFile, 'utf8').trim().split('\n').map(line => line.trim().split(/\s+/));
+  assert.deepEqual(rules.at(-1), ['/*', 'https://kinelab-anatomy-preview.pages.dev/:splat', '302'],
+    'the wildcard must stay last and must stay a 302 to the canonical origin');
+  const served = rules.slice(0, -1);
+  for (const rule of served) assert.equal(rule.length, 3, `malformed rule: ${rule.join(' ')}`);
+  for (const [, , status] of served) assert.equal(status, '200');
+  const modules = served.filter(([from]) => from.endsWith('.mjs'));
+  for (const [from, to] of modules) assert.equal(to, from, `${from} must be served from its own path`);
+  assert.deepEqual(modules.map(([from]) => from).sort(),
+    closure.filter(rel => rel.endsWith('.mjs')).map(rel => `/${rel}`).sort());
+  // The page itself is an extension-less asset, reachable at the three d45ff824-compatible paths.
+  assert.deepEqual(served.filter(([from]) => !from.endsWith('.mjs')).sort(),
+    [['/export', '/export-page', '200'], ['/export-page', '/export-page', '200'], ['/export.html', '/export-page', '200']]);
 });
 
 test('continuity: legacy recovery copy preserves recordings on the original origin', async (t) => {

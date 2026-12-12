@@ -1,10 +1,15 @@
 """Capture the HTTP behaviour table of a KineLab Motion host (read-only GETs, no redirect following).
-Usage: motion_table.py <base> <out.json>"""
+Usage: motion_table.py <base> <out.json> <canonical-artifact-dir>"""
 import concurrent.futures as cf, hashlib, json, sys, urllib.error, urllib.request
 
 BASE = sys.argv[1].rstrip('/')
 UA = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/158.0 Safari/537.36', 'Cache-Control': 'no-cache'}
-FILES = json.load(open('motion_d45_files.json'))
+# Probe set: every path of a canonical build artifact (argv[3]) with /export.html replaced by the Motion
+# deployment's extension-less /export-page asset, plus the EXTRA edge cases below.
+import pathlib
+_ART = pathlib.Path(sys.argv[3])
+FILES = sorted({'/' + p.relative_to(_ART).as_posix() for p in _ART.rglob('*') if p.is_file() and p.name != '_headers'}
+               - {'/export.html'} | {'/export-page'})
 EXTRA = ['/', '/export', '/export.html', '/export-page', '/export/', '/index.html', '/sessions/x', '/a/b/c?q=1',
          '/src/sessions/nope.mjs', '/src/sessions/', '/src/', '/favicon.ico', '/robots.txt', '/_redirects', '/_headers',
          '/EXPORT.HTML', '/export.htm', '/export.html?x=1', '/src/sessions/session-storage.mjs?v=2', '/foo.mjs', '/x.js', '/x.css', '/x.html', '/x.json', '/assets/x', '/src/x.js', '/src/anatomy/x.mjs', '/deep/a.mjs', '/export-page/', '/export.html/', '/Export', '/index', '/styles', '/src/app', '/src/sessions/zip-store']

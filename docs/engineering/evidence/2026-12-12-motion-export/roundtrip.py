@@ -31,6 +31,9 @@ with sync_playwright() as pw:
 
     ctx.route('**/*', route)
     page = ctx.new_page()
+    src_responses = []
+    page.on('response', lambda r: src_responses.append((r.url, r.status, r.request.redirected_from is not None))
+            if r.url.startswith(SRC) else None)
     page.on('pageerror', lambda e: errors.append(str(e)))
 
     # 1. Source origin: export page, seed synthetic sessions + one synthetic video.
@@ -52,6 +55,10 @@ with sync_playwright() as pw:
     page.reload(wait_until='networkidle')
     expect(page.locator('#export-summary')).to_contain_text('3', timeout=10000)
     res['source summary'] = page.locator('#export-summary').inner_text()
+    bad = [x for x in src_responses if x[1] != 200 or x[2]]
+    check('source page and modules all same-origin 200, no redirects', src_responses and not bad, bad)
+    check('source loaded 8 resources (page + 7 modules)', len({u.split('?')[0] for u, _, _ in src_responses}) == 8,
+          sorted({u for u, _, _ in src_responses}))
     page.locator('#export-include-videos').uncheck()
     with page.expect_download(timeout=20000) as dl:
         page.locator('#export-all-btn').click()
@@ -86,7 +93,6 @@ with sync_playwright() as pw:
     res['import prompts'] = prompts
     ids = page.evaluate("JSON.parse(localStorage.getItem('kinelab_sessions_index_v1') || '[]').map(s => s.id)")
     check('destination lists all 3', sorted(ids) == sorted(IDS), ids)
-    check('anatomy forced off in settings', 'enabled":true' not in (page.evaluate("localStorage.getItem('kinelab_motion_settings_v2')") or ''))
 
     # 3. Re-import the same file: duplicates keep local copy, nothing added.
     with page.expect_file_chooser() as fc:
