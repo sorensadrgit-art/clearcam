@@ -19,10 +19,13 @@ test('build packages unchanged runtime files from committed bytes, not the check
     const output = join(tmp, 'artifact');
     const result = build(output);
     assert.equal(result.status, 0, result.stderr);
-    for (const name of ['styles.css', 'src/app.mjs', 'src/anatomy/preview-gate.mjs']) {
+    const manifest = JSON.parse(readFileSync(output + '-manifest.json', 'utf8'));
+    for (const name of ['styles.css', 'src/app.mjs', 'src/anatomy/preview-gate.mjs', 'export.html', 'src/sessions/continuity-export-page.mjs']) {
       const git = spawnSync('git', ['show', 'HEAD:apps/kinelab-motion/' + name], {cwd: root});
       assert.equal(git.status, 0);
-      assert.ok(readFileSync(join(output, name)).equals(git.stdout), name + ' differs from committed bytes');
+      const bytes = readFileSync(join(output, name));
+      assert.ok(bytes.equals(git.stdout), name + ' differs from committed bytes');
+      assert.equal(manifest.files[name], createHash('sha256').update(bytes).digest('hex'), name);
     }
     assert.ok(existsSync(join(output, '_headers')));
     assert.ok(!existsSync(join(output, 'tests')));
