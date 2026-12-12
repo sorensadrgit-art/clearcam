@@ -1,7 +1,8 @@
-"""Compare two motion_table.py outputs.
+"""Compare a Motion probe against the committed d45ff824 baseline.
 
-Usage: cmp_table.py <before.json> <after.json> <canonical-artifact-dir>
+Usage: cmp_table.py <canonical-artifact-dir> < after.json
 
+The baseline is a fixed sibling file; the new table is JSON on stdin.
 Both tables must probe exactly the same paths. Compared per path: HTTP status, Location and the headers
 motion_table.py keeps, except x-robots-tag (Pages adds it only on deployment-hash hosts). Body SHA may differ only
 on the intended export paths, and every served export path, including the query-string variants, must equal the
@@ -44,9 +45,12 @@ def artifact_sha(art, rel):
 
 
 def main():
-    before = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'))
-    after = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding='utf-8'))
-    art = artifact_dir(sys.argv[3])
+    if len(sys.argv) != 2:
+        sys.exit('usage: cmp_table.py <canonical-artifact-dir> < after.json')
+    before_path = pathlib.Path(__file__).with_name('table-before-d45ff824.json')
+    before = json.loads(before_path.read_text(encoding='utf-8'))
+    after = json.load(sys.stdin)
+    art = artifact_dir(sys.argv[1])
     bad = []
     if set(before) != set(after):
         bad.append('path set')

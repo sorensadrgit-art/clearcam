@@ -662,7 +662,9 @@ test('continuity: transition doc lists exactly the files export.html transitivel
   const doc = fs.readFileSync(path.join(APP_DIR, 'docs/continuity-export-import.md'), 'utf8');
   const section = doc.split(/^## /m).find(s => s.startsWith('Motion-origin export path'));
   assert.ok(section, 'docs/continuity-export-import.md must keep the Motion-origin export path section');
-  const listed = section.match(/```\n([\s\S]*?)```/)[1].trim().split('\n').map(s => s.trim()).sort();
+  const block = section.match(/```\r?\n([\s\S]*?)```/);
+  assert.ok(block, 'the Motion-origin export path section must contain a fenced path list');
+  const listed = block[1].trim().split(/\r?\n/).map(s => s.trim()).sort();
   assert.deepEqual(listed, closure);
   const html = fs.readFileSync(path.join(APP_DIR, 'export.html'), 'utf8');
   assert.doesNotMatch(html, /getUserMedia|src\/anatomy\/|anatomy-canvas/i);

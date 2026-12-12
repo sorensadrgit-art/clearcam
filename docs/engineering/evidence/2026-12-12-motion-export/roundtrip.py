@@ -116,6 +116,9 @@ with sync_playwright() as pw:
     res['import prompts'] = prompts
     ids = page.evaluate("JSON.parse(localStorage.getItem('kinelab_sessions_index_v1') || '[]').map(s => s.id)")
     check('destination lists all 3', sorted(ids) == sorted(IDS), ids)
+    # Settings import is off in this pilot. This is a default-off check, not a sanitization test.
+    anatomy_enabled = page.evaluate("JSON.parse(localStorage.getItem('kinelab_motion_settings_v2') || 'null')?.anatomy?.enabled")
+    check('destination Anatomy remains off without importing settings', anatomy_enabled is False, anatomy_enabled)
 
     # 3. Re-import the same file: duplicates keep local copy, nothing added.
     with page.expect_file_chooser() as fc:
