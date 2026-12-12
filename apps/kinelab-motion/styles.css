@@ -496,3 +496,16 @@ a { color: inherit; text-decoration: none; }
     transition: none !important;
   }
 }
+
+/* Shared module navigation + continuity export/import */
+.module-nav { display: flex; gap: 6px; align-items: center; }
+.module-nav-item { font: inherit; font-size: 10px; font-weight: 750; letter-spacing: .12em;
+  text-transform: uppercase; text-decoration: none; color: inherit; background: transparent;
+  border: 1px solid rgba(148, 163, 196, .35); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+.module-nav-item.active { border-color: currentColor; }
+.module-nav-item:disabled { opacity: .45; cursor: not-allowed; }
+.continuity-actions { flex-direction: column; align-items: stretch; }
+.continuity-banner { display: flex; gap: 10px; align-items: center; justify-content: space-between;
+  font-size: 11px; line-height: 1.5; border: 1px solid rgba(148, 163, 196, .35);
+  border-radius: 10px; padding: 10px 12px; }
+.continuity-banner[hidden] { display: none; }
