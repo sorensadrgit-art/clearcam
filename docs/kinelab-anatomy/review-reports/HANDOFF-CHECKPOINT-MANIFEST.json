@@ -1,0 +1,2417 @@
+{
+  "scope": "Machine-local preservation only; no private recordings, credentials, browser profiles, raw production evidence, or deployments. The checkout, candidate, and formal gates were not modified. Review-only anatomical material is not admitted or published.",
+  "candidate": "76e0dc21f91d82316633ca3b241721b1360d7e7a",
+  "archive_refs": {
+    "archive/kinelab-qa-provider-runtime-r1": {
+      "sha": "c964c90e712b9cafe3a9cf9642d949f60776b0a6",
+      "local_only": true,
+      "kind": "historical detached QA"
+    },
+    "archive/kinelab-qa-study-replay-pre-review": {
+      "sha": "7e5c4dea5837e1647e367b93109e86965ad814c3",
+      "local_only": true,
+      "kind": "historical detached QA"
+    },
+    "archive/kinelab-smart-camera-wip": {
+      "sha": "838e4466d7ae33f319b4d7c47874aeb9b4d7cf4f",
+      "parent": "4480b94da7a7dbcea053188f4d3674e4540b5989",
+      "tree": "11676ec400ef9bf349cade3ed1344ff0c631043d",
+      "paths": 11,
+      "local_only": true,
+      "kind": "separate camera WIP, not for anatomy integration"
+    },
+    "archive/kinelab-t01-baseline-evidence": {
+      "sha": "d0c9396abb7e820efdbd3a3fa028df3dd4104aac",
+      "parent": "4480b94da7a7dbcea053188f4d3674e4540b5989",
+      "tree": "1617409b1fbb4a1d8bc48eaa28a1a3d26953fe90",
+      "paths": 1,
+      "local_only": true,
+      "kind": "historical T01 evidence"
+    },
+    "archive/kinelab-pt-camera-wip": {
+      "sha": "53fa485e2a1b6835e41e0c12fd24da52445748d7",
+      "parent": "40566405285bef5a0af89f3cd78a54f387a02649",
+      "tree": "2a88b0b2f0ebfcd5590b4e09a60b34c5c0109796",
+      "paths": 11,
+      "local_only": true,
+      "kind": "separate camera WIP, not for anatomy integration"
+    }
+  },
+  "formal_gate_sha256": "93ca40f0a0c8c5fd950a4ebb5e75dd11a41f114129aa77a8a5331fb7587e17bf",
+  "fresh_motion": [
+    {
+      "node": "v24.23.0",
+      "exit": 0,
+      "totals": {
+        "tests": 871,
+        "pass": 871,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "benchmark_exit": 0,
+      "benchmark_sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "benchmark_length": 9165
+    },
+    {
+      "node": "v26.12.1",
+      "exit": 0,
+      "totals": {
+        "tests": 871,
+        "pass": 871,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "benchmark_exit": 0,
+      "benchmark_sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "benchmark_length": 9165
+    }
+  ],
+  "fresh_L04": [
+    {
+      "node": "v24.23.0",
+      "exit": 0,
+      "counts": {
+        "tests": 62,
+        "pass": 62,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    {
+      "node": "v26.12.1",
+      "exit": 0,
+      "counts": {
+        "tests": 62,
+        "pass": 62,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    }
+  ],
+  "files": [
+    {
+      "path": "study-provider/exact-pose-alpha-red.tap",
+      "sha256": "a15ea1b382f77fda4fff34e983cdb7fa5f1b9ea8a1a318d95a896783c6dece03",
+      "bytes": 1171,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-alpha-red.tap"
+    },
+    {
+      "path": "study-provider/exact-pose-baseline-24.json",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-baseline-24.json"
+    },
+    {
+      "path": "study-provider/exact-pose-baseline-26.json",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-baseline-26.json"
+    },
+    {
+      "path": "study-provider/exact-pose-baseline-motion-24.tap",
+      "sha256": "e4f9a95745e4d8504750a26d564bfa6f3ebe9981713bea7805671ed26bdeef60",
+      "bytes": 194341,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-baseline-motion-24.tap"
+    },
+    {
+      "path": "study-provider/exact-pose-baseline-motion-26.tap",
+      "sha256": "d65f9d53fb320814c8b93d0da9b8428884f68b2c9151a3237537ed16fc627659",
+      "bytes": 195569,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-baseline-motion-26.tap"
+    },
+    {
+      "path": "study-provider/exact-pose-broker-intake.diff",
+      "sha256": "4f2c4bce0e7725673474888d2f53890d4942176ec0e32e40b6ecef3e37fe749b",
+      "bytes": 41704,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-broker-intake.diff"
+    },
+    {
+      "path": "study-provider/exact-pose-browser-chrome-final.log",
+      "sha256": "ddcbc367bbfc6c078a8642dc6946445706cbe2187a33f8c225783280a0d9eeaf",
+      "bytes": 280,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-browser-chrome-final.log"
+    },
+    {
+      "path": "study-provider/exact-pose-browser-chrome-first.log",
+      "sha256": "0cbf3b0d45708d54b514ff3a6ec0efb8d32c77a9cd912e7b4759558596866d13",
+      "bytes": 280,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-browser-chrome-first.log"
+    },
+    {
+      "path": "study-provider/exact-pose-browser-edge-final.log",
+      "sha256": "4719619ad3da0a0654935fcdce2a5dcf31fd2db035ab2218a692973f38c274e5",
+      "bytes": 279,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-browser-edge-final.log"
+    },
+    {
+      "path": "study-provider/exact-pose-browser-edge-first.log",
+      "sha256": "bb9e99c16846eddb43f2fad7eec3b66a6585c68f649ca7669a1a3dc7f884134f",
+      "bytes": 279,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-browser-edge-first.log"
+    },
+    {
+      "path": "study-provider/exact-pose-candidate-24.json",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-candidate-24.json"
+    },
+    {
+      "path": "study-provider/exact-pose-candidate-26.json",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-candidate-26.json"
+    },
+    {
+      "path": "study-provider/exact-pose-candidate-motion-24.tap",
+      "sha256": "1870bd6443e73e6613759781141c2a5049a41315381dc701e6c1224207652bf6",
+      "bytes": 197193,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-candidate-motion-24.tap"
+    },
+    {
+      "path": "study-provider/exact-pose-candidate-motion-26.tap",
+      "sha256": "2dc664a09bdea98f183723b91a1eae7cfe78ce6647bb8dd7578161a3b3d4c177",
+      "bytes": 198417,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-candidate-motion-26.tap"
+    },
+    {
+      "path": "study-provider/exact-pose-fixture-green-24.tap",
+      "sha256": "4e17fdc48e4353fa27b9c7e164a0527422399ecaf040f296a593cb7cbf5238cc",
+      "bytes": 401,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-fixture-green-24.tap"
+    },
+    {
+      "path": "study-provider/exact-pose-fixture-green-26.tap",
+      "sha256": "03c531a736e43a7f1c806b852270c23802676e61b05ecc2a79dceaf7bafc0f23",
+      "bytes": 399,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-fixture-green-26.tap"
+    },
+    {
+      "path": "study-provider/exact-pose-fixture-intake.diff",
+      "sha256": "a1411bbb2f2e564112d46d357560efee69c97b4954b500ad9b3f52beba75c6d3",
+      "bytes": 2773,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-fixture-intake.diff"
+    },
+    {
+      "path": "study-provider/exact-pose-fixture-motion-24.tap",
+      "sha256": "72818d4433dd2f5c11ab3f9839e79cf758ab783990c3b6a92240edf72ea2ac85",
+      "bytes": 194324,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-fixture-motion-24.tap"
+    },
+    {
+      "path": "study-provider/exact-pose-fixture-motion-26.tap",
+      "sha256": "ff92a4cec26ae8e06485af3aae140f9b47d928e60346dc72b20d771b4a16f9ef",
+      "bytes": 195570,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-fixture-motion-26.tap"
+    },
+    {
+      "path": "study-provider/exact-pose-fixture-red-24.tap",
+      "sha256": "9008748066fddeca1b22cf0e8dc6ed7298efcdcd638a4d95f2b003d0a6d11658",
+      "bytes": 1276,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-fixture-red-24.tap"
+    },
+    {
+      "path": "study-provider/exact-pose-fixture-red-26.tap",
+      "sha256": "fecfd1355fa148b25208763c0fc80970d4d60a0aa6b800f5fca6fb11a130d688",
+      "bytes": 1276,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-fixture-red-26.tap"
+    },
+    {
+      "path": "study-provider/exact-pose-independent-review.md",
+      "sha256": "fd8118cfae380dcc773282cde91616d1ad71d17d2ed30079ba96f3e98bee8af4",
+      "bytes": 6652,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-independent-review.md"
+    },
+    {
+      "path": "study-provider/exact-pose-input-implementation.md",
+      "sha256": "16d5ff44091d068e935cf7c005b2eb11fb2b50c438f64730e3e8e0178211e4bd",
+      "bytes": 12278,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-input-implementation.md"
+    },
+    {
+      "path": "study-provider/exact-pose-lease-green-final.tap",
+      "sha256": "7f74a2f7e279bd601b09dd861dac5eafd9769e8164cc4b5bcb8a7ca4518e28da",
+      "bytes": 11012,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-lease-green-final.tap"
+    },
+    {
+      "path": "study-provider/exact-pose-lease-green-focused.tap",
+      "sha256": "3855a4ba0f609c486145ff5cebbc6c4f1ddf4c1badbd92adc344077f8e0841e5",
+      "bytes": 10789,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-lease-green-focused.tap"
+    },
+    {
+      "path": "study-provider/exact-pose-lease-red.tap",
+      "sha256": "f1aa0f57c9530eec6c12dbe932ec9eed8d1864b1e85ec49422da1d09c6beab9f",
+      "bytes": 1147,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\exact-pose-lease-red.tap"
+    },
+    {
+      "path": "study-provider/phase-a-candidate-verified-followups.diff",
+      "sha256": "4ee1c113aea4fca0dd0a2fd0e443cae705b618ec5d32cfbc5b03d783e4bf7efc",
+      "bytes": 23630,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\phase-a-candidate-verified-followups.diff"
+    },
+    {
+      "path": "study-provider/phase-a-fix-report.md",
+      "sha256": "46aa318aede202ceb76f1d7f29ee23636d876a8f5f22d25b7d257a4e24be73e7",
+      "bytes": 13784,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\phase-a-fix-report.md"
+    },
+    {
+      "path": "study-provider/phase-a-fix-round-2.md",
+      "sha256": "df9b3330297b087b55b5078cb8dcf0410f4f6953278a17a81c5e4724ac60a040",
+      "bytes": 13665,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\phase-a-fix-round-2.md"
+    },
+    {
+      "path": "study-provider/phase-a-follow-up-db91c41.diff",
+      "sha256": "f62d6c61b8b7176bcc5c2d23db50a955b19cba37b1d4efae0c60f4d72f975f71",
+      "bytes": 10445,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\phase-a-follow-up-db91c41.diff"
+    },
+    {
+      "path": "study-provider/phase-a-follow-up-f04ccbf.diff",
+      "sha256": "1d55b59d0dbf57ccb6fb812087cbcf6a789b8b4709145ed34bb404888ce2cf19",
+      "bytes": 25104,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\phase-a-follow-up-f04ccbf.diff"
+    },
+    {
+      "path": "study-provider/phase-a-rereview-round-2.md",
+      "sha256": "79194b2e5dbb876e51c109fb3bc7cba9eac35ce3588559dc29f4dde3972f2571",
+      "bytes": 2726,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\phase-a-rereview-round-2.md"
+    },
+    {
+      "path": "study-provider/phase-a-rereview.md",
+      "sha256": "a197602f5d24b41d9cccc60d88dafdb0f97d3c891cc5830c07ccea3166a4214f",
+      "bytes": 4863,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\phase-a-rereview.md"
+    },
+    {
+      "path": "study-provider/phase-study-approved-scope-0d91e61.diff",
+      "sha256": "927c57d448c1bc6cdbdaeca3e26ecaa7a050a1195cc7807cc6bf0f12d1d2428f",
+      "bytes": 109305,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\phase-study-approved-scope-0d91e61.diff"
+    },
+    {
+      "path": "study-provider/qualified-placement-baseline-benchmark-24.json",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\qualified-placement-baseline-benchmark-24.json"
+    },
+    {
+      "path": "study-provider/qualified-placement-baseline-benchmark-26.json",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\qualified-placement-baseline-benchmark-26.json"
+    },
+    {
+      "path": "study-provider/qualified-placement-baseline-motion-24.tap",
+      "sha256": "b7184ba63f5b1089b99d108d3eeaf14afc9be2b967b2ae3180e309738c0a12ff",
+      "bytes": 194636,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\qualified-placement-baseline-motion-24.tap"
+    },
+    {
+      "path": "study-provider/qualified-placement-baseline-motion-26.tap",
+      "sha256": "aaefeb09c74a773f3ed679b2b9f0caa4810cfd3c54118762378d517bc46623ea",
+      "bytes": 195846,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\qualified-placement-baseline-motion-26.tap"
+    },
+    {
+      "path": "study-provider/qualified-placement-benchmark-24.json",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\qualified-placement-benchmark-24.json"
+    },
+    {
+      "path": "study-provider/qualified-placement-benchmark-26.json",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\qualified-placement-benchmark-26.json"
+    },
+    {
+      "path": "study-provider/qualified-placement-binding-green-24.tap",
+      "sha256": "49e63c5a0985393aa40bbf67f254157c5e98d471fd0636efbe3a0442ca793a1e",
+      "bytes": 2394,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\qualified-placement-binding-green-24.tap"
+    },
+    {
+      "path": "study-provider/qualified-placement-binding-green-26.tap",
+      "sha256": "fabf0d97a6c68edd29a1a151fe34b5b3b24f0082cfd366434fcad3c62a03e281",
+      "bytes": 2395,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\qualified-placement-binding-green-26.tap"
+    },
+    {
+      "path": "study-provider/qualified-placement-green-24.tap",
+      "sha256": "5c88fe858ac7b87023475f99f38080e99bee1b7466f7537447a7de541d6cb3da",
+      "bytes": 6433,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\qualified-placement-green-24.tap"
+    },
+    {
+      "path": "study-provider/qualified-placement-green-26.tap",
+      "sha256": "67a8fe783e115644ef1fde5e93e10827a00cc50cd76d5bb2a3fbdf8c1105e765",
+      "bytes": 6439,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\qualified-placement-green-26.tap"
+    },
+    {
+      "path": "study-provider/qualified-placement-motion-24.tap",
+      "sha256": "6614f8c001781c9072151b058042f46577e37845de08184828a6535b6c5e8ec2",
+      "bytes": 200972,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\qualified-placement-motion-24.tap"
+    },
+    {
+      "path": "study-provider/qualified-placement-motion-26.tap",
+      "sha256": "753716b08fd4ebda12cbce2c5a1291ebcee9ea51609f293a7cda559540812948",
+      "bytes": 202200,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\qualified-placement-motion-26.tap"
+    },
+    {
+      "path": "study-provider/qualified-placement-recovery-implementation.md",
+      "sha256": "0927441677ff384e611ddb0a5fdbfffb27d6cf2d1f121173d0d160314669209e",
+      "bytes": 10937,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\qualified-placement-recovery-implementation.md"
+    },
+    {
+      "path": "study-provider/qualified-placement-red-24.tap",
+      "sha256": "c5aace9d480a6334bd7528ebe6b36535ece17570dfa7f5221476344345615e01",
+      "bytes": 11720,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\qualified-placement-red-24.tap"
+    },
+    {
+      "path": "study-provider/qualified-placement-red-26.tap",
+      "sha256": "0c535e4016d29fb1ae99c8035ac7a834723c911adf08cfbd772807e8b3fed32f",
+      "bytes": 11712,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\qualified-placement-red-26.tap"
+    },
+    {
+      "path": "study-provider/study-34e5791.diff",
+      "sha256": "08bf47dfe496f08f25b9789da34886bfe8567a0df56c17a5ebdc4389e11c28b4",
+      "bytes": 79350,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-34e5791.diff"
+    },
+    {
+      "path": "study-provider/study-fix-round-1.md",
+      "sha256": "2e7f6b49b12f05a4bcb626eb4e3ba3802ac18bfeee446bfbafc471ad4b894cf3",
+      "bytes": 6573,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-fix-round-1.md"
+    },
+    {
+      "path": "study-provider/study-fix-round1-4cc0e91.diff",
+      "sha256": "75034fdfb2e65504dea544614a592bdc33318dd5db347b2e8742e75d65bb54f6",
+      "bytes": 40625,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-fix-round1-4cc0e91.diff"
+    },
+    {
+      "path": "study-provider/study-followup-1-green-chrome.log",
+      "sha256": "8eb81a04aef22db70db5bdc9ecb6b95896e00407b3b80837233923d251a25f64",
+      "bytes": 1745,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-1-green-chrome.log"
+    },
+    {
+      "path": "study-provider/study-followup-1-green-edge.log",
+      "sha256": "62ae0757cab67937804f91ebb3bb6a8cac2fbdb41d550ed19a54dd444d66b7f4",
+      "bytes": 1741,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-1-green-edge.log"
+    },
+    {
+      "path": "study-provider/study-followup-1-green-focused-node.log",
+      "sha256": "328c1ab14326de9f9bb5ad249796094a4bb877c345cc84ca13cbf0b0c74ff6d3",
+      "bytes": 636,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-1-green-focused-node.log"
+    },
+    {
+      "path": "study-provider/study-followup-1-motion-v24.23.0.tap",
+      "sha256": "0aea32341a561a9851385305038831ea0a7130af005d246cbef7f8027923eb7f",
+      "bytes": 202852,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-1-motion-v24.23.0.tap"
+    },
+    {
+      "path": "study-provider/study-followup-1-motion-v26.12.1.tap",
+      "sha256": "051d27353383c8c1b060c2f060f25c7901ec9e3761a99d6f2298fd372c5f068a",
+      "bytes": 204069,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-1-motion-v26.12.1.tap"
+    },
+    {
+      "path": "study-provider/study-followup-1-red-edge.log",
+      "sha256": "503b9b621f3debe0cc2c2f741048cd0ec3bf428e69395faa533a0bd0ed884a99",
+      "bytes": 14820,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-1-red-edge.log"
+    },
+    {
+      "path": "study-provider/study-followup-1-red-node.log",
+      "sha256": "8199152102d98f161e33e0720ea8a911d9988e73efd1be2bb2ce24bea9060a07",
+      "bytes": 11078,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-1-red-node.log"
+    },
+    {
+      "path": "study-provider/study-followup-1-scoped-node24.tap",
+      "sha256": "926ab3ab0b48298596768efeeac8af730522c15597ceeac9b24850a036666ba9",
+      "bytes": 19439,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-1-scoped-node24.tap"
+    },
+    {
+      "path": "study-provider/study-followup-1-scoped-v24.23.0.tap",
+      "sha256": "ee1df8661eb672ee1dfb42f44fb3c1ac943c457d3f97e813399d9cfe298850b0",
+      "bytes": 18696,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-1-scoped-v24.23.0.tap"
+    },
+    {
+      "path": "study-provider/study-followup-1-scoped-v26.12.1.tap",
+      "sha256": "a051b83afca002ea28c116cf75a53a6dbba134a6f016b20a2d5e28c777ee0b6e",
+      "bytes": 18695,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-1-scoped-v26.12.1.tap"
+    },
+    {
+      "path": "study-provider/study-followup-2-green-chrome.log",
+      "sha256": "ee3c1253e8976cb40647209941b2e54adeea9039de13c381d94bf2f5353f0ea5",
+      "bytes": 2640,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-2-green-chrome.log"
+    },
+    {
+      "path": "study-provider/study-followup-2-green-edge.log",
+      "sha256": "dca27375711e5683d3d5fce533cfda2d739b540ec5f41ec319bfb5ec64f88ddd",
+      "bytes": 2636,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-2-green-edge.log"
+    },
+    {
+      "path": "study-provider/study-followup-2-green-focused-node.log",
+      "sha256": "265039efb94092236bbf0602ed96a60c24e056ec845a27720b2fc04c2de16477",
+      "bytes": 393,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-2-green-focused-node.log"
+    },
+    {
+      "path": "study-provider/study-followup-2-initial-chrome.log",
+      "sha256": "278cd7255d2ba3f872d6e3aa9dae933070af4b5d4fb87c84cb5b778fcf7a6da3",
+      "bytes": 2483,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-2-initial-chrome.log"
+    },
+    {
+      "path": "study-provider/study-followup-2-motion-v24.23.0.tap",
+      "sha256": "79dbe62aac7a4419162dc5dbb9958037bff84c25e6729cffcb43faead85a3816",
+      "bytes": 203530,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-2-motion-v24.23.0.tap"
+    },
+    {
+      "path": "study-provider/study-followup-2-motion-v26.12.1.tap",
+      "sha256": "e3f2466fd08e6d832bc8664d41e689ffafd301b7dff5d9456e2f89faf135edcf",
+      "bytes": 204780,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-2-motion-v26.12.1.tap"
+    },
+    {
+      "path": "study-provider/study-followup-2-red-chrome.log",
+      "sha256": "cd18cc25dcaafb78fb9e1da56fb73c8d47394ad8fb9a155dbca46067f2ebc047",
+      "bytes": 56128,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-2-red-chrome.log"
+    },
+    {
+      "path": "study-provider/study-followup-2-red-credits-chrome.log",
+      "sha256": "71f822f054ef7c3e67e3144ecb348c108f9b22a9f18a362f424ddc5205ecdaa0",
+      "bytes": 10668,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-2-red-credits-chrome.log"
+    },
+    {
+      "path": "study-provider/study-followup-2-red-node.log",
+      "sha256": "86d46d77cd51b5038e198f911b578400fddabfa52bc250e4aa3cf56f2646992d",
+      "bytes": 2972,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-2-red-node.log"
+    },
+    {
+      "path": "study-provider/study-followup-2-red-style-edge.log",
+      "sha256": "b8a8ba6c8ec74218a2ac29731d329a55d166da5a220dc117ee1f23636d7977a3",
+      "bytes": 2926,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-2-red-style-edge.log"
+    },
+    {
+      "path": "study-provider/study-followup-2-scoped-initial.tap",
+      "sha256": "91c71aaee4e1cd390ef83d8577391b77b01303e0a6710c116e967c13d3e23269",
+      "bytes": 19359,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-2-scoped-initial.tap"
+    },
+    {
+      "path": "study-provider/study-followup-2-scoped-v24.23.0.tap",
+      "sha256": "f456e45acdb316a67eae87149bc85e9f424b0776ec66980b39df7e0895d06615",
+      "bytes": 19365,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-2-scoped-v24.23.0.tap"
+    },
+    {
+      "path": "study-provider/study-followup-2-scoped-v26.12.1.tap",
+      "sha256": "368759c1e0e9b8aa2aa76cac3dee5a3ecd4419fa9f7f75a3104815d1afb173e0",
+      "bytes": 19370,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-followup-2-scoped-v26.12.1.tap"
+    },
+    {
+      "path": "study-provider/study-fresh-review-0d91e61.md",
+      "sha256": "8c7dc898fa21222e962887e9b9064948d65e9cd9cf9aae0dc6864a7ab71849fb",
+      "bytes": 6865,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-fresh-review-0d91e61.md"
+    },
+    {
+      "path": "study-provider/study-independent-review.md",
+      "sha256": "6ef39be0aab5b81c57faf0b9b32635661bfa84a5eecb8c4dd38747a207f431ff",
+      "bytes": 7154,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-independent-review.md"
+    },
+    {
+      "path": "study-provider/study-rereview.md",
+      "sha256": "84f697695ac7ee2e63dc4c3d04be89910d7ca98fdb735f8799d58f4b8343bcc1",
+      "bytes": 5875,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-rereview.md"
+    },
+    {
+      "path": "study-provider/study-review-followup-01-cues.diff",
+      "sha256": "1588ba5aa045f4218bae0f28200e777a6e8a21b6e82b512fba1a358a381ff909",
+      "bytes": 56642,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-review-followup-01-cues.diff"
+    },
+    {
+      "path": "study-provider/study-review-followup-02-attribution-recovery.diff",
+      "sha256": "4e2cd40d0d332365f9f7b6a6cb480be5e2a8223fd288256f6fcf04d92330841b",
+      "bytes": 85164,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-review-followup-02-attribution-recovery.diff"
+    },
+    {
+      "path": "study-provider/study-review-followup-combined.diff",
+      "sha256": "c670b75361e19b9173ac318df752d4f434d4d4c83488850f13b6ce05b871f1b7",
+      "bytes": 116827,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-review-followup-combined.diff"
+    },
+    {
+      "path": "study-provider/study-review-followup-implementation.md",
+      "sha256": "e73cc576568852c62a47f18c66c48a75df418f1a4438356a3401ef98f3f7fe0c",
+      "bytes": 11006,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-review-followup-implementation.md"
+    },
+    {
+      "path": "study-provider/study-round1-focused-chrome.log",
+      "sha256": "e20410106332cf0cf6ee7fe0838ed69e2f4cd89f7e1bd3d2fbdeb0b35325ed5e",
+      "bytes": 412,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-round1-focused-chrome.log"
+    },
+    {
+      "path": "study-provider/study-round1-green-chrome.log",
+      "sha256": "b424950257efeff890867f053fd863fdb4b2c4fc667df5e98b69f75ba32f40f3",
+      "bytes": 903,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-round1-green-chrome.log"
+    },
+    {
+      "path": "study-provider/study-round1-green-edge.log",
+      "sha256": "5309880e5ca6fea5bc5ab285bc7a609eff56b103572b89573d46a0eaa676f5d2",
+      "bytes": 900,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-round1-green-edge.log"
+    },
+    {
+      "path": "study-provider/study-round1-green-focused-node.log",
+      "sha256": "8c4a0cf7a89ad984c899785d9143497ed8cf396c3af4d7c17c5cad963811e2cb",
+      "bytes": 547,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-round1-green-focused-node.log"
+    },
+    {
+      "path": "study-provider/study-round1-motion.tap",
+      "sha256": "9bd208b76c697bfdcca96faccc10b16a5d2badf3885f0d92072b305370baba4b",
+      "bytes": 200642,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-round1-motion.tap"
+    },
+    {
+      "path": "study-provider/study-round1-overlay-disabled-chrome.log",
+      "sha256": "e3452d659de9e6374399517e702dcc5dc5e04140839c006e8d57f5f84ce35596",
+      "bytes": 1464,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-round1-overlay-disabled-chrome.log"
+    },
+    {
+      "path": "study-provider/study-round1-overlay-disabled-edge.log",
+      "sha256": "b086322f58ff75f002edb1ee7b9e905d5d83ad40a2f76d451f8e773270bbac05",
+      "bytes": 1462,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-round1-overlay-disabled-edge.log"
+    },
+    {
+      "path": "study-provider/study-round1-red-chrome.log",
+      "sha256": "85a951a481c6fd4ad226bde4ec76531f1aee5d6adeca8ad4e8520b4a7071d938",
+      "bytes": 1340,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-round1-red-chrome.log"
+    },
+    {
+      "path": "study-provider/study-round1-red-node.log",
+      "sha256": "8f2d334aedf015b344cfb0fb506416c9418d0590d53f0de2f2f53648545c8f47",
+      "bytes": 10132,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-round1-red-node.log"
+    },
+    {
+      "path": "study-provider/study-round1-scoped.tap",
+      "sha256": "64394c2bc67d65711a9503ee251b89285885a2cb4a53b7a341f07aac0c0fd1c4",
+      "bytes": 17214,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-round1-scoped.tap"
+    },
+    {
+      "path": "study-provider/study-round2-attribution-recovery-review.diff",
+      "sha256": "4e2cd40d0d332365f9f7b6a6cb480be5e2a8223fd288256f6fcf04d92330841b",
+      "bytes": 85164,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-round2-attribution-recovery-review.diff"
+    },
+    {
+      "path": "study-provider/study-round2-complete-review.diff",
+      "sha256": "ab4d7d365d27ec9bc8f8cd172e7b0c0a11b3dfe712e06d37ebb905b326faa344",
+      "bytes": 162352,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-round2-complete-review.diff"
+    },
+    {
+      "path": "study-provider/study-round2-geometry-labels-review.diff",
+      "sha256": "1588ba5aa045f4218bae0f28200e777a6e8a21b6e82b512fba1a358a381ff909",
+      "bytes": 56642,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-round2-geometry-labels-review.diff"
+    },
+    {
+      "path": "study-provider/study-round2-independent-rereview.md",
+      "sha256": "26e0f4ec08475a6ac49736e4c0efbab066f6e7fa5478fcde5a364941b3a9f008",
+      "bytes": 15041,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-phase-a-study-25u3oeig\\study-round2-independent-rereview.md"
+    },
+    {
+      "path": "replay-runtime/diagnose_clear_order.py",
+      "sha256": "6af81f41d1375d60cb94ac2df1e878ae912c724259d08a43808f39bde83ac506",
+      "bytes": 5582,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\diagnose_clear_order.py"
+    },
+    {
+      "path": "replay-runtime/modeled-marker-lag.json",
+      "sha256": "12518d698f19fa1267dcd8cec13646a025aa48510b66d4b1a9023269a11cf21d",
+      "bytes": 84992,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\modeled-marker-lag.json"
+    },
+    {
+      "path": "replay-runtime/native-stock-clear-probe.json",
+      "sha256": "e0cb91a6631ffef190029995beab27c22f3c4fa20f420303f188c7766e2f5489",
+      "bytes": 226743,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\native-stock-clear-probe.json"
+    },
+    {
+      "path": "replay-runtime/runtime-fix-3959cc6.diff",
+      "sha256": "f40b12d7e7ef23a1e9fdbaa212b1e3e87dce4cc83389338edcf2a1c3f244d9c7",
+      "bytes": 77882,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\runtime-fix-3959cc6.diff"
+    },
+    {
+      "path": "replay-runtime/runtime-fix-report.md",
+      "sha256": "db1bce7e5c3e8a5dc42c4d9ab9038f7c3aeefa6db35a900170d20b2673ced923",
+      "bytes": 5975,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\runtime-fix-report.md"
+    },
+    {
+      "path": "replay-runtime/runtime-fix-round-2.md",
+      "sha256": "a564ebdfcfba63c25cb21785be83a3b5fc235203299c04f8f1885aaffb336fa1",
+      "bytes": 5821,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\runtime-fix-round-2.md"
+    },
+    {
+      "path": "replay-runtime/runtime-rereview-round-2.md",
+      "sha256": "b37a00ca359763e68795b1d7f67b55f67c2d15ac58a8a89afa04d203b949ba21",
+      "bytes": 3851,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\runtime-rereview-round-2.md"
+    },
+    {
+      "path": "replay-runtime/runtime-rereview.md",
+      "sha256": "869c72d3f88cb4fbbe87071b713255066d6060fa3232ee13d8c31346843ba60f",
+      "bytes": 3790,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\runtime-rereview.md"
+    },
+    {
+      "path": "replay-runtime/runtime-review-round2-26608f6.diff",
+      "sha256": "e3d9316bace8e0adadea9ea1e9d8279c844a22671b1d30046d71abd182228a3b",
+      "bytes": 5346,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\runtime-review-round2-26608f6.diff"
+    },
+    {
+      "path": "replay-runtime/stock-visual-cdd16b9.diff",
+      "sha256": "7690733836e9736866ddb0cde62474cd7326115cc7523523a7e77db71ba9d5f6",
+      "bytes": 68098,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-cdd16b9.diff"
+    },
+    {
+      "path": "replay-runtime/stock-visual-fix-round-1.md",
+      "sha256": "b94b88bc978a44dc277f4fbdd7229625aef0b43aed89267ad84040c1dafb49df",
+      "bytes": 8984,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-fix-round-1.md"
+    },
+    {
+      "path": "replay-runtime/stock-visual-fix-round-2.md",
+      "sha256": "09c1ab98dd0991231b3b22a14a37836a3d832bcedd0ce1ecb964b8105546eb50",
+      "bytes": 8120,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-fix-round-2.md"
+    },
+    {
+      "path": "replay-runtime/stock-visual-independent-review.md",
+      "sha256": "ca813c899d1bf7e29fc4a0482f99943a6e9f5309ef23cdf3fb47e3f4addb676e",
+      "bytes": 13904,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-independent-review.md"
+    },
+    {
+      "path": "replay-runtime/stock-visual-r2-candidate-chrome.log",
+      "sha256": "8e52f01b0b4c09b41b2bacd557ac25096f17043f528f34fd82298ca7419ae36c",
+      "bytes": 6874,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-r2-candidate-chrome.log"
+    },
+    {
+      "path": "replay-runtime/stock-visual-r2-candidate-edge.log",
+      "sha256": "8e9b74284edc89e4cf50d011bca1f0cfcc04a0ec4fc260693a190b421042cc2e",
+      "bytes": 8323,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-r2-candidate-edge.log"
+    },
+    {
+      "path": "replay-runtime/stock-visual-r2-candidate-node24.log",
+      "sha256": "3103be5d1423a93c95d770432c5951c659f3aecc254ca5106124ac5a815949ba",
+      "bytes": 809,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-r2-candidate-node24.log"
+    },
+    {
+      "path": "replay-runtime/stock-visual-r2-candidate-node26.log",
+      "sha256": "9543249bb4334440bcba8a430947f34f6af74f152f79f0bc80106844414de53c",
+      "bytes": 990,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-r2-candidate-node26.log"
+    },
+    {
+      "path": "replay-runtime/stock-visual-r2-check-node24.log",
+      "sha256": "549ed9e684b55904f659d64b9d572152b3c8d5671ceb67b4973ce2a545a77ee5",
+      "bytes": 605,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-r2-check-node24.log"
+    },
+    {
+      "path": "replay-runtime/stock-visual-r2-check-node26.log",
+      "sha256": "a2b06336ea3dfce90ae752c641d2faee1f2c69c506d2eeaa30b0ed16274b9718",
+      "bytes": 787,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-r2-check-node26.log"
+    },
+    {
+      "path": "replay-runtime/stock-visual-r2-first-chrome.log",
+      "sha256": "d2ca52877e572893a874c3de3cbd1e0bbe5834b1de60cab2cfb632572efd79b7",
+      "bytes": 6090,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-r2-first-chrome.log"
+    },
+    {
+      "path": "replay-runtime/stock-visual-r2-first-edge.log",
+      "sha256": "51ba365a8a30f79889049b630f2eca1fa7345f75ebf5762283f44d6b905400e8",
+      "bytes": 6089,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-r2-first-edge.log"
+    },
+    {
+      "path": "replay-runtime/stock-visual-r2-green-chrome.log",
+      "sha256": "7ebcbce77def457d476e1a46fe65b3b6f702593c4658edcbfd46e83022ed365f",
+      "bytes": 7052,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-r2-green-chrome.log"
+    },
+    {
+      "path": "replay-runtime/stock-visual-r2-green-edge.log",
+      "sha256": "cf7e2ff13817de3f07319b2536232a48a709a334c5eab08ebbb7b22cb7031a1a",
+      "bytes": 7051,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-r2-green-edge.log"
+    },
+    {
+      "path": "replay-runtime/stock-visual-r2-green-node24.log",
+      "sha256": "04229b58509d470bbaa54784679d6151271c6bb2a57541b278ef8970b24a036d",
+      "bytes": 2118,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-r2-green-node24.log"
+    },
+    {
+      "path": "replay-runtime/stock-visual-r2-green-node26.log",
+      "sha256": "bd0948c522538391257edff2ca714d6158c3aa5c1eb7607050e8be325ce32438",
+      "bytes": 2482,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-r2-green-node26.log"
+    },
+    {
+      "path": "replay-runtime/stock-visual-r2-red-chrome.log",
+      "sha256": "bb457a8672efd59a9925e535a22597396d2c8667e373b63f5b3f377524925913",
+      "bytes": 10146,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-r2-red-chrome.log"
+    },
+    {
+      "path": "replay-runtime/stock-visual-r2-red-edge.log",
+      "sha256": "2effddeacd794ff3e3eb83ef76f7d2b2a8b4fe84e134441a703e6a5eba0a8e16",
+      "bytes": 10145,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-r2-red-edge.log"
+    },
+    {
+      "path": "replay-runtime/stock-visual-r2-verified-chrome.log",
+      "sha256": "7e112aa9993c8b1aae3efe163bd95b9e220038ba8486bf9757ed38cf49bd028a",
+      "bytes": 7214,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-r2-verified-chrome.log"
+    },
+    {
+      "path": "replay-runtime/stock-visual-r2-verified-edge.log",
+      "sha256": "5ebd2512bea9a7e0e1d7315bfa167fd3c652824232de45afed40344c42ad763f",
+      "bytes": 7213,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-r2-verified-edge.log"
+    },
+    {
+      "path": "replay-runtime/stock-visual-rereview-round-1.md",
+      "sha256": "67568264c3cd4193dc077adb53a2eb27f68dbd3cb9db3c8a9c71d504326045d7",
+      "bytes": 13383,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-rereview-round-1.md"
+    },
+    {
+      "path": "replay-runtime/stock-visual-review-probes.mjs",
+      "sha256": "375ef3ec1554bcb77d631d66118e70d7e9950bef0fd7d66e301f916d8bf62895",
+      "bytes": 20054,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-review-probes.mjs"
+    },
+    {
+      "path": "replay-runtime/stock-visual-review-round1-dd888e8.diff",
+      "sha256": "6b3ef4a899dbbcfb733c764e0c0ee01cf9f7f7904f216c6dffceeb7e726f5ecf",
+      "bytes": 118251,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-review-round1-dd888e8.diff"
+    },
+    {
+      "path": "replay-runtime/stock-visual-round2-dee8fc9.diff",
+      "sha256": "07732e886d960ceddacec7f6789e1e9f8c3abc698e8be52b7c81df67acfe283b",
+      "bytes": 105078,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-replay-runtime-intake-vpbuvwbl\\stock-visual-round2-dee8fc9.diff"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-24-detected-unusable.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-24-detected-unusable.stderr"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-24-detected-unusable.stdout",
+      "sha256": "8874d02992885841e97f196f17f3831136c4bd89f3f906beca4a4484d1bd8b66",
+      "bytes": 1880,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-24-detected-unusable.stdout"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-24-impossible-tracked-only.stderr",
+      "sha256": "522bf5bb116f8c45c24010497f1b86660d2b6fa1414b1acb2f095a47d1102564",
+      "bytes": 57,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-24-impossible-tracked-only.stderr"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-24-impossible-tracked-only.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-24-impossible-tracked-only.stdout"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-24-impossible-usable.stderr",
+      "sha256": "522bf5bb116f8c45c24010497f1b86660d2b6fa1414b1acb2f095a47d1102564",
+      "bytes": 57,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-24-impossible-usable.stderr"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-24-impossible-usable.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-24-impossible-usable.stdout"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-24-processed-loss.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-24-processed-loss.stderr"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-24-processed-loss.stdout",
+      "sha256": "1c96cf82f471f70f2a5e42c312077a75d56edc8effca175c7d4497474fda2d31",
+      "bytes": 1880,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-24-processed-loss.stdout"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-24-unknown-incomplete.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-24-unknown-incomplete.stderr"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-24-unknown-incomplete.stdout",
+      "sha256": "3d3ce4b9b9be3ab4ce8b158cbb8eda3b843420eec9e6fe68308d54b194b01297",
+      "bytes": 1880,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-24-unknown-incomplete.stdout"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-26-detected-unusable.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-26-detected-unusable.stderr"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-26-detected-unusable.stdout",
+      "sha256": "8874d02992885841e97f196f17f3831136c4bd89f3f906beca4a4484d1bd8b66",
+      "bytes": 1880,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-26-detected-unusable.stdout"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-26-impossible-tracked-only.stderr",
+      "sha256": "522bf5bb116f8c45c24010497f1b86660d2b6fa1414b1acb2f095a47d1102564",
+      "bytes": 57,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-26-impossible-tracked-only.stderr"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-26-impossible-tracked-only.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-26-impossible-tracked-only.stdout"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-26-impossible-usable.stderr",
+      "sha256": "522bf5bb116f8c45c24010497f1b86660d2b6fa1414b1acb2f095a47d1102564",
+      "bytes": 57,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-26-impossible-usable.stderr"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-26-impossible-usable.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-26-impossible-usable.stdout"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-26-processed-loss.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-26-processed-loss.stderr"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-26-processed-loss.stdout",
+      "sha256": "1c96cf82f471f70f2a5e42c312077a75d56edc8effca175c7d4497474fda2d31",
+      "bytes": 1880,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-26-processed-loss.stdout"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-26-unknown-incomplete.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-26-unknown-incomplete.stderr"
+    },
+    {
+      "path": "candidate-qa/actual-cli-fixed-26-unknown-incomplete.stdout",
+      "sha256": "3d3ce4b9b9be3ab4ce8b158cbb8eda3b843420eec9e6fe68308d54b194b01297",
+      "bytes": 1880,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-fixed-26-unknown-incomplete.stdout"
+    },
+    {
+      "path": "candidate-qa/actual-cli-pre-fix-24-impossible-tracked-only.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-pre-fix-24-impossible-tracked-only.stderr"
+    },
+    {
+      "path": "candidate-qa/actual-cli-pre-fix-24-impossible-tracked-only.stdout",
+      "sha256": "d3f12725f7576737f8bc9865beb7a9a45007a57c97a22a6c84081d3cb20728ce",
+      "bytes": 1880,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-pre-fix-24-impossible-tracked-only.stdout"
+    },
+    {
+      "path": "candidate-qa/actual-cli-pre-fix-24-impossible-usable.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-pre-fix-24-impossible-usable.stderr"
+    },
+    {
+      "path": "candidate-qa/actual-cli-pre-fix-24-impossible-usable.stdout",
+      "sha256": "366ef5b0490b697f35e1ff6732530fc98f15473a59670254609ab77434ed922b",
+      "bytes": 1880,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-pre-fix-24-impossible-usable.stdout"
+    },
+    {
+      "path": "candidate-qa/actual-cli-pre-fix-26-impossible-tracked-only.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-pre-fix-26-impossible-tracked-only.stderr"
+    },
+    {
+      "path": "candidate-qa/actual-cli-pre-fix-26-impossible-tracked-only.stdout",
+      "sha256": "d3f12725f7576737f8bc9865beb7a9a45007a57c97a22a6c84081d3cb20728ce",
+      "bytes": 1880,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-pre-fix-26-impossible-tracked-only.stdout"
+    },
+    {
+      "path": "candidate-qa/actual-cli-pre-fix-26-impossible-usable.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-pre-fix-26-impossible-usable.stderr"
+    },
+    {
+      "path": "candidate-qa/actual-cli-pre-fix-26-impossible-usable.stdout",
+      "sha256": "366ef5b0490b697f35e1ff6732530fc98f15473a59670254609ab77434ed922b",
+      "bytes": 1880,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\actual-cli-pre-fix-26-impossible-usable.stdout"
+    },
+    {
+      "path": "candidate-qa/asset-holds.stderr",
+      "sha256": "3cb87b3f42ac6a43ffbe23f24c9861b35c1911b506a5071d607b26cb9d55df7c",
+      "bytes": 106,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\asset-holds.stderr"
+    },
+    {
+      "path": "candidate-qa/asset-holds.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\asset-holds.stdout"
+    },
+    {
+      "path": "candidate-qa/candidate-delayed-digest-24.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\candidate-delayed-digest-24.stderr"
+    },
+    {
+      "path": "candidate-qa/candidate-delayed-digest-24.stdout",
+      "sha256": "aed831eda64c07726f1f2bb6a2e33e9e47ca805f2f2795571aa05e0370ccbd20",
+      "bytes": 1167,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\candidate-delayed-digest-24.stdout"
+    },
+    {
+      "path": "candidate-qa/candidate-delayed-digest-26.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\candidate-delayed-digest-26.stderr"
+    },
+    {
+      "path": "candidate-qa/candidate-delayed-digest-26.stdout",
+      "sha256": "ec46224e4809bc3055555f3af01e71b776afb8d9dacb34c54187d64c8d658587",
+      "bytes": 1167,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\candidate-delayed-digest-26.stdout"
+    },
+    {
+      "path": "candidate-qa/candidate-offline-all-node24.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\candidate-offline-all-node24.stderr"
+    },
+    {
+      "path": "candidate-qa/candidate-offline-all-node24.stdout",
+      "sha256": "0deabc8abc5669ecc1eceb6f5835496c7666ab4847e5b9af57a3fc3776757bdb",
+      "bytes": 15350,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\candidate-offline-all-node24.stdout"
+    },
+    {
+      "path": "candidate-qa/candidate-offline-all-node26.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\candidate-offline-all-node26.stderr"
+    },
+    {
+      "path": "candidate-qa/candidate-offline-all-node26.stdout",
+      "sha256": "d4c0f25d301cd86087449eacb29a4bd108d4e6c855d9dc54e788ac2fc90bea05",
+      "bytes": 15348,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\candidate-offline-all-node26.stdout"
+    },
+    {
+      "path": "candidate-qa/candidate-pr0-all-node24.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\candidate-pr0-all-node24.stderr"
+    },
+    {
+      "path": "candidate-qa/candidate-pr0-all-node24.stdout",
+      "sha256": "7a1c3d9d43a6ace2ce3ee154ba3b8671458ef1828b460891545c6bd619fa543f",
+      "bytes": 1745,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\candidate-pr0-all-node24.stdout"
+    },
+    {
+      "path": "candidate-qa/candidate-pr0-all-node26.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\candidate-pr0-all-node26.stderr"
+    },
+    {
+      "path": "candidate-qa/candidate-pr0-all-node26.stdout",
+      "sha256": "dece0651cc368ce72667f93cc043304e1e39ab2fb0fce367b65c593f4c4b1170",
+      "bytes": 1749,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\candidate-pr0-all-node26.stdout"
+    },
+    {
+      "path": "candidate-qa/candidate-pr0-python-all.stderr",
+      "sha256": "714f29415a01b3dc098655f670ededa6a83a69a59d0cc42dd4e2d8bb8d9b4148",
+      "bytes": 108,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\candidate-pr0-python-all.stderr"
+    },
+    {
+      "path": "candidate-qa/candidate-pr0-python-all.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\candidate-pr0-python-all.stdout"
+    },
+    {
+      "path": "candidate-qa/chrome-1440.stderr",
+      "sha256": "0912e0b26d736909b38c212c2d56b7750155f7ce0b0de57cab39c88c3e3d3570",
+      "bytes": 1729,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\chrome-1440.stderr"
+    },
+    {
+      "path": "candidate-qa/chrome-1440.stdout",
+      "sha256": "1f8998ff3331959b5fdd3ef2a7416975215282f30044303f09dde68ac5e5904f",
+      "bytes": 33,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\chrome-1440.stdout"
+    },
+    {
+      "path": "candidate-qa/control-delayed-digest-24.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\control-delayed-digest-24.stderr"
+    },
+    {
+      "path": "candidate-qa/control-delayed-digest-24.stdout",
+      "sha256": "e064143987641677bd5d18dd2542168593b2ca04a6912a875ed8c49619df62d0",
+      "bytes": 1187,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\control-delayed-digest-24.stdout"
+    },
+    {
+      "path": "candidate-qa/control-delayed-digest-26.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\control-delayed-digest-26.stderr"
+    },
+    {
+      "path": "candidate-qa/control-delayed-digest-26.stdout",
+      "sha256": "3e61b18f4cd4d724e59f2cb9976c4a455dce83694e0efbde696d39be4b0787da",
+      "bytes": 1187,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\control-delayed-digest-26.stdout"
+    },
+    {
+      "path": "candidate-qa/delay-one-fixture-digest.mjs",
+      "sha256": "3e4e7580345332f1aa9703d4fdb64a8863adda271d8d2155075155aad41989be",
+      "bytes": 772,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\delay-one-fixture-digest.mjs"
+    },
+    {
+      "path": "candidate-qa/documented-candidate-motion-serial-24.stderr",
+      "sha256": "cf439ebda9112986801ef1ac86b7790821053d3f6d8b527262f32ee496586c46",
+      "bytes": 5970,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\documented-candidate-motion-serial-24.stderr"
+    },
+    {
+      "path": "candidate-qa/documented-candidate-motion-serial-24.stdout",
+      "sha256": "b27b8573fcc648c3815741904a1972cacf479a687a788ab5bd92e6de2f4146c1",
+      "bytes": 77269,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\documented-candidate-motion-serial-24.stdout"
+    },
+    {
+      "path": "candidate-qa/documented-candidate-motion-serial-26.stderr",
+      "sha256": "e06b2e676a99dbede1a0d23a7af3b8eb99a2a11915994f92bfc4e6dde8cfe948",
+      "bytes": 6074,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\documented-candidate-motion-serial-26.stderr"
+    },
+    {
+      "path": "candidate-qa/documented-candidate-motion-serial-26.stdout",
+      "sha256": "26715efb6d72b2b51f3e737342aad459f36a016e629e553f54d6430b4732f2bd",
+      "bytes": 77238,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\documented-candidate-motion-serial-26.stdout"
+    },
+    {
+      "path": "candidate-qa/edge-390.stderr",
+      "sha256": "3c6a6457f835c87cc4d7dfd82e2904e08955478c5d98a703d40f85609d400752",
+      "bytes": 1729,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\edge-390.stderr"
+    },
+    {
+      "path": "candidate-qa/edge-390.stdout",
+      "sha256": "ed871f4538f6365734c64a9db5fe5e0c62ca7cd63e60c72a9819cc9c2312644d",
+      "bytes": 31,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\edge-390.stdout"
+    },
+    {
+      "path": "candidate-qa/fixture-after-order-fix-24.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\fixture-after-order-fix-24.stderr"
+    },
+    {
+      "path": "candidate-qa/fixture-after-order-fix-24.stdout",
+      "sha256": "2970682b7b596ebd789728e781e2ad32af9ce0d49cbde1f12c10d81112a1b794",
+      "bytes": 264,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\fixture-after-order-fix-24.stdout"
+    },
+    {
+      "path": "candidate-qa/fixture-after-order-fix-26.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\fixture-after-order-fix-26.stderr"
+    },
+    {
+      "path": "candidate-qa/fixture-after-order-fix-26.stdout",
+      "sha256": "8b77e5281a9b9e94a2d903d75f0e2033a8ee2c8f8606221559e7739f7c416941",
+      "bytes": 264,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\fixture-after-order-fix-26.stdout"
+    },
+    {
+      "path": "candidate-qa/installed-fixture-benchmark-24.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-fixture-benchmark-24.stderr"
+    },
+    {
+      "path": "candidate-qa/installed-fixture-benchmark-24.stdout",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-fixture-benchmark-24.stdout"
+    },
+    {
+      "path": "candidate-qa/installed-fixture-benchmark-26.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-fixture-benchmark-26.stderr"
+    },
+    {
+      "path": "candidate-qa/installed-fixture-benchmark-26.stdout",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-fixture-benchmark-26.stdout"
+    },
+    {
+      "path": "candidate-qa/installed-fixture-candidate-chrome.stderr",
+      "sha256": "b4da985d530285b30cc87edf8c04a265b1da5c9139e11ed3ca59e405cbdb7401",
+      "bytes": 2259,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-fixture-candidate-chrome.stderr"
+    },
+    {
+      "path": "candidate-qa/installed-fixture-candidate-chrome.stdout",
+      "sha256": "1f8998ff3331959b5fdd3ef2a7416975215282f30044303f09dde68ac5e5904f",
+      "bytes": 33,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-fixture-candidate-chrome.stdout"
+    },
+    {
+      "path": "candidate-qa/installed-fixture-candidate-edge.stderr",
+      "sha256": "9c518d8e4d62874818db725dccb91524813f3249d75344cfae5a9f94da2b0927",
+      "bytes": 2259,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-fixture-candidate-edge.stderr"
+    },
+    {
+      "path": "candidate-qa/installed-fixture-candidate-edge.stdout",
+      "sha256": "ed871f4538f6365734c64a9db5fe5e0c62ca7cd63e60c72a9819cc9c2312644d",
+      "bytes": 31,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-fixture-candidate-edge.stdout"
+    },
+    {
+      "path": "candidate-qa/installed-fixture-full-motion-parallel-24.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-fixture-full-motion-parallel-24.stderr"
+    },
+    {
+      "path": "candidate-qa/installed-fixture-full-motion-parallel-24.stdout",
+      "sha256": "8a8aa353befa6752c1cb7927853b5f41999e09e3f365be209ddd409e4355bf28",
+      "bytes": 83242,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-fixture-full-motion-parallel-24.stdout"
+    },
+    {
+      "path": "candidate-qa/installed-fixture-full-motion-parallel-26.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-fixture-full-motion-parallel-26.stderr"
+    },
+    {
+      "path": "candidate-qa/installed-fixture-full-motion-parallel-26.stdout",
+      "sha256": "020e017fbf74b57fbaf0a703b71dca4f4ff2742ecb10b340633b745d2b6c8e2e",
+      "bytes": 84449,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-fixture-full-motion-parallel-26.stdout"
+    },
+    {
+      "path": "candidate-qa/installed-parallel-fixture-node24-held-cranium.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-parallel-fixture-node24-held-cranium.stderr"
+    },
+    {
+      "path": "candidate-qa/installed-parallel-fixture-node24-held-cranium.stdout",
+      "sha256": "4cfe12a4c62dd8951fdce1ca17a2694d4dac432e90df51c97c97b17d28650a86",
+      "bytes": 294,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-parallel-fixture-node24-held-cranium.stdout"
+    },
+    {
+      "path": "candidate-qa/installed-parallel-fixture-node24-held-digit.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-parallel-fixture-node24-held-digit.stderr"
+    },
+    {
+      "path": "candidate-qa/installed-parallel-fixture-node24-held-digit.stdout",
+      "sha256": "78e2786585fa1db431cec31d74573b4d7a4ba63521862ae2655fc0e0a7b9b9a7",
+      "bytes": 294,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-parallel-fixture-node24-held-digit.stdout"
+    },
+    {
+      "path": "candidate-qa/installed-parallel-fixture-node26-held-cranium.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-parallel-fixture-node26-held-cranium.stderr"
+    },
+    {
+      "path": "candidate-qa/installed-parallel-fixture-node26-held-cranium.stdout",
+      "sha256": "7c539c1bbba055c352bb833602ec0019c3cf4aaa591f67f06138d88691b6ab4c",
+      "bytes": 295,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-parallel-fixture-node26-held-cranium.stdout"
+    },
+    {
+      "path": "candidate-qa/installed-parallel-fixture-node26-held-digit.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-parallel-fixture-node26-held-digit.stderr"
+    },
+    {
+      "path": "candidate-qa/installed-parallel-fixture-node26-held-digit.stdout",
+      "sha256": "67284f9e029d88114fe41d57b16840b5746923a6ba087c4ecad49563723675f1",
+      "bytes": 295,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\installed-parallel-fixture-node26-held-digit.stdout"
+    },
+    {
+      "path": "candidate-qa/order-fixture-digests.mjs",
+      "sha256": "464fd9ebf342107d2daec076f641bbd9ac3445ecedcb71272d40160f3aeedfc2",
+      "bytes": 1231,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\order-fixture-digests.mjs"
+    },
+    {
+      "path": "candidate-qa/pose-broker-chrome.stderr",
+      "sha256": "64e610b54cba47014fc4292919563cb86c567a6099c1ee452680706f4c2c2ceb",
+      "bytes": 103,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\pose-broker-chrome.stderr"
+    },
+    {
+      "path": "candidate-qa/pose-broker-chrome.stdout",
+      "sha256": "611dc36f122d102919b85d9b08182391b3663f7e412a4343f04ab55ee9e5c4c6",
+      "bytes": 177,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\pose-broker-chrome.stdout"
+    },
+    {
+      "path": "candidate-qa/pose-broker-edge.stderr",
+      "sha256": "9fb9c9a249e9bdb6aa26ff4b355165d9cdd0bbd1db237204ad9e09253ed6f551",
+      "bytes": 103,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\pose-broker-edge.stderr"
+    },
+    {
+      "path": "candidate-qa/pose-broker-edge.stdout",
+      "sha256": "5876d959318c75186e9024649dfc64784654362b1e5b7dde6e924ee0ad7bc590",
+      "bytes": 176,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\pose-broker-edge.stdout"
+    },
+    {
+      "path": "candidate-qa/pose-isolated-frozen-24.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\pose-isolated-frozen-24.stderr"
+    },
+    {
+      "path": "candidate-qa/pose-isolated-frozen-24.stdout",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\pose-isolated-frozen-24.stdout"
+    },
+    {
+      "path": "candidate-qa/pose-isolated-frozen-26.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\pose-isolated-frozen-26.stderr"
+    },
+    {
+      "path": "candidate-qa/pose-isolated-frozen-26.stdout",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\pose-isolated-frozen-26.stdout"
+    },
+    {
+      "path": "candidate-qa/pose-isolated-full-motion-24.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\pose-isolated-full-motion-24.stderr"
+    },
+    {
+      "path": "candidate-qa/pose-isolated-full-motion-24.stdout",
+      "sha256": "6b1540c1ab7afac4f19208a773b064e5ce9b324e0851615472e5222859dbcc70",
+      "bytes": 84300,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\pose-isolated-full-motion-24.stdout"
+    },
+    {
+      "path": "candidate-qa/pose-isolated-full-motion-26.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\pose-isolated-full-motion-26.stderr"
+    },
+    {
+      "path": "candidate-qa/pose-isolated-full-motion-26.stdout",
+      "sha256": "4377503d7be2e42acace1f834a70c558e44a210e0a6ff9856df787310389e080",
+      "bytes": 85490,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\pose-isolated-full-motion-26.stdout"
+    },
+    {
+      "path": "candidate-qa/pose-source-epoch-witness-24.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\pose-source-epoch-witness-24.stderr"
+    },
+    {
+      "path": "candidate-qa/pose-source-epoch-witness-24.stdout",
+      "sha256": "9eb505eae01f6d2ef787616e37f6c0cd0691ab2b0b98cbf68d02d168189c28b9",
+      "bytes": 823,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\pose-source-epoch-witness-24.stdout"
+    },
+    {
+      "path": "candidate-qa/pose-source-epoch-witness-26.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\pose-source-epoch-witness-26.stderr"
+    },
+    {
+      "path": "candidate-qa/pose-source-epoch-witness-26.stdout",
+      "sha256": "a10f2012cbb4540640df97c2bf8eeb4dbecffafa349ae1438bfe2e311fa8ee31",
+      "bytes": 824,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\pose-source-epoch-witness-26.stdout"
+    },
+    {
+      "path": "candidate-qa/pose-source-epoch-witness.mjs",
+      "sha256": "d588d672c9fa90a13ef743c2c399334e1015a26a29e680bebf286576f3e3246b",
+      "bytes": 7461,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\pose-source-epoch-witness.mjs"
+    },
+    {
+      "path": "candidate-qa/provider-post-integration-server.stderr",
+      "sha256": "09863453fc8a2d010372d70362b33972b13359e064a1df52760bc40953e5d1c9",
+      "bytes": 107,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\provider-post-integration-server.stderr"
+    },
+    {
+      "path": "candidate-qa/provider-post-integration-server.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\provider-post-integration-server.stdout"
+    },
+    {
+      "path": "candidate-qa/qualified-placement-current-rebound-24.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\qualified-placement-current-rebound-24.stderr"
+    },
+    {
+      "path": "candidate-qa/qualified-placement-current-rebound-24.stdout",
+      "sha256": "907448fdb502b5041495fe21bebed3357d2312d6c8dc7e5b202f42105ffa558d",
+      "bytes": 1441,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\qualified-placement-current-rebound-24.stdout"
+    },
+    {
+      "path": "candidate-qa/qualified-placement-current-rebound-26.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\qualified-placement-current-rebound-26.stderr"
+    },
+    {
+      "path": "candidate-qa/qualified-placement-current-rebound-26.stdout",
+      "sha256": "f49848819c03edd3c18787d1bf3ecd8ca27d0ecd7141d2655f1e7213d236bc43",
+      "bytes": 1442,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\qualified-placement-current-rebound-26.stdout"
+    },
+    {
+      "path": "candidate-qa/qualified-placement-on-candidate-24.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\qualified-placement-on-candidate-24.stderr"
+    },
+    {
+      "path": "candidate-qa/qualified-placement-on-candidate-24.stdout",
+      "sha256": "bb601f90758699e6847110c1bb1fa3ab5fb940d69bcb7319e2c1cb9b01a668a1",
+      "bytes": 2513,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\qualified-placement-on-candidate-24.stdout"
+    },
+    {
+      "path": "candidate-qa/qualified-placement-on-candidate-26.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\qualified-placement-on-candidate-26.stderr"
+    },
+    {
+      "path": "candidate-qa/qualified-placement-on-candidate-26.stdout",
+      "sha256": "8b418b01f2e6ab40b44182898757f150b51f47d4a4a00a2265c7b88f921a4ba5",
+      "bytes": 2032,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\qualified-placement-on-candidate-26.stdout"
+    },
+    {
+      "path": "candidate-qa/replay-integrable-content.diff",
+      "sha256": "6e2cc6cd1fad09aabb97cace36efefaa2f51d33ecddcdba6e54ecda5e35ce64e",
+      "bytes": 105837,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\replay-integrable-content.diff"
+    },
+    {
+      "path": "candidate-qa/replay-r1-chrome.stderr",
+      "sha256": "25cdcc588f716eaeafc5fb99ee5e0a45111e99b8db4774e70b81ff4fc65585f1",
+      "bytes": 131,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\replay-r1-chrome.stderr"
+    },
+    {
+      "path": "candidate-qa/replay-r1-chrome.stdout",
+      "sha256": "125b6fa38256107bb73b61352b4931b8dcfabc2ffb4caa135071cc2c0cabcdbc",
+      "bytes": 56,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\replay-r1-chrome.stdout"
+    },
+    {
+      "path": "candidate-qa/replay-r1-edge.stderr",
+      "sha256": "ce4d35c750cb0ade348aec05001b76a46867aee48bca769d5fa2960e4f7bb160",
+      "bytes": 131,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\replay-r1-edge.stderr"
+    },
+    {
+      "path": "candidate-qa/replay-r1-edge.stdout",
+      "sha256": "aae30ea6b799998c013f07168ec5218c1fa5f985fe1b10f2e6506dfd7b526837",
+      "bytes": 55,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\replay-r1-edge.stdout"
+    },
+    {
+      "path": "candidate-qa/rollback-24.stderr",
+      "sha256": "79497ca7ac6421986e80cc1741a0bea63ca8fd4a69cd1879dcc068a2ccbcc8cc",
+      "bytes": 173,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\rollback-24.stderr"
+    },
+    {
+      "path": "candidate-qa/rollback-24.stdout",
+      "sha256": "b4c6a95c66a4642a15b704020ecc8809519778d493e9ce82480ca05c86593703",
+      "bytes": 7291,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\rollback-24.stdout"
+    },
+    {
+      "path": "candidate-qa/rollback-26.stderr",
+      "sha256": "84a87cb7f64cbb832923f144bff507f48e25d60f1f85a0b93d1f06d90a27fdc3",
+      "bytes": 173,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\rollback-26.stderr"
+    },
+    {
+      "path": "candidate-qa/rollback-26.stdout",
+      "sha256": "9eb09e6d5de4ab46451dd8e016b75fa9a3e652e47df87afeef1c45b2e3f22db5",
+      "bytes": 7291,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\rollback-26.stdout"
+    },
+    {
+      "path": "candidate-qa/runtime-integrable-content.diff",
+      "sha256": "8cb605bae1720818e4f6cd1d61288e89e4ba8b842dafb2b8ec4cb458b6dc492a",
+      "bytes": 60083,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\runtime-integrable-content.diff"
+    },
+    {
+      "path": "candidate-qa/runtime-r2-l04-24.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\runtime-r2-l04-24.stderr"
+    },
+    {
+      "path": "candidate-qa/runtime-r2-l04-24.stdout",
+      "sha256": "ee0bcd4e1d73fa8ea93a7131e95e25999f38660aaab7ad38a58aa42c2f9dc989",
+      "bytes": 6086,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\runtime-r2-l04-24.stdout"
+    },
+    {
+      "path": "candidate-qa/runtime-r2-l04-26.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\runtime-r2-l04-26.stderr"
+    },
+    {
+      "path": "candidate-qa/runtime-r2-l04-26.stdout",
+      "sha256": "c6d19501939b4ee258426ea51feddcbbcd886e3605aad63abdb467863675bc05",
+      "bytes": 6086,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\runtime-r2-l04-26.stdout"
+    },
+    {
+      "path": "candidate-qa/study-followup-controller-chrome-1440.stderr",
+      "sha256": "3c41c1d56e6895abe17e20bd307ccb9399c3c4aa12dfafae570492272467044a",
+      "bytes": 2270,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-followup-controller-chrome-1440.stderr"
+    },
+    {
+      "path": "candidate-qa/study-followup-controller-chrome-1440.stdout",
+      "sha256": "5a27588821db1f78b6812d9be76eef36fa7740cda4274f0863d28dc0af373654",
+      "bytes": 370,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-followup-controller-chrome-1440.stdout"
+    },
+    {
+      "path": "candidate-qa/study-followup-controller-edge-390.stderr",
+      "sha256": "55224223c7c30d685b09d29268f9e24a52ffc34fd5c7c5dadabc5b5e8e21f23a",
+      "bytes": 2270,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-followup-controller-edge-390.stderr"
+    },
+    {
+      "path": "candidate-qa/study-followup-controller-edge-390.stdout",
+      "sha256": "4eb99aab04b9d23366866e4be25dabe2bb4ebeea29b8f2acaa7afff5055b342b",
+      "bytes": 366,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-followup-controller-edge-390.stdout"
+    },
+    {
+      "path": "candidate-qa/study-followup-frozen-24.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-followup-frozen-24.stderr"
+    },
+    {
+      "path": "candidate-qa/study-followup-frozen-24.stdout",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-followup-frozen-24.stdout"
+    },
+    {
+      "path": "candidate-qa/study-followup-frozen-26.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-followup-frozen-26.stderr"
+    },
+    {
+      "path": "candidate-qa/study-followup-frozen-26.stdout",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-followup-frozen-26.stdout"
+    },
+    {
+      "path": "candidate-qa/study-followup-node24-full.stderr",
+      "sha256": "4556715c058ebe2f7f82d3e24b685e113a73b9f0bae4dea1af5c5609f8412f26",
+      "bytes": 5970,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-followup-node24-full.stderr"
+    },
+    {
+      "path": "candidate-qa/study-followup-node24-full.stdout",
+      "sha256": "a1d5363a3cda8c9e1ebc6de14290910356266779a6296299122e87eef8586c63",
+      "bytes": 80903,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-followup-node24-full.stdout"
+    },
+    {
+      "path": "candidate-qa/study-followup-node24-scoped.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-followup-node24-scoped.stderr"
+    },
+    {
+      "path": "candidate-qa/study-followup-node24-scoped.stdout",
+      "sha256": "683671b65debc02478dc422b9a1753c1d187cbd92461b7a44dceabe0f2cffbfd",
+      "bytes": 8067,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-followup-node24-scoped.stdout"
+    },
+    {
+      "path": "candidate-qa/study-followup-node26-full.stderr",
+      "sha256": "a0c770fd891a6bb1e426265a4b8219755424feabfe69667a9b49ddb6ac41370c",
+      "bytes": 6074,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-followup-node26-full.stderr"
+    },
+    {
+      "path": "candidate-qa/study-followup-node26-full.stdout",
+      "sha256": "69537cb054911aa1e6e495e3e98f5168f653a4f88d663d93f866d16624832d79",
+      "bytes": 80910,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-followup-node26-full.stdout"
+    },
+    {
+      "path": "candidate-qa/study-followup-node26-scoped.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-followup-node26-scoped.stderr"
+    },
+    {
+      "path": "candidate-qa/study-followup-node26-scoped.stdout",
+      "sha256": "7203641e9409d0f5f7222c3340a9a9f7dac6fa066d0e72a7257bfd6a3e820a44",
+      "bytes": 8066,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-followup-node26-scoped.stdout"
+    },
+    {
+      "path": "candidate-qa/study-pre-integration-browser-witness.py",
+      "sha256": "5c535e92e97b4b1732f742947c57bf6446dcc3105f2cc10cfa204bec1393bad5",
+      "bytes": 4905,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-pre-integration-browser-witness.py"
+    },
+    {
+      "path": "candidate-qa/study-precursor-native-chrome-1440-with-test-imports.stderr",
+      "sha256": "e46d48cbe455cc377a1ef1b492f6fee58ad8847f13b9d60044f9987cc4dbf80b",
+      "bytes": 337,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-precursor-native-chrome-1440-with-test-imports.stderr"
+    },
+    {
+      "path": "candidate-qa/study-precursor-native-chrome-1440-with-test-imports.stdout",
+      "sha256": "ef256d0389e46722b8dbb3005b272f36ade4098c0709d5d1ba8d06549a1afb0a",
+      "bytes": 416,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-precursor-native-chrome-1440-with-test-imports.stdout"
+    },
+    {
+      "path": "candidate-qa/study-precursor-native-chrome-1440.stderr",
+      "sha256": "705f00dee2d275c19c2b35e31f17bcab3757702af985bc3da2add6a794c711fe",
+      "bytes": 972,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-precursor-native-chrome-1440.stderr"
+    },
+    {
+      "path": "candidate-qa/study-precursor-native-chrome-1440.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-precursor-native-chrome-1440.stdout"
+    },
+    {
+      "path": "candidate-qa/study-precursor-native-edge-390-with-test-imports.stderr",
+      "sha256": "13058e9f4474249953fbf04bca3c6f1ba7184079c5c13ebea4d8be0d32fe3ae3",
+      "bytes": 337,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-precursor-native-edge-390-with-test-imports.stderr"
+    },
+    {
+      "path": "candidate-qa/study-precursor-native-edge-390-with-test-imports.stdout",
+      "sha256": "ba11f8f339b26a6e5d55b0eab92123371e302a2752802b36c07f662db8d891b8",
+      "bytes": 412,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-precursor-native-edge-390-with-test-imports.stdout"
+    },
+    {
+      "path": "candidate-qa/study-precursor-native-edge-390.stderr",
+      "sha256": "705f00dee2d275c19c2b35e31f17bcab3757702af985bc3da2add6a794c711fe",
+      "bytes": 972,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-precursor-native-edge-390.stderr"
+    },
+    {
+      "path": "candidate-qa/study-precursor-native-edge-390.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-precursor-native-edge-390.stdout"
+    },
+    {
+      "path": "candidate-qa/study-r1-only-integrable-content.diff",
+      "sha256": "fa6f0b92e5d2c969eb08fef1977f53ba6e0698f3623327a1c51c5804d45ae80d",
+      "bytes": 96266,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\study-r1-only-integrable-content.diff"
+    },
+    {
+      "path": "candidate-qa/t22-current-cli-proof-detected-unusable.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-current-cli-proof-detected-unusable.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-current-cli-proof-detected-unusable.stdout",
+      "sha256": "8874d02992885841e97f196f17f3831136c4bd89f3f906beca4a4484d1bd8b66",
+      "bytes": 1880,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-current-cli-proof-detected-unusable.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-current-cli-proof-impossible-tracked-only.stderr",
+      "sha256": "522bf5bb116f8c45c24010497f1b86660d2b6fa1414b1acb2f095a47d1102564",
+      "bytes": 57,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-current-cli-proof-impossible-tracked-only.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-current-cli-proof-impossible-tracked-only.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-current-cli-proof-impossible-tracked-only.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-current-cli-proof-impossible-usable.stderr",
+      "sha256": "522bf5bb116f8c45c24010497f1b86660d2b6fa1414b1acb2f095a47d1102564",
+      "bytes": 57,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-current-cli-proof-impossible-usable.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-current-cli-proof-impossible-usable.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-current-cli-proof-impossible-usable.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-current-cli-proof-processed-loss.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-current-cli-proof-processed-loss.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-current-cli-proof-processed-loss.stdout",
+      "sha256": "1c96cf82f471f70f2a5e42c312077a75d56edc8effca175c7d4497474fda2d31",
+      "bytes": 1880,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-current-cli-proof-processed-loss.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-current-cli-proof-unknown-incomplete.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-current-cli-proof-unknown-incomplete.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-current-cli-proof-unknown-incomplete.stdout",
+      "sha256": "3d3ce4b9b9be3ab4ce8b158cbb8eda3b843420eec9e6fe68308d54b194b01297",
+      "bytes": 1880,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-current-cli-proof-unknown-incomplete.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-accuracy-24.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-accuracy-24.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-accuracy-24.stdout",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-accuracy-24.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-accuracy-26.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-accuracy-26.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-accuracy-26.stdout",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-accuracy-26.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-chrome.stderr",
+      "sha256": "01937ca547f70757d06aa2f80579a69aa408270819c22e69c47b43e34fa8e718",
+      "bytes": 2259,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-chrome.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-chrome.stdout",
+      "sha256": "1f8998ff3331959b5fdd3ef2a7416975215282f30044303f09dde68ac5e5904f",
+      "bytes": 33,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-chrome.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-cli-impossible-tracked-only.stderr",
+      "sha256": "522bf5bb116f8c45c24010497f1b86660d2b6fa1414b1acb2f095a47d1102564",
+      "bytes": 57,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-cli-impossible-tracked-only.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-cli-impossible-tracked-only.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-cli-impossible-tracked-only.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-cli-impossible-usable.stderr",
+      "sha256": "522bf5bb116f8c45c24010497f1b86660d2b6fa1414b1acb2f095a47d1102564",
+      "bytes": 57,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-cli-impossible-usable.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-cli-impossible-usable.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-cli-impossible-usable.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-cli-processed-loss.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-cli-processed-loss.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-cli-processed-loss.stdout",
+      "sha256": "1c96cf82f471f70f2a5e42c312077a75d56edc8effca175c7d4497474fda2d31",
+      "bytes": 1880,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-cli-processed-loss.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-edge.stderr",
+      "sha256": "5b6ca4b2885cfafba228d8544b5cbc850e16d9cd8ba3531b0a29144f929e5930",
+      "bytes": 2259,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-edge.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-edge.stdout",
+      "sha256": "ed871f4538f6365734c64a9db5fe5e0c62ca7cd63e60c72a9819cc9c2312644d",
+      "bytes": 31,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-edge.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-L04-node24.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-L04-node24.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-L04-node24.stdout",
+      "sha256": "38d9168e6db1be602b23f98c38ff9f9dd2cd76588aa4d8e9bc123c21cf0cbdce",
+      "bytes": 6090,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-L04-node24.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-L04-node26.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-L04-node26.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-L04-node26.stdout",
+      "sha256": "d615aa3129b3fa3f8e6141802ae935336b0dd380bf7e3fb0c6bc28e967e3849b",
+      "bytes": 6087,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-L04-node26.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-loopback.stderr",
+      "sha256": "8c42e166a1127b2ee24166aeb1f13ac979d196eed9035024031cf5e6e7ab9b4e",
+      "bytes": 107,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-loopback.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-loopback.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-loopback.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-motion-node24.stderr",
+      "sha256": "cf439ebda9112986801ef1ac86b7790821053d3f6d8b527262f32ee496586c46",
+      "bytes": 5970,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-motion-node24.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-motion-node24.stdout",
+      "sha256": "ff5c53c8652b592560830cc88a83b001ddfbf74500c53d084ed27dc049351b1a",
+      "bytes": 77272,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-motion-node24.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-motion-node26.stderr",
+      "sha256": "8e81d171ba19f897c70bfaf7222b2b0b460067afa6606c0f1ba6a7eee34de1eb",
+      "bytes": 6074,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-motion-node26.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-motion-node26.stdout",
+      "sha256": "c6702c319c4f22ab6b7c7c2c4bc03813d96a2681d2ffba0b68909b2a2f159460",
+      "bytes": 77284,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-motion-node26.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-offline-node24.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-offline-node24.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-offline-node24.stdout",
+      "sha256": "3ccdb34c68d1ee96be3fbb2ad4a90942b0673e9167e5949a8e4b5315b5294a9b",
+      "bytes": 16499,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-offline-node24.stdout"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-offline-node26.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-offline-node26.stderr"
+    },
+    {
+      "path": "candidate-qa/t22-integrated-offline-node26.stdout",
+      "sha256": "2b815efedbf25eb63d9448650bd88ed05f50966459b78537c70205a7d6a399a3",
+      "bytes": 16500,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\t22-integrated-offline-node26.stdout"
+    },
+    {
+      "path": "candidate-qa/v24-23-0-accuracy.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\v24-23-0-accuracy.stderr"
+    },
+    {
+      "path": "candidate-qa/v24-23-0-accuracy.stdout",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\v24-23-0-accuracy.stdout"
+    },
+    {
+      "path": "candidate-qa/v24-23-0-motion-test.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\v24-23-0-motion-test.stderr"
+    },
+    {
+      "path": "candidate-qa/v24-23-0-motion-test.stdout",
+      "sha256": "b9b59b3e6303604b237cc0f99e5695d1490b31c0314a364428cc6df1f4d64039",
+      "bytes": 84150,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\v24-23-0-motion-test.stdout"
+    },
+    {
+      "path": "candidate-qa/v26-12-1-accuracy.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\v26-12-1-accuracy.stderr"
+    },
+    {
+      "path": "candidate-qa/v26-12-1-accuracy.stdout",
+      "sha256": "145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e",
+      "bytes": 9165,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\v26-12-1-accuracy.stdout"
+    },
+    {
+      "path": "candidate-qa/v26-12-1-motion-test.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\v26-12-1-motion-test.stderr"
+    },
+    {
+      "path": "candidate-qa/v26-12-1-motion-test.stdout",
+      "sha256": "f5a4454303800e891eda1e38b9341b5472e61ae53a5ab4de03d9fbc335fa2969",
+      "bytes": 85422,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-candidate-provider-qa-emb2e4p9\\v26-12-1-motion-test.stdout"
+    },
+    {
+      "path": "initial-runtime-review/review.md",
+      "sha256": "063e725c8a1c0c6c44beec441a842ce876c48add0a84e3c705135a5b79a9c9fc",
+      "bytes": 4528,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-runtime-review-392ctifi\\review.md"
+    },
+    {
+      "path": "initial-runtime-review/T22-T24-runtime.diff",
+      "sha256": "3d06e5e6ce70f140a3d8cdcf7a9c74e0e2e68406bfb4d08da1a5220d6dcb7dea",
+      "bytes": 112367,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-runtime-review-392ctifi\\T22-T24-runtime.diff"
+    },
+    {
+      "path": "orchestration/continuation-first-integration.json",
+      "sha256": "d46b5ca4f3ba230787fb4277d4bd64be4120c0b594cca6470b155b43bcff60be",
+      "bytes": 10811,
+      "original": "C:\\Users\\soren\\Projects\\clearcam-anatomy-foundation\\anatomy-development-candidate\\.superpowers\\sdd\\pasted_content_2026-12-06_16-57-14-411_ad0e92.txt\\continuation-first-integration.json"
+    },
+    {
+      "path": "orchestration/continuation-pose-review.json",
+      "sha256": "7959b6fcde29b62ad1a08dfa5de21276c09d6dd76a749bcf77769efd78f36e7f",
+      "bytes": 5869,
+      "original": "C:\\Users\\soren\\Projects\\clearcam-anatomy-foundation\\anatomy-development-candidate\\.superpowers\\sdd\\pasted_content_2026-12-06_16-57-14-411_ad0e92.txt\\continuation-pose-review.json"
+    },
+    {
+      "path": "orchestration/continuation-runtime-integration.json",
+      "sha256": "b702bf493e2db98e2ebcae1f73134734148aefd67be3361411b78f7ed7b3a758",
+      "bytes": 8118,
+      "original": "C:\\Users\\soren\\Projects\\clearcam-anatomy-foundation\\anatomy-development-candidate\\.superpowers\\sdd\\pasted_content_2026-12-06_16-57-14-411_ad0e92.txt\\continuation-runtime-integration.json"
+    },
+    {
+      "path": "orchestration/continuation-study-round2-intake.json",
+      "sha256": "b3c556890984154ef3059618fc3fa44fba7c8f42ecbaf5e80d87ec0b602752c4",
+      "bytes": 7444,
+      "original": "C:\\Users\\soren\\Projects\\clearcam-anatomy-foundation\\anatomy-development-candidate\\.superpowers\\sdd\\pasted_content_2026-12-06_16-57-14-411_ad0e92.txt\\continuation-study-round2-intake.json"
+    },
+    {
+      "path": "orchestration/phase-a-receipt.json",
+      "sha256": "40b9a1dcb220ef0b8609755b92cff514b211cdbb80ee8255613d622fa6a9a619",
+      "bytes": 10115,
+      "original": "C:\\Users\\soren\\Projects\\clearcam-anatomy-foundation\\anatomy-development-candidate\\.superpowers\\sdd\\pasted_content_2026-12-06_16-57-14-411_ad0e92.txt\\phase-a-receipt.json"
+    },
+    {
+      "path": "orchestration/phase-a-round1-study-fix-intake.json",
+      "sha256": "af783ee8ee5b47c645fd5e10b0e1001ae00b2d5e3448238d62e63c17c4d44950",
+      "bytes": 5936,
+      "original": "C:\\Users\\soren\\Projects\\clearcam-anatomy-foundation\\anatomy-development-candidate\\.superpowers\\sdd\\pasted_content_2026-12-06_16-57-14-411_ad0e92.txt\\phase-a-round1-study-fix-intake.json"
+    },
+    {
+      "path": "orchestration/phase-a-round2-intake.json",
+      "sha256": "bfb32038b24b3786b40150edf031cde07d461185dbf63e6ae04c662c9905db64",
+      "bytes": 4773,
+      "original": "C:\\Users\\soren\\Projects\\clearcam-anatomy-foundation\\anatomy-development-candidate\\.superpowers\\sdd\\pasted_content_2026-12-06_16-57-14-411_ad0e92.txt\\phase-a-round2-intake.json"
+    },
+    {
+      "path": "orchestration/phase-a-round2-verification.json",
+      "sha256": "7206b0932bafc0e8fd480c98a05cb82aaa96a1c077258cb31d87386545fd6e12",
+      "bytes": 4953,
+      "original": "C:\\Users\\soren\\Projects\\clearcam-anatomy-foundation\\anatomy-development-candidate\\.superpowers\\sdd\\pasted_content_2026-12-06_16-57-14-411_ad0e92.txt\\phase-a-round2-verification.json"
+    },
+    {
+      "path": "orchestration/phase-a-study-intake.json",
+      "sha256": "180a6d91c9b0b901adc6555ed5cc04e11dc805cfaafa98ae80f452412e53b3dd",
+      "bytes": 3320,
+      "original": "C:\\Users\\soren\\Projects\\clearcam-anatomy-foundation\\anatomy-development-candidate\\.superpowers\\sdd\\pasted_content_2026-12-06_16-57-14-411_ad0e92.txt\\phase-a-study-intake.json"
+    },
+    {
+      "path": "orchestration/phase-a.diff",
+      "sha256": "6709dfe97ea117e804f456fccbe7f6021f96c7d25b86c03073826100c49e5f3f",
+      "bytes": 195916,
+      "original": "C:\\Users\\soren\\Projects\\clearcam-anatomy-foundation\\anatomy-development-candidate\\.superpowers\\sdd\\pasted_content_2026-12-06_16-57-14-411_ad0e92.txt\\phase-a.diff"
+    },
+    {
+      "path": "orchestration/progress.md",
+      "sha256": "54efda00a44e1be21b50f1ba230532dc3b576a1e1281978b5e4ab7fdb9575e5c",
+      "bytes": 18032,
+      "original": "C:\\Users\\soren\\Projects\\clearcam-anatomy-foundation\\anatomy-development-candidate\\.superpowers\\sdd\\pasted_content_2026-12-06_16-57-14-411_ad0e92.txt\\progress.md"
+    },
+    {
+      "path": "orchestration/replay-runtime-intake.json",
+      "sha256": "e10789467f837f246d4378902b98a1e90be66e605a7f8aab1f83e6b88da99d01",
+      "bytes": 9536,
+      "original": "C:\\Users\\soren\\Projects\\clearcam-anatomy-foundation\\anatomy-development-candidate\\.superpowers\\sdd\\pasted_content_2026-12-06_16-57-14-411_ad0e92.txt\\replay-runtime-intake.json"
+    },
+    {
+      "path": "orchestration/runtime-round1-replay-review-intake.json",
+      "sha256": "f8206ead46a4ae39d4b2f5bb3beda7c3d2eaf00c02d6cfb60a2f22d5797d889c",
+      "bytes": 8649,
+      "original": "C:\\Users\\soren\\Projects\\clearcam-anatomy-foundation\\anatomy-development-candidate\\.superpowers\\sdd\\pasted_content_2026-12-06_16-57-14-411_ad0e92.txt\\runtime-round1-replay-review-intake.json"
+    },
+    {
+      "path": "orchestration/runtime-round2-intake.json",
+      "sha256": "686f50127d01c877fa71a71206f5be560770e5d2d3e7530ff732e221d7191203",
+      "bytes": 6265,
+      "original": "C:\\Users\\soren\\Projects\\clearcam-anatomy-foundation\\anatomy-development-candidate\\.superpowers\\sdd\\pasted_content_2026-12-06_16-57-14-411_ad0e92.txt\\runtime-round2-intake.json"
+    },
+    {
+      "path": "orchestration/study-round1-intake.json",
+      "sha256": "3a5eaab5c89aeb84f0a17bf15a026e0a3346691f52f140632c5a173739ee737d",
+      "bytes": 7329,
+      "original": "C:\\Users\\soren\\Projects\\clearcam-anatomy-foundation\\anatomy-development-candidate\\.superpowers\\sdd\\pasted_content_2026-12-06_16-57-14-411_ad0e92.txt\\study-round1-intake.json"
+    },
+    {
+      "path": "requirements/original-plan.txt",
+      "sha256": "66ffdbd65bc5a7f2ce9e650d4b7f4d1c26edd9286afcdcddcbf10b6f932f70e7",
+      "bytes": 64310,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\composer-pastes\\pasted_content_2026-12-06_16-57-14-411_ad0e92.txt"
+    },
+    {
+      "path": "requirements/original-mandate.txt",
+      "sha256": "e957def90ad20a7b8bf52eba20418ac97825d1e533e5265b902ddf1a1090cc99",
+      "bytes": 17701,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\composer-pastes\\pasted_content_2026-12-08_19-28-56-166_12d459.txt"
+    },
+    {
+      "path": "requirements/continuation-mandate.txt",
+      "sha256": "88515162c141b7095dbe6bf7205df803d5ff43eb8c0461365c0210bdd4444b63",
+      "bytes": 4677,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\composer-pastes\\pasted_content_2026-12-08_21-28-52-655_587584.txt"
+    },
+    {
+      "path": "roadmap/current-phase-gates.json",
+      "sha256": "93ca40f0a0c8c5fd950a4ebb5e75dd11a41f114129aa77a8a5331fb7587e17bf",
+      "bytes": 28846,
+      "original": "C:\\Users\\soren\\Projects\\clearcam-anatomy-foundation\\evidence\\anatomy-roadmap\\current-phase-gates.json"
+    },
+    {
+      "path": "roadmap/tasks.json",
+      "sha256": "697787e766f1bac1cc2ea1bc370115d975b6f0684e506f81681ea73ffecabf95",
+      "bytes": 9874,
+      "original": "C:\\Users\\soren\\Projects\\clearcam-anatomy-foundation\\evidence\\anatomy-roadmap\\tasks.json"
+    },
+    {
+      "path": "prototype/remaining/execution-ledger.json",
+      "sha256": "003a17c8667e9cf1475ab54f917189ef05b1b7e3099ae9e63e6b44469b5b43c9",
+      "bytes": 38735,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\execution-ledger.json"
+    },
+    {
+      "path": "prototype/remaining/qualification-runner/qualify.py",
+      "sha256": "e735f41a7155df9cf6038de061aaebfa4965b8e6337e75bf3636c65e6d9f1c5b",
+      "bytes": 16324,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\qualification-runner\\qualify.py"
+    },
+    {
+      "path": "prototype/remaining/qualification-runner/report.md",
+      "sha256": "86f8da1a1439ba328225092fc121a6d50c6b679af3deb9e62168c38b6363431e",
+      "bytes": 4279,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\qualification-runner\\report.md"
+    },
+    {
+      "path": "prototype/remaining/qualification-runner/result.json",
+      "sha256": "e063d016f6b5a51e9c72a8c54e4c5088f0419bbaa329a9bccd10418f8acf468b",
+      "bytes": 15047,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\qualification-runner\\result.json"
+    },
+    {
+      "path": "prototype/remaining/qualification-runner/test_qualify.py",
+      "sha256": "bddfaa90259640939709176aa53c3eb3c2271d31c8b8e19716106b324e16cd9c",
+      "bytes": 9112,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\qualification-runner\\test_qualify.py"
+    },
+    {
+      "path": "prototype/remaining/qualified-placement/qualified-placement.mjs",
+      "sha256": "6e734e0cc75c3f4afebd1f7db79b37d400cd6b8a0a7704cf99867a937a31f59f",
+      "bytes": 14872,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\qualified-placement\\qualified-placement.mjs"
+    },
+    {
+      "path": "prototype/remaining/qualified-placement/qualified-placement.test.mjs",
+      "sha256": "fc9ca79dee118a26141359b2518ec4a0347148a146cd47ce57773bf96e69f4ab",
+      "bytes": 22302,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\qualified-placement\\qualified-placement.test.mjs"
+    },
+    {
+      "path": "prototype/remaining/qualified-placement/report.md",
+      "sha256": "488485aa43e31bf1f104e730a40ac879db1a4908516cd2e41570e5ccaae6a893",
+      "bytes": 10261,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\qualified-placement\\report.md"
+    },
+    {
+      "path": "prototype/remaining/paired-metrics/paired-collector.mjs",
+      "sha256": "baf227e22eeae953b5493ea7eade5d544e452952bbb28144d44e87ea33d98da5",
+      "bytes": 12549,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\paired-metrics\\paired-collector.mjs"
+    },
+    {
+      "path": "prototype/remaining/paired-metrics/paired-metrics.test.mjs",
+      "sha256": "96f201b48129fa3be119009597e6d743b4c97303e82d4b83a32fbd978bcb55b3",
+      "bytes": 17015,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\paired-metrics\\paired-metrics.test.mjs"
+    },
+    {
+      "path": "prototype/remaining/paired-metrics/paired-probe.mjs",
+      "sha256": "208adb9aed80d2cc2a9ddc86f8466750ad10f73159fa609f0ccb872b0846e161",
+      "bytes": 3089,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\paired-metrics\\paired-probe.mjs"
+    },
+    {
+      "path": "prototype/remaining/paired-metrics/report.md",
+      "sha256": "1c2062dbb0f73eb5bca0ca4a98e6869927163c508dbcde2f21a9e2ef4fbcf708",
+      "bytes": 16860,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\paired-metrics\\report.md"
+    },
+    {
+      "path": "prototype/remaining/paired-metrics/synthetic-probe.mjs",
+      "sha256": "bd39466ff9a84975fcded80de08b68ff425b3cef1c9619d63b960992fe2f05d5",
+      "bytes": 5957,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\paired-metrics\\synthetic-probe.mjs"
+    },
+    {
+      "path": "prototype/remaining/study-references/atlas.json",
+      "sha256": "ca9470aea4b94570414b914f55adad095654a075b891a103c1ea8642997d8eb3",
+      "bytes": 9620,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\study-references\\atlas.json"
+    },
+    {
+      "path": "prototype/remaining/study-references/practical.json",
+      "sha256": "a17d727a56e0239aab7949fc87636bf3e387848beb35b39190ab5d00c42347cf",
+      "bytes": 3885,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\study-references\\practical.json"
+    },
+    {
+      "path": "prototype/remaining/study-references/README.md",
+      "sha256": "86b2c6f7022c5478c32555c51623149ac54e8325083a7d5f879169f1005b936a",
+      "bytes": 6911,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\study-references\\README.md"
+    },
+    {
+      "path": "prototype/remaining/study-references/schematic-geometry.json",
+      "sha256": "ee7ff1015f33d29836013a8df0c1f742c234c0db36271cba648c35991d93f4fc",
+      "bytes": 1642,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\study-references\\schematic-geometry.json"
+    },
+    {
+      "path": "prototype/remaining/study-references/sources.json",
+      "sha256": "7ea8a0d3f65e16525f253fa4670439d1963d60e5e0fd2e9056e25e75581c66aa",
+      "bytes": 7210,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\study-references\\sources.json"
+    },
+    {
+      "path": "prototype/remaining/study-references/test_candidate.py",
+      "sha256": "cd691842e2d10888e52d19ea7d8d5c77cb9cb1569f0550df72dcc95ac0895901",
+      "bytes": 6106,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\study-references\\test_candidate.py"
+    },
+    {
+      "path": "prototype/remaining/study-references/validate_candidate.py",
+      "sha256": "8737669cafea5ff6b877858ee35c20575f1adfb442bdca0098fa60bfd0072847",
+      "bytes": 17186,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\study-references\\validate_candidate.py"
+    },
+    {
+      "path": "prototype/remaining/source/docs/kinelab-anatomy/t01-desktop.md",
+      "sha256": "ca4460346cbb91830c37e28a59ff048784a829e3a82baff675ccc429d9a89b6a",
+      "bytes": 2088,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\docs\\kinelab-anatomy\\t01-desktop.md"
+    },
+    {
+      "path": "prototype/remaining/source/docs/kinelab-anatomy/local-development.md",
+      "sha256": "3d22241289ce4cc15631c3c3c494d402934fb6e8fd4624cb88e516c4307c299a",
+      "bytes": 2414,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\docs\\kinelab-anatomy\\local-development.md"
+    },
+    {
+      "path": "prototype/remaining/source/tools/kinelab-anatomy-offline/L01-desktop/operator-checklist.md",
+      "sha256": "ff796403f581ec49a01b36483cd50cc4311feb01c3b02ca3eab4c332b904051b",
+      "bytes": 2756,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\tools\\kinelab-anatomy-offline\\L01-desktop\\operator-checklist.md"
+    },
+    {
+      "path": "prototype/remaining/source/tools/kinelab-anatomy-offline/L01-desktop/run-t01-preflight.mjs",
+      "sha256": "41753053322c954d2aed024f40d57ba5886b94c632be6c0ceafc2448145f6dfe",
+      "bytes": 1986,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\tools\\kinelab-anatomy-offline\\L01-desktop\\run-t01-preflight.mjs"
+    },
+    {
+      "path": "prototype/remaining/source/tools/kinelab-anatomy-offline/L01-desktop/coverage-review.mjs",
+      "sha256": "32d7dd744b707d74d3c7096f4966a5579af73494afb348d85f372c5b4576a397",
+      "bytes": 6328,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\tools\\kinelab-anatomy-offline\\L01-desktop\\coverage-review.mjs"
+    },
+    {
+      "path": "prototype/remaining/source/tools/kinelab-anatomy-offline/L01-desktop/synthetic-receipts.mjs",
+      "sha256": "83e1ab7d873206d0e8262c2a1f53985485fedf8a461dd9e63dc2f11d64db2df7",
+      "bytes": 2558,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\tools\\kinelab-anatomy-offline\\L01-desktop\\synthetic-receipts.mjs"
+    },
+    {
+      "path": "prototype/remaining/source/docs/kinelab-anatomy/t34-browser-summary.json",
+      "sha256": "6fafff03bef84cc362c186473b364e69f4ffcdbed0f7a3597e9692879b71390a",
+      "bytes": 1285,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\docs\\kinelab-anatomy\\t34-browser-summary.json"
+    },
+    {
+      "path": "prototype/remaining/source/tools/kinelab-anatomy-offline/L09-browser/camera-lifecycle-witness.test.mjs",
+      "sha256": "53c038c58767d22f2a47a9ee19c3921ce9735060bfc559fa168fcb925f6b1483",
+      "bytes": 7022,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\tools\\kinelab-anatomy-offline\\L09-browser\\camera-lifecycle-witness.test.mjs"
+    },
+    {
+      "path": "prototype/remaining/source/apps/kinelab-motion/src/app.mjs",
+      "sha256": "447df07cba1be413faf11820ecc30527754fd83108527be1d6c3e0660e92ca03",
+      "bytes": 77341,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\apps\\kinelab-motion\\src\\app.mjs"
+    },
+    {
+      "path": "prototype/remaining/source/tools/kinelab-anatomy-offline/L10-release-guard/rollback-witness.mjs",
+      "sha256": "24bcc966b42648bef84d2ded19e08a1f1fa1e311413612a037e11d20484784b0",
+      "bytes": 22778,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\tools\\kinelab-anatomy-offline\\L10-release-guard\\rollback-witness.mjs"
+    },
+    {
+      "path": "prototype/remaining/source/tools/kinelab-anatomy-offline/L10-release-guard/input/formal-ledger.json",
+      "sha256": "6f2e8fab97b9410f78629d02e2ac0707da54737653531f612459b7206ac01487",
+      "bytes": 12765,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\tools\\kinelab-anatomy-offline\\L10-release-guard\\input\\formal-ledger.json"
+    },
+    {
+      "path": "prototype/remaining/source/tools/kinelab-anatomy-offline/L10-release-guard/input/T21-final-verification.json",
+      "sha256": "ace7aa78c361470d154abe39977d15c2f9b434976dfb7c6bba2197aff9eec508",
+      "bytes": 176,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\tools\\kinelab-anatomy-offline\\L10-release-guard\\input\\T21-final-verification.json"
+    },
+    {
+      "path": "prototype/remaining/source/apps/kinelab-motion/src/settings/settings-manager.mjs",
+      "sha256": "7371593ea844b408568e56f23e4a87a4571d48bdee79dd8030830a3daccba06b",
+      "bytes": 2379,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\apps\\kinelab-motion\\src\\settings\\settings-manager.mjs"
+    },
+    {
+      "path": "prototype/remaining/source/apps/kinelab-motion/src/settings/settings-schema.mjs",
+      "sha256": "c17a8c550a491ee3886dab0beddcce2462b8387293b57fbdc069f211c2a9c89b",
+      "bytes": 8712,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\apps\\kinelab-motion\\src\\settings\\settings-schema.mjs"
+    },
+    {
+      "path": "prototype/remaining/source/tools/kinelab-anatomy-offline/L10-release-guard/input/current/settings-manager.mjs",
+      "sha256": "7371593ea844b408568e56f23e4a87a4571d48bdee79dd8030830a3daccba06b",
+      "bytes": 2379,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\tools\\kinelab-anatomy-offline\\L10-release-guard\\input\\current\\settings-manager.mjs"
+    },
+    {
+      "path": "prototype/remaining/source/tools/kinelab-anatomy-offline/L10-release-guard/input/current/settings-schema.mjs",
+      "sha256": "c17a8c550a491ee3886dab0beddcce2462b8387293b57fbdc069f211c2a9c89b",
+      "bytes": 8712,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\tools\\kinelab-anatomy-offline\\L10-release-guard\\input\\current\\settings-schema.mjs"
+    },
+    {
+      "path": "prototype/remaining/source/tools/kinelab-anatomy-offline/L10-release-guard/input/stock/settings-manager.mjs",
+      "sha256": "9296b0b356a44cabe02d46518d62b7f4b00633363d68a0b0106325d73f674d9f",
+      "bytes": 2124,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\tools\\kinelab-anatomy-offline\\L10-release-guard\\input\\stock\\settings-manager.mjs"
+    },
+    {
+      "path": "prototype/remaining/source/tools/kinelab-anatomy-offline/L10-release-guard/input/stock/settings-schema.mjs",
+      "sha256": "878dc9aa3cc52bff2b7e7696b88d9a5b2cd34546231f31d836b5af2424519fb1",
+      "bytes": 6976,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\tools\\kinelab-anatomy-offline\\L10-release-guard\\input\\stock\\settings-schema.mjs"
+    },
+    {
+      "path": "prototype/remaining/source/tools/kinelab-anatomy-pr0/assets/anatomy/manifest.json",
+      "sha256": "a8174f5941573d1acd5d5df5dee4bca235701e21c29685694d143512d3247acf",
+      "bytes": 35,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\tools\\kinelab-anatomy-pr0\\assets\\anatomy\\manifest.json"
+    },
+    {
+      "path": "prototype/remaining/source/tools/kinelab-anatomy-offline/t02-holds/input/asset-candidates.csv",
+      "sha256": "12e3965affe6ebbf6605134e31def83fbd681ffbd11430909828e23416a7413f",
+      "bytes": 5297,
+      "original": "C:\\Users\\soren\\AppData\\Local\\hermes\\cache\\scratch\\kinelab-remaining-after-checkpoint-y4ntq2oh\\source\\tools\\kinelab-anatomy-offline\\t02-holds\\input\\asset-candidates.csv"
+    }
+  ]
+}

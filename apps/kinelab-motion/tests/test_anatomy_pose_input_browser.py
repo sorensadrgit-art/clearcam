@@ -3,11 +3,19 @@
 Run with installed Python Playwright and KINELAB_FIXTURE_CHROME pointing at a
 local Chromium executable. Every request is served by a narrow in-process route.
 """
+import sys
 import os
 from pathlib import Path
 import unittest
 
 from playwright.sync_api import sync_playwright
+# The browser suites import their shared launch policy by module name.
+# This directory must be importable however the suite is started.
+# The browser suites import shared modules by name (the launch policy and
+# the lifecycle fixtures). This directory must be importable however the
+# suite is started.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from browser_launch import chromium_launch_args, chromium_sandbox_enabled
 
 APP = Path(__file__).resolve().parents[1]
 ORIGIN = 'http://127.0.0.1:45839'
@@ -125,7 +133,7 @@ class ExactPoseInputBrowser(unittest.TestCase):
         with sync_playwright() as pw:
             browser = pw.chromium.launch(
                 executable_path=os.environ.get('KINELAB_FIXTURE_CHROME') or None,
-                chromium_sandbox=True, headless=True,
+                chromium_sandbox=chromium_sandbox_enabled(), headless=True,
                 args=['--disable-background-networking', '--proxy-server=http://127.0.0.1:9',
                       '--proxy-bypass-list=<-loopback>'],
             )

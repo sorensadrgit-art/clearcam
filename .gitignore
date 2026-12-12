@@ -1,1 +1,9 @@
 /.env.local
+
+# KineLab preview build output (tools/kinelab-cloud-preview/build.sh)
+dist-preview/
+kinelab-preview-*/
+__pycache__/
+*.pyc
+bench-ci.json
+dist-preview-manifest.json
