@@ -1,9 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  ANATOMY_CLOUD_PREVIEW_HOST,
-import test from 'node:test';
-import assert from 'node:assert/strict';
 
 import {
   ANATOMY_CLOUD_PREVIEW_HOST,
@@ -74,19 +70,7 @@ test('missing or malformed environments are never authorized', () => {
     assert.equal(isAnatomySurfaceAuthorized(env), false);
   }
   assert.equal(readAnatomySurfaceAuthorization(), false); // No DOM/location in Node.
-const loopback = {
-  protocol: 'http:',
-  hostname: '127.0.0.1',
-  topIsSelf: true,
-  hasLocalMarker: true,
-};
-
-const cloud = {
-  protocol: 'https:',
-  hostname: ANATOMY_CLOUD_PREVIEW_HOST,
-  topIsSelf: true,
-  hasPreviewMarker: true,
-};
+});
 
 test('loopback entry is authorized only with the local marker on 127.0.0.1', () => {
   assert.equal(isLoopbackAnatomyPage(loopback), true);

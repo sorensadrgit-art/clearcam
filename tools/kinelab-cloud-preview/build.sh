@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build the unified preview artifact from committed runtime bytes, not checkout
-# line endings. Local-only tools, tests, docs and held assets are excluded.
+# Build from committed runtime bytes and stamp only the preview entry.
+# Local-only tools, tests, docs and held assets are excluded.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 python - "$@" <<'PY'
@@ -46,6 +46,8 @@ for sub in ("CREDITS.md", "manifest.json"):
         files.append((str(relative), oid))
 if not {"index.html", "styles.css", "src/app.mjs"}.issubset({name for name, _ in files}):
     raise RuntimeError("Missing unified runtime entry files")
+cloud_marker = b'<meta name="kinelab-anatomy-preview" content="cloud-preview-v1" />'
+head_end = b"</head>"
 # One batch request reads exact Git blob bytes, irrespective of autocrlf.
 batch = subprocess.run(["git", "cat-file", "--batch"], input=b"".join(oid + b"\n" for _, oid in files), stdout=subprocess.PIPE, check=True, timeout=60)
 stream = io.BytesIO(batch.stdout)
@@ -59,6 +61,13 @@ for name, oid in files:
     content = stream.read(size)
     if len(content) != size or stream.read(1) != b"\n":
         raise RuntimeError(f"Truncated runtime blob: {name}")
+    if name == "index.html":
+        lower = content.lower()
+        if (lower.count(head_end) != 1 or head_end not in content
+                or b"kinelab-anatomy-dev" in lower or b"kinelab-anatomy-preview" in lower):
+            raise RuntimeError("Preview build requires one unmarked index head")
+        newline = b"\r\n" if b"\r\n" in content else b"\n"
+        content = content.replace(head_end, b"  " + cloud_marker + newline + head_end, 1)
     path = out / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(content)

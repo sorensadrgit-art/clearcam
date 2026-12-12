@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,13 +13,13 @@ function build(output) {
   assert.ifError(result.error);
   return result;
 }
-test('build packages committed runtime bytes rather than platform-transformed checkout bytes', () => {
+test('build packages unchanged runtime files from committed bytes, not the checkout', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'kinelab-build-test-'));
   try {
     const output = join(tmp, 'artifact');
     const result = build(output);
     assert.equal(result.status, 0, result.stderr);
-    for (const name of ['index.html', 'styles.css', 'src/app.mjs', 'src/anatomy/preview-gate.mjs']) {
+    for (const name of ['styles.css', 'src/app.mjs', 'src/anatomy/preview-gate.mjs']) {
       const git = spawnSync('git', ['show', 'HEAD:apps/kinelab-motion/' + name], {cwd: root});
       assert.equal(git.status, 0);
       assert.ok(readFileSync(join(output, name)).equals(git.stdout), name + ' differs from committed bytes');
@@ -26,6 +27,26 @@ test('build packages committed runtime bytes rather than platform-transformed ch
     assert.ok(existsSync(join(output, '_headers')));
     assert.ok(!existsSync(join(output, 'tests')));
     assert.ok(!existsSync(join(output, 'serve.py')));
+  } finally { rmSync(tmp, {recursive: true, force: true}); }
+});
+test('build adds exactly one cloud marker to the unmarked committed index and hashes the result', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'kinelab-build-test-'));
+  try {
+    const output = join(tmp, 'artifact');
+    const result = build(output);
+    assert.equal(result.status, 0, result.stderr);
+    const git = spawnSync('git', ['show', 'HEAD:apps/kinelab-motion/index.html'], {cwd: root});
+    assert.equal(git.status, 0);
+    const source = git.stdout.toString('utf8');
+    const newline = source.includes('\r\n') ? '\r\n' : '\n';
+    const stamp = '<meta name="kinelab-anatomy-preview" content="cloud-preview-v1" />';
+    const served = readFileSync(join(output, 'index.html'));
+    const expected = source.replace('</head>', `  ${stamp}${newline}</head>`);
+    assert.ok(served.equals(Buffer.from(expected)), 'index must differ from HEAD only by the cloud marker');
+    assert.doesNotMatch(source, /kinelab-anatomy-(?:dev|preview)/);
+    assert.equal(served.toString('utf8').split(stamp).length - 1, 1);
+    const manifest = JSON.parse(readFileSync(output + '-manifest.json', 'utf8'));
+    assert.equal(manifest.files['index.html'], createHash('sha256').update(served).digest('hex'));
   } finally { rmSync(tmp, {recursive: true, force: true}); }
 });
 test('build reproduces the full served file set including the anatomy descriptors', () => {
