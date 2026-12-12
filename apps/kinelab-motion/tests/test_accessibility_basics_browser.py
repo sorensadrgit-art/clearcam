@@ -11,10 +11,10 @@ from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
 
-from browser_launch import chromium_launch_args, chromium_sandbox_enabled
-
-APP = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(APP))
+TESTS = Path(__file__).resolve().parent
+APP = TESTS.parent
+sys.path[:0] = [str(TESTS), str(APP)]
+from browser_launch import chromium_launch_args, chromium_sandbox_enabled  # noqa: E402
 from serve import AnatomyDevelopmentHandler  # noqa: E402
 
 VIEWPORTS = ((320, 640), (360, 740), (390, 844), (430, 932), (768, 1024),
