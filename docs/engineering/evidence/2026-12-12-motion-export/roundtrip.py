@@ -132,6 +132,12 @@ with sync_playwright() as pw:
     # 4. Source still holds its data after the migration.
     page.goto(SRC + '/export.html', wait_until='networkidle')
     check('source still has 3 sessions', page.evaluate("localStorage.getItem('kinelab_sessions_index_v1')") == src_before)
+    source_video = page.evaluate('''async id => {
+      const { defaultVideoStore } = await import('/src/sessions/video-store.mjs');
+      const blob = await defaultVideoStore.getVideo(id);
+      return blob ? await blob.text() : null;
+    }''', IDS[0])
+    check('source IndexedDB still holds the original synthetic video bytes', source_video == 'synthetic-video')
     check('no outbound requests', not outbound, outbound)
     check('no page errors', not errors, errors)
     browser.close()

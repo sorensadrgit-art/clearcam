@@ -123,7 +123,7 @@ means the plan names it; "Recommended" means no gate text requires it.
 ## 5. Checks to run on every device
 
 Run them in order. Status is one of **PASS**, **FAIL**, **NOT RUN** (could not do it) or **N/A** (does not apply to
-this device). Write the reason for every NOT RUN or N/A.
+this device). Write the reason for every NOT RUN or N/A. Run the required paired AT passes in [the accessibility procedure](ACCESSIBILITY_QUALIFICATION.md#6-screen-reader-passes); D01–D20 alone do not qualify AT.
 
 ### D01 · Page loads, identity recorded
 
@@ -515,7 +515,7 @@ Stop the session at once, write down what happened, and tell the owner if:
 5. The app shows a different address than the two under test, or you are redirected while on the Motion export page.
 6. The same check fails twice in a row on the same device. Record both attempts, then move to the next check. Do not
    retry a third time.
-7. A check would need you to change code, settings outside the app and browser, or any deployment.
+7. A check would need you to change code, settings outside the app and browser (except airplane mode in D14 and battery saver in D18 as directed), or any deployment.
 
 At the end of a device run, the **device result** is:
 

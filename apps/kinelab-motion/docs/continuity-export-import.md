@@ -9,8 +9,8 @@ window until the owner pilot (D-M4) passes.
 
 Settings (`kinelab_motion_settings_v2`), sessions (localStorage, max 20), and
 session videos (IndexedDB `kinelab_motion_media_v1`) are origin-scoped.
-`kinelab-motion-preview.pages.dev` serves `/export.html` and its modules on
-the original origin. Other paths use a path-preserving **302** to
+`kinelab-motion-preview.pages.dev` serves `/export.html`, `/export`, `/export-page`
+and the seven export modules on the original origin. Remaining paths use a path-preserving **302** to
 `kinelab-anatomy-preview.pages.dev`. The redirect does not delete Motion-origin
 recordings, but the canonical origin cannot read them. Use the same-origin
 export route in the original browser profile; if it redirects, stop.

@@ -5,7 +5,7 @@
  "source summary": "3 saved sessions on https://d45ff824.kinelab-motion-preview.pages.dev, 1 with video.",
  "source page and modules all same-origin 200, no redirects": true,
  "(legacy, informational) source loaded 8 resources (page + 7 modules)": true,
- "export file": "kinelab-export-20261212-1938.json",
+ "export file": "kinelab-export-20261212-1943.json",
  "export is JSON (no videos)": true,
  "bundle has 3 sessions and no video bytes": true,
  "bundle source origin": true,
@@ -19,6 +19,7 @@
  "re-import status": "Import complete: 0 imported; 3 already present (skipped); 0 invalid (skipped); 0 videos restored.",
  "re-import adds nothing": true,
  "source still has 3 sessions": true,
+ "source IndexedDB still holds the original synthetic video bytes": true,
  "no outbound requests": true,
  "no page errors": true,
  "mode": "legacy-source (Phase 0)"

@@ -612,6 +612,28 @@ function staticImports(sources) {
   return JSON.parse(run.stdout);
 }
 
+// Parse the attribute subset used by the static export document. Reject malformed
+// and duplicate attributes rather than treating an unfamiliar src as inline JS.
+function readExportAttributes(text) {
+  const attrs = new Map();
+  const attr = /\s+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/y;
+  while (text.slice(attr.lastIndex).trim()) {
+    const match = attr.exec(text);
+    assert.ok(match, 'unsupported export-page tag attribute');
+    const key = match[1].toLowerCase();
+    assert.ok(!attrs.has(key), `duplicate export-page attribute: ${key}`);
+    attrs.set(key, match[2] ?? match[3] ?? match[4] ?? '');
+  }
+  return attrs;
+}
+
+test('continuity: export markup recognizes spaced and unquoted script src attributes', () => {
+  assert.equal(readExportAttributes(' type=module src = ./extra.js').get('src'), './extra.js');
+  assert.equal(readExportAttributes(' TYPE = "module" SRC = "./extra.js"').get('src'), './extra.js');
+  assert.equal(readExportAttributes(' type=module data-src="./extra.js"').has('src'), false);
+  assert.throws(() => readExportAttributes(' type=module src='), /unsupported/);
+});
+
 function exportPageClosure() {
   const seen = new Set(['export.html']);
   let frontier = ['export.html'];
@@ -621,14 +643,24 @@ function exportPageClosure() {
       const text = fs.readFileSync(path.join(APP_DIR, rel), 'utf8');
       if (rel.endsWith('.html')) {
         const html = text.replace(/<!--[\s\S]*?-->/g, '');
-        assert.doesNotMatch(html, /<link\b[^>]*\brel=["']?(?:modulepreload|preload|stylesheet|import)\b/i,
-          `${rel}: linked resources would escape the Motion path exception`);
-        for (const [, attrs, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
-          assert.match(attrs, /\btype=["']module["']/i, `${rel}: only module scripts are allowed`);
-          const src = attrs.match(/\bsrc=["']([^"']+)["']/i);
-          if (src) {
-            assert.equal(body.trim(), '', `${rel}: a module script with src must be empty`);
-            units.push({ rel, specs: [src[1]] });
+        const tags = /<(script|link)\b((?:[^"'<>]|"[^"]*"|'[^']*')*)>/gi;
+        const openings = [...html.matchAll(tags)];
+        assert.equal(openings.length, [...html.matchAll(/<(?:script|link)\b/gi)].length,
+          `${rel}: unrecognized script or link tag`);
+        for (const opening of openings) {
+          const [tag, name, markup] = opening;
+          const attrs = readExportAttributes(markup.replace(/\s+\/$/, ''));
+          if (name.toLowerCase() === 'link') {
+            assert.equal(attrs.get('rel'), 'icon', `${rel}: only the inline favicon link is allowed`);
+            assert.equal(attrs.get('href'), 'data:,', `${rel}: no external linked resources`);
+            continue;
+          }
+          assert.equal(attrs.get('type'), 'module', `${rel}: only module scripts are allowed`);
+          const body = html.slice(opening.index + tag.length).match(/^([\s\S]*?)<\/script\s*>/i)?.[1];
+          assert.notEqual(body, undefined, `${rel}: script must have a closing tag`);
+          if (attrs.has('src')) {
+            assert.equal(body?.trim(), '', `${rel}: a module script with src must be empty`);
+            units.push({ rel, specs: [attrs.get('src')] });
           } else {
             units.push({ rel, source: body });
           }

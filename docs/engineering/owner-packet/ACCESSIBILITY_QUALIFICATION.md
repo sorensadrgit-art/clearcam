@@ -100,7 +100,7 @@ to browse.
 
 | Task | What to do | PASS | FAIL |
 | --- | --- | --- | --- |
-| A01 Orientation | Load the page. List headings and landmarks with the screen reader's list feature (NVDA/JAWS: Insert+F7 or H/D keys; VoiceOver: rotor; TalkBack: reading controls). | You find the heading "Make movement visible." (`index.html:46`), "Live canvas" (`:60`), "Joint angles." (`:155`) and "Squat monitor" (`:191`), and the navigation "KineLab modules" (`:26`) and main region. Page title is read (`:9`). | Headings missing, unlabeled regions, or the title is not read. |
+| A01 Orientation | Load the page. List headings and landmarks with the screen reader's list feature (NVDA: Insert+F7 then Headings/Landmarks; JAWS: H for headings, R for regions; VoiceOver: rotor; TalkBack: reading controls). | You find the heading "Make movement visible." (`index.html:46`), "Live canvas" (`:60`), "Joint angles." (`:155`) and "Squat monitor" (`:191`), and the navigation "KineLab modules" (`:26`) and main region. Page title is read (`:9`). | Headings missing, unlabeled regions, or the title is not read. |
 | A02 Buttons and fields | Move through the controls under the video. | Each has a clear name and role: "Start camera", "Stop", "Flip", "Record" buttons (`index.html:106`–`:109`); "Exercise module" and "Tracker model" combo boxes (`:117`–`:130`); "Angle badges" and "Angle arcs" checkboxes (`:138`–`:143`). Stop, Flip and Record are announced as unavailable (dimmed/disabled) before the camera starts. | A control with no name, a wrong role, or a disabled control that is not announced as such. |
 | A03 Settings | Open **SETTINGS**, go through all 5 tabs, change one select and one checkbox, then close with Escape (on touch, use the **Close settings** button, `:379`). | The dialog is announced as "Studio Settings" (`:372`, `:377`); each tab says its name, "tab", and selected or not; each setting reads its name; focus goes back to SETTINGS on close. | Focus escapes behind the dialog, a tab or setting has no name, or focus is lost on close. |
 | A04 Camera denied | Block the camera for the site (`DEVICE_TESTING_CHECKLIST.md` D04), then activate **Start camera**. | "Camera permission denied. Enable camera access in browser settings and retry." is **announced** automatically (status region `index.html:147`; message `src/app.mjs:1201`–`:1203`), without focus being moved. | Nothing is announced, or the message is only visible. |
@@ -150,7 +150,7 @@ Run on DSK-WIN-CHR and DSK-MAC-SAF at least. Unplug or ignore the mouse.
 
 | Task | Steps | PASS | FAIL | WCAG |
 | --- | --- | --- | --- | --- |
-| K01 Tab order | From the address bar, press Tab through the whole page, then Shift+Tab back. | Every control in A02, the header buttons (`index.html:33`–`:38`) and the telemetry toggle (`:158`) are reached in a sensible order; nothing hidden or off screen takes focus. | A control is skipped, focus disappears, or a hidden item takes focus. | 2.1.1, 2.4.3 |
+| K01 Tab order | From the address bar, press Tab through the whole page, then Shift+Tab back. | Every enabled control in A02 (then repeat with LIVE to reach Stop, Flip and Record), the header buttons (`index.html:33`–`:38`) and the telemetry toggle (`:158`) are reached in a sensible order; nothing hidden or off screen takes focus. | A control is skipped, focus disappears, or a hidden item takes focus. | 2.1.1, 2.4.3 |
 | K02 Activate | Use Enter/Space to start the camera, record, stop, and change the exercise with arrow keys. | All work from the keyboard. | Any needs a mouse. | 2.1.1 |
 | K03 No trap | Open and close Settings, the analytics drawer (**Close analytics drawer**, `index.html:238`), Study, and the file picker from Import backup. | You can always leave with Escape, a Close button or Tab. | Focus is stuck. | 2.1.2 |
 | K04 Settings tabs | In Settings, on the tab strip press Left/Right arrows. | Record what happens. Enter on a tab is already tested automatically (section 3); arrow keys are not. | Tabs can only be reached by a long Tab sequence and that is confusing; log as a finding. | 2.1.1, 4.1.2 |
@@ -223,7 +223,7 @@ tester finds audio. Record it if you do.
 
 **Sound-only cues.** Audio Cues are on by default and Voice Coach is optional (`index.html:606`–`:620`). With the
 device muted, check that the same information is on screen: the rep count (`:195`) and form feedback (`:204`).
-PASS if nothing is only heard (1.3.3).
+Supplemental usability check: pass if the essential feedback is also available visually.
 
 **Non-text content (1.1.1).** Check what each screen reader says for:
 

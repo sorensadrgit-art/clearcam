@@ -29,7 +29,7 @@ A real Study pack is rejected unless it carries an educator record with status `
 
 | Item | Fields the educator owns | Code |
 | --- | --- | --- |
-| Structure record | `name`, `aliases`, `system`, `region`, `side` (`left/right/midline/none`), `description`, `function`, `clinicalNote` (optional), `sourceRefs` (≥1), `license` | `catalog.mjs:4-5,117-160` |
+| Structure record | `name`, `aliases`, `system`, `region`, `side` (`left/right/midline/none`), `description`, `function`, `clinicalNote` (optional), `sourceRefs` (≥1); see the separate [rights review](ASSET_LICENSING_INVENTORY.md) for `license` | `catalog.mjs:4-5,117-160` |
 | Route | `label`, ordered `pathIds` (≥2 structures), `limitation`, `sourceRefs`. Always displayed as "Illustrative reference only" | `neuro-schematic.mjs:80-99`; UI text `study-view.mjs:346` |
 | Question | `kind` `identification` (needs a mesh) or `function`; 2–6 choices with distinct labels; `prompt`, `textPrompt` (text alternative), `feedback`. The correct structure's `clinicalNote` is appended as "Learning note" | `quiz-engine.mjs:144-178` (note: `:172`) |
 | Citation | `title`, `credit`, `section`, https `url`, `license` | `study-release.mjs:131-143` |
