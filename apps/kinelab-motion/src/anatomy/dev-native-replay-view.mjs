@@ -110,10 +110,10 @@ export function createDevNativeReplayView({ canvas, stock } = {}) {
       const admission = !allowed(options) ? 'skipped' : !validBaseId(id) ? 'unbound' : null;
       if (current !== owner) return result('stale');
       if (admission) { retire(owner); return result(admission); }
-      const { cooperatingRealm, coordinatingMedia, storage, indexedDB, caches, locks, crypto, videoStore, eventTarget } = stock;
+      const { cooperatingRealm, coordinatingMedia, storage, indexedDB, locks, crypto, videoStore, eventTarget } = stock;
       if (current !== owner) return result('stale');
       const runtime = createDevStockVisualReplay({ localPreview: true, cooperatingRealm, coordinatingMedia,
-        storage, indexedDB, caches, locks, crypto, videoStore, eventTarget,
+        storage, indexedDB, locks, crypto, videoStore, eventTarget,
         onInvalidate: () => { if (owner.runtime) retire(owner); } });
       // Registration can synchronously close this owner before it receives
       // the handle. The constructor's caller owns disposal in that window.
