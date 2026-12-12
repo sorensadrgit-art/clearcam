@@ -30,6 +30,25 @@ Sources: Cloudflare Pages API `GET` requests for both projects and their deploym
 
 T36, real-recording migration, production promotion and every approval gate remain on HOLD. This reconciliation records evidence only.
 
+## Isolated candidate deployment (2026-12-12)
+
+The owner authorized an isolated preview deployment of `e112c662` for hosted checks. It is not a production promotion.
+
+| Field | Value |
+| --- | --- |
+| Source | `e112c662e6c3c2593e53fa284a2c7cfeb1b4a9c4` (development; merge of #78), clean checkout, `commit_dirty=false` |
+| Build | `tools/kinelab-cloud-preview/build.sh`, run twice: identical 144-file manifests, SHA-256 `582a8d8502a9dd05d0230782bd61ec595ac398566d6ae374e5e4d08c5fdfebd8`. The artifact index carries exactly one cloud marker. |
+| Upload | Project-scoped upload token and `wrangler pages project upload` (143 assets, 9 new). The deployment was created through the Cloudflare API with the generated asset manifest and the artifact `_headers`. |
+| Deployment | `1a879512-4af8-4081-8e0a-6ecc08a7520a`, environment `preview`, branch `kinelab-unified-candidate`, status success. |
+| URLs | https://1a879512.kinelab-anatomy-preview.pages.dev and https://kinelab-unified-candidate.kinelab-anatomy-preview.pages.dev |
+| G7 byte check | 143 of 143 served paths byte-identical on both hosts, 0 differing, 0 errors. `index.html` and `export.html` return 308 to `/` and `/export`, and the targets match. |
+| Headers | `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, the artifact `Permissions-Policy` and `X-Robots-Tag: noindex`. |
+| Hosted smoke | Chrome 158 and Edge 158 at 320 px and 1440 px: page and export page load, served cloud marker, no horizontal overflow, header controls in the viewport, Settings dialog opens and closes, no IndexedDB database created at startup, no outbound requests, no page or console errors. Synthetic only; no camera or real data. |
+| Canonical | Unchanged: `8545762b-2793-4167-9553-a0ccb32b90ba` before and after. The canonical alias still differs from the candidate on the same 9 paths. |
+| Rollback | Not applicable. A preview deployment does not move the canonical pointer, and preview deployments are not production rollback targets. |
+
+Production promotion, real-recording migration, T36 and the remaining approval gates stay on HOLD.
+
 ## D1 — KineLab Anatomy Cloud Preview (recovered)
 
 | Field | Value |
