@@ -45,9 +45,18 @@ function presence(factory, name, access) {
       if (!allowed(access)) return 'stale';
       const databases = await factory.databases();
       if (!allowed(access)) return 'stale';
-      if (!Array.isArray(databases) || !databases.every(db => typeof db?.name === 'string' &&
-          Number.isSafeInteger(db.version) && db.version > 0)) return 'unavailable';
-      return databases.some(db => db.name === name) ? 'present' : 'missing';
+      if (!Array.isArray(databases)) return 'unavailable';
+      let found = false;
+      // Check every slot before using the listing as evidence. Array.every()
+      // skips holes, so an incomplete listing could look like an empty one.
+      for (let i = 0; i < databases.length; i++) {
+        if (!Object.hasOwn(databases, i)) return 'unavailable';
+        const db = databases[i];
+        const dbName = db?.name, version = db?.version;
+        if (typeof dbName !== 'string' || !Number.isSafeInteger(version) || version <= 0) return 'unavailable';
+        if (dbName === name) found = true;
+      }
+      return found ? 'present' : 'missing';
     }
     void list().then(finish, () => finish('unavailable'));
   });
@@ -154,7 +163,8 @@ export function createVisualNativeStore(factory, schema) {
       // Listing missing, rejected or malformed (owner decision D-1, option B1):
       // one non-creating probe open. It either returns the existing store,
       // which is then fenced as usual, or a trusted v0 upgrade that this call
-      // aborted, which proves absence and persists nothing. Anything else
+      // aborted. That establishes absence without committing a logical DB or
+      // application data; the browser can retain internal metadata. Anything else
       // (blocked, failed, stale, wrong version) stays fail-closed. Only a
       // create after a proven miss opens a second time.
       connection = await connect(factory, schema, false, access);
