@@ -487,7 +487,9 @@ a { color: inherit; text-decoration: none; }
   .angles { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
   .insight { margin-top: 16px; }
   .symmetry-card { margin-top: 14px; }
+  .tab-content.active { grid-template-columns: minmax(0, 1fr); }
   .setting-row { flex-wrap: wrap; }
+  .setting-row select { max-inline-size: 100%; min-inline-size: min(140px, 100%); }
   .footnote { font-size: 9.5px; padding: 16px 4px; }
 }
 

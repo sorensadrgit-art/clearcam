@@ -143,6 +143,17 @@ class AccessibilityBasicsBrowser(unittest.TestCase):
                 expect(dialog).to_be_hidden()
                 expect(opener).to_be_focused()
 
+    def test_tracking_select_fits_with_larger_native_control_text(self):
+        with self.open_app(320, 640) as page:
+            # Native select intrinsic sizes vary across platforms and fonts.
+            page.add_style_tag(content='.setting-row #cfg-track-model { font: 16px monospace; }')
+            opener = page.locator('#open-settings')
+            self.tab_to(page, opener)
+            page.keyboard.press('Enter')
+            dialog = page.get_by_role('dialog', name='Studio Settings')
+            expect(dialog).to_be_visible()
+            self.check_settings_tab(page, dialog, 'Tracking', 320)
+
     def check_settings_tab(self, page, dialog, name, width):
         tab = dialog.get_by_role('tab', name=name, exact=True)
         self.tab_to(page, tab, backwards=True)
