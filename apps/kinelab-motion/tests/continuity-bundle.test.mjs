@@ -552,6 +552,29 @@ test('continuity: transition doc lists every file export.html transitively impor
   assert.doesNotMatch(html, /getUserMedia|src\/anatomy\/|anatomy-canvas/i);
 });
 
+test('continuity: legacy recovery copy preserves recordings on the original origin', async (t) => {
+  for (const file of ['export.html', 'docs/continuity-export-import.md']) {
+    await t.test(file, () => {
+      const source = fs.readFileSync(path.join(APP_DIR, file), 'utf8');
+      const copy = (file.endsWith('.html') ? source.replace(/<[^>]+>/g, ' ') : source)
+        .replace(/\s+/g, ' ');
+      const unsafeAdvice = /clear site data \/ cached redirects|or (?:try|use) a private window/i;
+      assert.equal(unsafeAdvice.test(copy), false,
+        'must not recommend clearing site data or trying a private window');
+      assert.match(copy, /do not clear site data/i);
+      assert.match(copy, /original browser profile/i);
+      assert.match(copy, /exact origin/i);
+      assert.match(copy, /do not use a private window/i);
+      assert.match(copy, /(?:another|alternate) hostname cannot read/i);
+      assert.match(copy, /if (?:you are|the page) redirected, stop/i);
+      assert.match(copy, /only (?:with|via) an owner-verified same-origin export route/i);
+      if (file.endsWith('.md')) {
+        assert.match(copy, /HOLD[^.!?]*do not (?:deploy|execute)/i);
+      }
+    });
+  }
+});
+
 test('continuity: shared nav keeps Anatomy locked in markup; UI ids wired', () => {
   const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
   assert.match(html, /aria-label="KineLab modules"/);
