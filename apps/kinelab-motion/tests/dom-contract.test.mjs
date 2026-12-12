@@ -3,9 +3,22 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 
 // Resolve relative to this file so the suite passes from any working directory.
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+test('Motion entry module parses before the browser boots it', () => {
+  assert.doesNotThrow(() => execFileSync(process.execPath, ['--check', path.join(APP_DIR, 'src/app.mjs')], { stdio: 'pipe' }));
+});
+
+test('the hidden backup file picker has an accessible name and remains off the tab order', () => {
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  const input = html.match(/<input\b[^>]*\bid="import-bundle-file"[^>]*>/)?.[0];
+  assert.ok(input, 'the backup picker exists');
+  assert.match(input, /\baria-label="Import a KineLab backup"/);
+  assert.match(input, /\shidden(?:\s|\/|>)/);
+});
 
 test('DOM Contract: Every element queried by el() in app.mjs exists in index.html', () => {
   const htmlPath = path.join(APP_DIR, 'index.html');
@@ -41,4 +54,19 @@ test('DOM Contract: Anatomy is a unique hidden, decorative canvas between the li
   assert.match(liveLayers[1], /\shidden(?:\s|>)/);
   assert.match(liveLayers[1], /\saria-hidden="true"/);
   assert.match(css, /#anatomy-canvas\[hidden\]\s*\{\s*display:\s*none\s*;/);
+});
+
+test('DOM Contract: the integrated entry is one document with unique IDs and continuity controls', () => {
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  assert.equal((html.match(/<!doctype html>/gi) ?? []).length, 1);
+  assert.equal((html.match(/<\/head>/gi) ?? []).length, 1);
+  assert.equal((html.match(/<\/html>/gi) ?? []).length, 1);
+  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+  assert.equal(new Set(ids).size, ids.length, 'duplicate DOM IDs');
+  for (const id of ['export-all-btn', 'import-bundle-btn', 'import-bundle-file', 'continuity-status']) {
+    assert.ok(ids.includes(id), 'missing continuity control: ' + id);
+  }
+  // The committed entry stays unmarked; tools/kinelab-cloud-preview/build.sh adds exactly one
+  // cloud marker to the preview artifact (build-policy.test.mjs) and serve.py adds the local one.
+  assert.doesNotMatch(html, /kinelab-anatomy-(?:dev|preview)/);
 });

@@ -84,6 +84,63 @@ export class VideoStore {
     });
   }
 
+  /** Import only: insert without replacing local media or writing to memory. */
+  async saveImportedVideo(sessionId, blob) {
+    if (!sessionId || !blob || this.useMemoryFallback) return false;
+    const db = await this._getDB();
+    if (!db || this.memoryStore.has(sessionId)) return false;
+
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        // Request success is not a commit: the transaction can still abort.
+        tx.oncomplete = () => resolve(true);
+        tx.onabort = () => resolve(false);
+        const req = tx.objectStore(STORE_NAME).add({
+          sessionId,
+          blob,
+          createdAt: Date.now(),
+          mimeType: blob.type,
+          size: blob.size,
+        });
+        req.onerror = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  }
+
+  /** Import retry only: compare committed native bytes, never fallback media. */
+  async matchesCommittedVideo(sessionId, expected) {
+    if (!sessionId || !(expected instanceof Blob) || this.useMemoryFallback || this.memoryStore.has(sessionId)) {
+      return false;
+    }
+    const db = await this._getDB();
+    if (!db) return false;
+    const stored = await new Promise(resolve => {
+      try {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).get(sessionId);
+        tx.oncomplete = () => resolve(req.result?.blob ?? null);
+        tx.onabort = req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+    if (!(stored instanceof Blob) || stored.size !== expected.size || stored.type !== expected.type) return false;
+
+    // Compare exact bytes without allocating two full-size copies of a video.
+    const chunkSize = 1024 * 1024;
+    for (let offset = 0; offset < expected.size; offset += chunkSize) {
+      const end = offset + chunkSize;
+      const [a, b] = await Promise.all([stored.slice(offset, end).arrayBuffer(), expected.slice(offset, end).arrayBuffer()]);
+      const existing = new Uint8Array(a);
+      const incoming = new Uint8Array(b);
+      if (!existing.every((byte, i) => byte === incoming[i])) return false;
+    }
+    return !this.memoryStore.has(sessionId); // replay prefers fallback if one appeared during the read
+  }
+
   async getVideo(sessionId) {
     if (!sessionId) return null;
 

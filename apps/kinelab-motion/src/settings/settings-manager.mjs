@@ -29,12 +29,27 @@ export class SettingsManager {
   }
 
   save() {
-    if (!this.storage) return;
+    this.persist(this.current);
+  }
+
+  persist(next) {
+    if (!this.storage) return false;
     try {
-      this.storage.setItem(STORAGE_KEY, JSON.stringify(this.current));
+      this.storage.setItem(STORAGE_KEY, JSON.stringify(next));
+      return true;
     } catch (err) {
       console.warn('Failed to persist settings:', err);
+      return false;
     }
+  }
+
+  /** Apply a validated backup only after it has been stored successfully. */
+  restoreFromBackup(backup) {
+    const next = validateSettings(backup);
+    if (!this.persist(next)) return false;
+    this.current = next;
+    this.notify();
+    return true;
   }
 
   get() {

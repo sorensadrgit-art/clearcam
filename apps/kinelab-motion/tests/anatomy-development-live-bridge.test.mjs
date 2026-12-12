@@ -59,6 +59,34 @@ test('a fresh pose is not sufficient: the optional surface must own visible pixe
   assert.equal(bridge.ready, false);
 });
 
+test('a no-draw frame never unhides the real canvas, even transiently', async () => {
+  let hidden = true, eligible = false;
+  const changes = [];
+  const canvas = { get hidden() { return hidden; }, set hidden(next) { changes.push(next); hidden = next; } };
+  const bridge = createDevelopmentLiveBridge({
+    canvas, video: {}, clock: () => 110,
+    loadSurface: async () => input => {
+      assert.equal(input.canvas, canvas);
+      return { draw: () => eligible, clear() {}, dispose() {} };
+    },
+  });
+  assert.equal(await bridge.sync(active()), true);
+  bridge.offerBody(sample());
+  bridge.render(110);
+  bridge.render(111);
+  assert.deepEqual(changes, []);
+
+  eligible = true;
+  bridge.render(112);
+  bridge.render(113);
+  assert.deepEqual(changes, [false]);
+  eligible = false;
+  bridge.render(114);
+  bridge.render(115);
+  assert.deepEqual(changes, [false, true]);
+  bridge.dispose();
+});
+
 test('Stop while loading prevents old construction; a newer generation can attach', async () => {
   const first = deferred(), started = deferred();
   let imports = 0, creates = 0;

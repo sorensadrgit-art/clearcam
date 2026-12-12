@@ -33,15 +33,6 @@ function readHands(result, stamp) {
   return Object.freeze(hands);
 }
 
-async function retire(task, closeTask) {
-  try {
-    // Detached cleanup: observing a rejection does not read the public .catch.
-    await Reflect.apply(closeTask, task, []);
-  } catch {
-    // No SDK errors escape after retirement.
-  }
-}
-
 /** Adapt an injected HandLandmarker to one source-frame session; T08 owns frames. */
 export function createHandTracker(runtime, options = {}) {
   let bound = null;
@@ -54,6 +45,10 @@ export function createHandTracker(runtime, options = {}) {
   let closed = false;
   let initPromise = null;
   let resolveInit = null;
+  let initializing = false;
+  let closePromise = null;
+  let resolveClose = null;
+  let closingTask = false;
   let active = null;
   let detecting = false;
   let boundToken = null;
@@ -65,6 +60,25 @@ export function createHandTracker(runtime, options = {}) {
     const resolve = resolveInit;
     resolveInit = null;
     resolve?.(ready);
+  }
+
+  function finishClose() {
+    if (initializing || detecting || closingTask) return;
+    const resolve = resolveClose;
+    resolveClose = null;
+    resolve?.();
+  }
+
+  async function retireTask(task, closeTask) {
+    closingTask = true;
+    try {
+      await Reflect.apply(closeTask, task, []);
+    } catch {
+      // The SDK close has settled; its errors do not escape retirement.
+    } finally {
+      closingTask = false;
+      finishClose();
+    }
   }
 
   async function initialize(config) {
@@ -109,7 +123,9 @@ export function createHandTracker(runtime, options = {}) {
       // Runtime, task access, and terminal construction failures latch unavailable.
     } finally {
       finishInit(active !== null);
-      if (task != null && typeof closeTask === 'function') void retire(task, closeTask);
+      if (task != null && typeof closeTask === 'function') void retireTask(task, closeTask);
+      initializing = false;
+      finishClose();
     }
   }
 
@@ -120,6 +136,7 @@ export function createHandTracker(runtime, options = {}) {
     initPromise = new Promise(resolve => { resolveInit = resolve; });
     const config = bound;
     bound = null;
+    initializing = true;
     void initialize(config);
     return initPromise;
   }
@@ -127,7 +144,7 @@ export function createHandTracker(runtime, options = {}) {
   function releaseTask() {
     const owned = active;
     active = null;
-    if (owned) void retire(owned.task, owned.closeTask);
+    if (owned) void retireTask(owned.task, owned.closeTask);
   }
 
   async function detect(input, timestampMs) {
@@ -173,6 +190,7 @@ export function createHandTracker(runtime, options = {}) {
       detecting = false;
       // Do not settle the borrow or retire the provider while it is still using the frame.
       if (closed) releaseTask();
+      finishClose();
     }
   }
 
@@ -180,13 +198,17 @@ export function createHandTracker(runtime, options = {}) {
     return batches?.get(carrier) ?? null;
   }
 
+  // Fence immediately; the returned promise covers construction, use and task close.
   function close() {
-    if (closed) return;
+    if (closed) return closePromise;
     closed = true;
+    closePromise = new Promise(resolve => { resolveClose = resolve; });
     batches = null;
     bound = null;
     finishInit(false);
     if (!detecting) releaseTask();
+    finishClose();
+    return closePromise;
   }
 
   return { init, detect, handsFor, close };

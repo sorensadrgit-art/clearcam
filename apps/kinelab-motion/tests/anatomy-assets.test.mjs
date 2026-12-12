@@ -812,8 +812,9 @@ test('permanent disposal invalidates all slots and owns late returns without res
   assert.deepEqual(closed, [loaded, late]);
 });
 
-test('reentrant fetch, decode, and cleanup can replace activation without leaking work or assets', async t => {
+test('reentrant fetch, decode, and cleanup can replace activation without leaking work or assets', { timeout: 5000 }, async t => {
   const digests = t.mock.method(globalThis.crypto.subtle, 'digest');
+  const decodeEntered = deferred(), cleanupEntered = deferred();
   let fetches = 0, decodes = 0, fromFetch, fromDecode, fromCleanup;
   const discarded = { discard: true }, fresh = { fresh: true };
   const { loader, paths, closed } = harness({
@@ -826,12 +827,14 @@ test('reentrant fetch, decode, and cleanup can replace activation without leakin
     },
     decode() {
       if (decodes++ !== 0) return fresh;
+      decodeEntered.resolve();
       loader.release(LEFT.id);
       fromDecode = loader.loadPack(LEFT.id);
       return discarded;
     },
     dispose(asset) {
       if (asset === discarded) {
+        cleanupEntered.resolve();
         loader.release(LEFT.id);
         fromCleanup = loader.loadPack(LEFT.id);
       }
@@ -839,8 +842,12 @@ test('reentrant fetch, decode, and cleanup can replace activation without leakin
   });
   await promptlyNull(loader.loadPack(LEFT.id));
   assert.ok(fromFetch);
+  // Native SHA-256 may complete on a later event-loop turn. Start the
+  // cancellation deadline only when the corresponding hook has been entered.
+  await reached(decodeEntered, fromFetch);
   await promptlyNull(fromFetch);
   assert.ok(fromDecode);
+  await reached(cleanupEntered, fromDecode);
   await promptlyNull(fromDecode);
   assert.ok(fromCleanup);
   assert.strictEqual(await fromCleanup, fresh);

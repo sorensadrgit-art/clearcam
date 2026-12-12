@@ -117,6 +117,7 @@ export function createAnatomyAppBridge({
         latest = observation;
         if (quality === 'lost') setHidden(true);
         controller.offerFrame(observation);
+        return observation; // Immutable admission stamp for optional presentation-only metadata.
       } catch (error) {
         if (attempt === current) report(error);
       }
