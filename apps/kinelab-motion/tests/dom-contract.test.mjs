@@ -58,5 +58,7 @@ test('DOM Contract: the integrated entry is one document with unique IDs and con
   for (const id of ['export-all-btn', 'import-bundle-btn', 'import-bundle-file', 'continuity-status']) {
     assert.ok(ids.includes(id), 'missing continuity control: ' + id);
   }
-  assert.equal((html.match(/name="kinelab-anatomy-preview" content="cloud-preview-v1"/g) ?? []).length, 1);
+  // Source is unmarked; the local server and deterministic preview build each add their own marker.
+  // tools/kinelab-cloud-preview/build-policy.test.mjs proves the generated preview has exactly one.
+  assert.doesNotMatch(html, /kinelab-anatomy-(?:dev|preview)/);
 });
