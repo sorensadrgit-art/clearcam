@@ -60,5 +60,7 @@ test('DOM Contract: the integrated entry is one document with unique IDs and con
   }
   // Source is unmarked; the local server and deterministic preview build each add their own marker.
   // tools/kinelab-cloud-preview/build-policy.test.mjs proves the generated preview has exactly one.
+  // The committed entry stays unmarked; tools/kinelab-cloud-preview/build.sh adds exactly one
+  // cloud marker to the preview artifact (build-policy.test.mjs) and serve.py adds the local one.
   assert.doesNotMatch(html, /kinelab-anatomy-(?:dev|preview)/);
 });
