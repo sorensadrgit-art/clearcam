@@ -85,3 +85,36 @@ test('build refuses an existing output directory without deleting any content', 
     assert.equal(readFileSync(sentinel, 'utf8'), 'preserve');
   } finally { rmSync(tmp, {recursive: true, force: true}); }
 });
+
+test('build hardens the export page: no framing, no camera or sensors, site-wide policy detached first', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'kinelab-build-test-'));
+  try {
+    const output = join(tmp, 'artifact');
+    const result = build(output);
+    assert.equal(result.status, 0, result.stderr);
+    const text = readFileSync(join(output, '_headers'), 'utf8');
+    const rules = {};
+    let current = null;
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue;
+      if (!line.startsWith(' ')) { current = line.trim(); rules[current] = []; continue; }
+      rules[current].push(line.trim());
+    }
+    assert.deepEqual(Object.keys(rules), ['/*', '/export', '/export.html']);
+    assert.ok(rules['/*'].includes('Permissions-Policy: camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)'),
+      'the app itself keeps camera=(self)');
+    for (const path of ['/export', '/export.html']) {
+      const r = rules[path];
+      assert.ok(r.indexOf('! Permissions-Policy') === 0, `${path}: the site-wide policy is detached before the override`);
+      assert.ok(r.includes('Permissions-Policy: camera=(), microphone=(), geolocation=(), accelerometer=(), gyroscope=()'), path);
+      const csp = r.find((x) => x.startsWith('Content-Security-Policy: '));
+      assert.ok(csp, `${path}: CSP present`);
+      for (const directive of ["frame-ancestors 'none'", "default-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'none'"]) {
+        assert.ok(csp.includes(directive), `${path}: ${directive}`);
+      }
+      assert.ok(r.includes('X-Frame-Options: DENY'), path);
+    }
+    const manifest = JSON.parse(readFileSync(output + '-manifest.json', 'utf8'));
+    assert.equal(manifest.files._headers, createHash('sha256').update(readFileSync(join(output, '_headers'))).digest('hex'));
+  } finally { rmSync(tmp, {recursive: true, force: true}); }
+});
