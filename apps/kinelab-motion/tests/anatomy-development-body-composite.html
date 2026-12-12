@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Offline Body and Motion render regression</title>
+<link rel="stylesheet" href="../styles.css">
+<link rel="stylesheet" id="dev-style" href="../src/anatomy/dev-preview.css">
+<div class="stage" id="video-stage" style="width:962px;height:542px;max-height:none;margin:0">
+  <div class="follow-layer" id="follow-layer">
+    <video id="camera-video"></video>
+    <canvas id="anatomy-canvas" hidden></canvas>
+    <canvas id="pose-canvas"></canvas>
+  </div>
+</div>
+<pre id="result" data-result="pending">Waiting for probe</pre>
+<script type="module">
+import { createDevelopmentBodySurface } from '../src/anatomy/dev-body-surface.mjs';
+import { createObservation } from '../src/anatomy/observation.mjs';
+import { OverlayRenderer } from '../src/overlays/overlay-renderer.mjs';
+import { DEFAULT_SETTINGS } from '../src/settings/settings-schema.mjs';
+
+const element = id => document.getElementById(id);
+const follow = element('follow-layer');
+const video = element('camera-video'), body = element('anatomy-canvas'), motion = element('pose-canvas');
+const result = element('result');
+const marks = new OverlayRenderer(motion);
+const composite = document.createElement('canvas');
+composite.width = 960;
+composite.height = 540;
+const ctx = composite.getContext('2d', { willReadFrequently: true });
+
+function pixels(x, jointX) {
+  const box = follow.getBoundingClientRect();
+  ctx.fillStyle = getComputedStyle(video).backgroundColor;
+  ctx.fillRect(0, 0, composite.width, composite.height);
+  // Hit-testing supplies the browser's stack for these overlapping boxes. Only
+  // the probe makes the canvases hit-testable; production remains pointer-free.
+  body.style.pointerEvents = motion.style.pointerEvents = 'auto';
+  let topFirst;
+  try {
+    topFirst = document.elementsFromPoint(box.left + x, box.top + 270).filter(el => el === body || el === motion);
+  } finally {
+    body.style.pointerEvents = motion.style.pointerEvents = '';
+  }
+  for (const layer of topFirst.reverse()) {
+    const bounds = layer.getBoundingClientRect();
+    const scale = Math.min(bounds.width / layer.width, bounds.height / layer.height);
+    const w = layer.width * scale, h = layer.height * scale;
+    ctx.drawImage(layer, bounds.left - box.left + (bounds.width - w) / 2,
+      bounds.top - box.top + (bounds.height - h) / 2, w, h);
+  }
+  const pixel = (px, py) => Array.from(ctx.getImageData(px, py, 1, 1).data).slice(0, 3);
+  return { limb: pixel(x, 270), joint: pixel(jointX, 270), jointEdge: pixel(jointX, 273), gutter: pixel(30, 270) };
+}
+
+function distance(a, b) {
+  return a.reduce((sum, channel, i) => sum + Math.abs(channel - b[i]), 0);
+}
+
+try {
+  const devStyle = element('dev-style').sheet;
+  const image = Array(33).fill(null);
+  image[11] = { x: .25, y: .5, z: 0, visibility: 1 };
+  image[13] = { x: .5, y: .5, z: 0, visibility: 1 };
+  const cases = [];
+  for (const [label, width, height, mirrored, x, jointX] of [
+    ['960×540 stationary limb', 960, 540, false, 360, 240],
+    ['mirrored 4:3 in 960×540', 640, 480, true, 570, 660],
+  ]) {
+
+    Object.defineProperties(video, {
+      videoWidth: { configurable: true, value: width }, videoHeight: { configurable: true, value: height },
+    });
+    video.style.transform = mirrored ? 'scaleX(-1)' : '';
+    motion.width = width;
+    motion.height = height;
+    marks.render({ landmarks: image }, { ...DEFAULT_SETTINGS.overlays, mirrored });
+
+    body.hidden = true;
+    devStyle.disabled = true;
+    const ordinary = pixels(x, jointX);
+    devStyle.disabled = false;
+    const off = pixels(x, jointX);
+    const before = JSON.stringify(follow.getBoundingClientRect());
+
+    const observation = createObservation({ sessionToken: 1, frameId: 1, timeMs: 100, source: 'body',
+      width, height, quality: 'good', landmarks: { image, world: null } });
+    const surface = createDevelopmentBodySurface({ canvas: body, video, sessionToken: 1, clock: () => 0,
+      readOptions: () => ({ body: true, torso: true, muscles: false }) });
+    body.hidden = !surface.draw({ observations: [observation], nowMs: 100,
+      config: { ...DEFAULT_SETTINGS.anatomy, enabled: true, mode: 'anatomy' } });
+    const on = pixels(x, jointX);
+    const limbDelta = distance(off.limb, on.limb), jointDelta = distance(off.joint, on.joint);
+    const checks = {
+      bodyPainted: !body.hidden,
+      stockLimbAndJointPainted: distance(off.limb, off.gutter) > 100 && distance(off.joint, off.gutter) > 100,
+      distinguishableLimb: limbDelta >= 25,
+      distinguishableJoint: jointDelta >= 50,
+      stockJointEdgeRetained: distance(off.jointEdge, off.gutter) > 60 && distance(off.jointEdge, on.jointEdge) === 0,
+      clearGutter: distance(off.gutter, on.gutter) === 0,
+      ordinaryUnaffected: JSON.stringify(ordinary) === JSON.stringify(off),
+      stableLayout: before === JSON.stringify(follow.getBoundingClientRect()),
+    };
+    cases.push({ label, checks, limbDelta, jointDelta, off, on });
+    surface.dispose();
+  }
+  result.dataset.result = cases.every(row => Object.values(row.checks).every(Boolean)) ? 'pass' : 'fail';
+  result.textContent = JSON.stringify(cases);
+} catch (error) {
+  result.dataset.result = 'error';
+  result.textContent = String(error?.stack ?? error);
+}
+</script>
+</html>

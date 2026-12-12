@@ -1,0 +1,2116 @@
+{
+ "/": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/EXPORT.HTML": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/EXPORT.HTML",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/Export": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/Export",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/_headers": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/_headers",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/_redirects": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/_redirects",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/a/b/c?q=1": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/a/b/c?q=1",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/assets/anatomy/CREDITS.md": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/assets/anatomy/CREDITS.md",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/assets/anatomy/manifest.json": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/assets/anatomy/manifest.json",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/assets/x": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/assets/x",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/deep/a.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/deep/a.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/export": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "cache-control": "no-cache",
+   "content-type": "text/html; charset=utf-8",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": "6832aab329a35780",
+  "status": 200
+ },
+ "/export-page": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "cache-control": "no-cache",
+   "content-type": "text/html; charset=utf-8",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": "6832aab329a35780",
+  "status": 200
+ },
+ "/export-page/": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/export-page/",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/export.htm": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/export.htm",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/export.html": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "cache-control": "no-cache",
+   "content-type": "text/html; charset=utf-8",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": "6832aab329a35780",
+  "status": 200
+ },
+ "/export.html/": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/export.html/",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/export.html?x=1": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "cache-control": "no-cache",
+   "content-type": "text/html; charset=utf-8",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": "6832aab329a35780",
+  "status": 200
+ },
+ "/export/": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/export/",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/favicon.ico": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/favicon.ico",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/foo.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/foo.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/index": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/index",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/index.html": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "cache-control": "no-cache",
+   "content-security-policy": "frame-ancestors 'none'",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/index.html",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/robots.txt": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/robots.txt",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/sessions/x": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/sessions/x",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/anatomy-session-store.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/anatomy-session-store.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/anatomy-ui.css": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/anatomy-ui.css",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/anatomy-ui.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/anatomy-ui.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/app-bridge.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/app-bridge.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/asset-loader.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/asset-loader.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/body-rig.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/body-rig.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/calibration.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/calibration.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/catalog.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/catalog.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/controller.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/controller.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-body-chain-display.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-body-chain-display.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-body-surface.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-body-surface.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-detached-mixed-budget.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-detached-mixed-budget.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-educational-muscle-overlays.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-educational-muscle-overlays.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-face-pose-lease.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-face-pose-lease.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-fixture-controls.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-fixture-controls.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-fixture-fingertip-lens.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-fixture-fingertip-lens.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-fixture-fit.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-fixture-fit.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-fixture-hand-placement.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-fixture-hand-placement.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-fixture-head-layers.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-fixture-head-layers.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-fixture-head-placement.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-fixture-head-placement.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-fixture-jaw.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-fixture-jaw.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-fixture-reveal.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-fixture-reveal.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-fixture-scene.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-fixture-scene.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-hand-pose-lease.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-hand-pose-lease.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-head-layer-display.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-head-layer-display.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-live-bridge.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-live-bridge.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-native-replay-view.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-native-replay-view.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-optional-vision-scheduler.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-optional-vision-scheduler.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-preview.css": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-preview.css",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-preview.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-preview.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-privacy-controls.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-privacy-controls.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-qualified-controls.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-qualified-controls.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-qualified-fingertip-lens.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-qualified-fingertip-lens.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-qualified-reveal.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-qualified-reveal.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-recording-authority.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-recording-authority.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-replay-runtime.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-replay-runtime.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-replay-timeline.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-replay-timeline.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-replay-view.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-replay-view.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-runtime-timing.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-runtime-timing.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-stock-visual-authority.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-stock-visual-authority.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-stock-visual-base.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-stock-visual-base.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-stock-visual-db.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-stock-visual-db.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-stock-visual-replay.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-stock-visual-replay.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-study-interlock.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-study-interlock.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-study-panel.css": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-study-panel.css",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-study-panel.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-study-panel.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/dev-visual-db.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/dev-visual-db.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/educational-overlays.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/educational-overlays.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/face-tracker.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/face-tracker.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/fingertip-lens.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/fingertip-lens.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/hand-rig.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/hand-rig.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/hand-tracker.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/hand-tracker.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/head-layers.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/head-layers.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/head-rig.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/head-rig.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/inference-scheduler.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/inference-scheduler.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/labels.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/labels.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/neuro-schematic.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/neuro-schematic.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/observation.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/observation.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/optional-budget.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/optional-budget.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/optional-vision-owner.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/optional-vision-owner.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/pose-input-broker.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/pose-input-broker.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/preview-gate.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/preview-gate.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/projection.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/projection.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/qualified-binding.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/qualified-binding.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/qualified-live-scene.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/qualified-live-scene.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/qualified-placement.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/qualified-placement.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/qualified-resources.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/qualified-resources.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/quiz-engine.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/quiz-engine.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/renderer.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/renderer.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/reveal-material.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/reveal-material.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/select-visual-frame.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/select-visual-frame.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/study-content-fields.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/study-content-fields.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/study-cue.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/study-cue.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/study-release.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/study-release.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/study-view.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/study-view.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/subject-association.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/subject-association.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/visual-frame.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/visual-frame.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/anatomy/x.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/anatomy/x.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/app": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/app",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/app.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/app.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/biomechanics/angle-calculations.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/biomechanics/angle-calculations.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/biomechanics/angle-convention.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/biomechanics/angle-convention.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/biomechanics/angle-reliability.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/biomechanics/angle-reliability.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/biomechanics/frame-angles.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/biomechanics/frame-angles.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/biomechanics/landmark-indices.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/biomechanics/landmark-indices.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/biomechanics/symmetry-analyzer.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/biomechanics/symmetry-analyzer.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/biomechanics/view-orientation.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/biomechanics/view-orientation.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/exercises/balance-exercise.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/exercises/balance-exercise.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/exercises/exercise-base.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/exercises/exercise-base.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/exercises/exercise-registry.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/exercises/exercise-registry.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/exercises/lunge-exercise.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/exercises/lunge-exercise.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/exercises/rep-analysis.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/exercises/rep-analysis.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/exercises/shoulder-abduction-exercise.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/exercises/shoulder-abduction-exercise.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/exercises/shoulder-flexion-exercise.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/exercises/shoulder-flexion-exercise.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/exercises/sit-to-stand-exercise.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/exercises/sit-to-stand-exercise.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/exercises/squat-exercise.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/exercises/squat-exercise.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/filters/kinematic-filter.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/filters/kinematic-filter.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/filters/one-euro-filter.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/filters/one-euro-filter.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/filters/outlier-filter.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/filters/outlier-filter.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/filters/pose-filter.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/filters/pose-filter.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/filters/pose-interpolator.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/filters/pose-interpolator.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/filters/world-pose-filter.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/filters/world-pose-filter.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/filters/zero-phase.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/filters/zero-phase.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/integrations/audio-cues.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/integrations/audio-cues.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/integrations/extension-contracts.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/integrations/extension-contracts.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/integrations/movement-challenge.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/integrations/movement-challenge.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/overlays/angle-arc-renderer.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/overlays/angle-arc-renderer.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/overlays/direction-indicators.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/overlays/direction-indicators.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/overlays/ghost-renderer.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/overlays/ghost-renderer.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/overlays/motion-trails.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/overlays/motion-trails.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/overlays/overlay-renderer.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/overlays/overlay-renderer.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/overlays/skeleton-renderer.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/overlays/skeleton-renderer.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/pose-math.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/pose-math.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/sessions/": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/sessions/",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/sessions/chart-renderer.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/sessions/chart-renderer.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/sessions/continuity-bundle.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "cache-control": "public, max-age=0, must-revalidate",
+   "content-type": "text/javascript; charset=utf-8",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": "887564b1a23e4385",
+  "status": 200
+ },
+ "/src/sessions/continuity-export-page.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "cache-control": "public, max-age=0, must-revalidate",
+   "content-type": "text/javascript; charset=utf-8",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": "17ccae30e48866f6",
+  "status": 200
+ },
+ "/src/sessions/export-helpers.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "cache-control": "public, max-age=0, must-revalidate",
+   "content-type": "text/javascript; charset=utf-8",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": "7dd974f8347efde6",
+  "status": 200
+ },
+ "/src/sessions/nope.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/sessions/nope.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/sessions/offline-analysis.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/sessions/offline-analysis.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/sessions/session-compare.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/sessions/session-compare.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/sessions/session-recorder.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/sessions/session-recorder.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/sessions/session-storage.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "cache-control": "public, max-age=0, must-revalidate",
+   "content-type": "text/javascript; charset=utf-8",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": "fe74cfa6a27e12ed",
+  "status": 200
+ },
+ "/src/sessions/session-storage.mjs?v=2": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "cache-control": "public, max-age=0, must-revalidate",
+   "content-type": "text/javascript; charset=utf-8",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": "fe74cfa6a27e12ed",
+  "status": 200
+ },
+ "/src/sessions/timeline-player.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/sessions/timeline-player.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/sessions/video-store.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "cache-control": "public, max-age=0, must-revalidate",
+   "content-type": "text/javascript; charset=utf-8",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": "e34f626b718f96da",
+  "status": 200
+ },
+ "/src/sessions/zip-store": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/sessions/zip-store",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/sessions/zip-store.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "cache-control": "public, max-age=0, must-revalidate",
+   "content-type": "text/javascript; charset=utf-8",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": "9169bca5864b75ae",
+  "status": 200
+ },
+ "/src/settings/settings-manager.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/settings/settings-manager.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/settings/settings-schema.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "cache-control": "public, max-age=0, must-revalidate",
+   "content-type": "text/javascript; charset=utf-8",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": "c17a8c550a491ee3",
+  "status": 200
+ },
+ "/src/tracking/adaptive-controller.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/tracking/adaptive-controller.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/tracking/auto-frame.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/tracking/auto-frame.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/tracking/device-level.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/tracking/device-level.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/tracking/device-profile.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/tracking/device-profile.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/tracking/frame-clock.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/tracking/frame-clock.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/tracking/framing-assistant.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/tracking/framing-assistant.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/tracking/mediapipe-runner.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/tracking/mediapipe-runner.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/tracking/performance-monitor.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/tracking/performance-monitor.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/tracking/worker-bridge.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/tracking/worker-bridge.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/validation/agreement.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/validation/agreement.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/validation/align.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/validation/align.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/validation/compare.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/validation/compare.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/validation/reference-io.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/validation/reference-io.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/validation/stats.mjs": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/javascript; charset=utf-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/validation/stats.mjs",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/src/x.js": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/src/x.js",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/styles": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/styles",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/styles.css": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/styles.css",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/x.css": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/x.css",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/x.html": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/x.html",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/x.js": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/x.js",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ },
+ "/x.json": {
+  "headers": {
+   "access-control-allow-origin": "*",
+   "content-type": "text/plain;charset=UTF-8",
+   "location": "https://kinelab-anatomy-preview.pages.dev/x.json",
+   "permissions-policy": "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)",
+   "referrer-policy": "no-referrer",
+   "x-content-type-options": "nosniff"
+  },
+  "sha": null,
+  "status": 302
+ }
+}

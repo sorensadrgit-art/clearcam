@@ -9,6 +9,15 @@ export const BODY_SEGMENTS = Object.freeze([
   ['left-shank', 25, 27, 0.41], ['right-shank', 26, 28, 0.44],
 ].map(([id, from, to, bindLength]) => Object.freeze({ id, from, to, bindLength })));
 
+// Schematic teaching hierarchy only. Replay v1 still consumes BODY_SEGMENTS.
+export const BODY_CHAIN = Object.freeze([
+  ['pelvis', null, 23, 24], ['left-thigh', 'pelvis', 23, 25], ['left-shank', 'left-thigh', 25, 27],
+  ['right-thigh', 'pelvis', 24, 26], ['right-shank', 'right-thigh', 26, 28],
+  ['shoulder-girdle', null, 11, 12], ['left-upper-arm', 'shoulder-girdle', 11, 13],
+  ['left-forearm', 'left-upper-arm', 13, 15], ['right-upper-arm', 'shoulder-girdle', 12, 14],
+  ['right-forearm', 'right-upper-arm', 14, 16],
+].map(([id, parentId, from, to]) => Object.freeze({ id, parentId, from, to })));
+
 const shoulders = Object.freeze([11, 12]);
 const hips = Object.freeze([23, 24]);
 // View-only teaching marks. The centerline is a midpoint connector, not the spine
@@ -19,6 +28,12 @@ export const TORSO_REFERENCE = Object.freeze([
   Object.freeze({ id: 'trunk-centerline', from: shoulders, to: hips }),
 ]);
 
+export const CENTRAL_MUSCLE_REGIONS = Object.freeze([
+  TORSO_REFERENCE[2],
+  Object.freeze({ id: 'left-hip-region', from: hips, to: 23 }),
+  Object.freeze({ id: 'right-hip-region', from: hips, to: 24 }),
+]);
+
 const LANDMARK_COUNT = 33;
 const MIN_CONFIDENCE = 0.5;
 const MIN_WORLD_SPAN = 1e-8;
@@ -27,9 +42,10 @@ const reliable = point => point != null && (point.visibility ?? 1) >= MIN_CONFID
 const inFrame = ({ x, y }) => x >= 0 && x <= 1 && y >= 0 && y <= 1;
 const visibleImagePoint = point => reliable(point) && inFrame(point) ? point : null;
 
-function imageEndpoint(points, endpoint) {
-  if (endpoint !== shoulders && endpoint !== hips) return visibleImagePoint(points[endpoint]);
-  const a = visibleImagePoint(points[endpoint[0]]), b = visibleImagePoint(points[endpoint[1]]);
+function endpointPoint(points, endpoint, predicate) {
+  const read = (index) => predicate(points[index]) ? points[index] : null;
+  if (endpoint !== shoulders && endpoint !== hips) return read(endpoint);
+  const a = read(endpoint[0]), b = read(endpoint[1]);
   return a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: a.z / 2 + b.z / 2 } : null;
 }
 
@@ -37,15 +53,15 @@ function imageEndpoint(points, endpoint) {
 export function readBodyImageSegment(observation, { from, to }) {
   const points = observation.landmarks.image;
   if (points.length !== LANDMARK_COUNT) return null;
-  const a = imageEndpoint(points, from), b = imageEndpoint(points, to);
+  const a = endpointPoint(points, from, visibleImagePoint), b = endpointPoint(points, to, visibleImagePoint);
   return a && b && (a.x !== b.x || a.y !== b.y) ? [a, b] : null;
 }
 
 function readWorldSegment(observation, { from, to }) {
   const points = observation.landmarks.world;
   if (points?.length !== LANDMARK_COUNT) return null;
-  const a = points[from], b = points[to];
-  if (!reliable(a) || !reliable(b)) return null;
+  const a = endpointPoint(points, from, reliable), b = endpointPoint(points, to, reliable);
+  if (!a || !b) return null;
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
   const span = Math.hypot(dx, dy, dz);
   return Number.isFinite(span) && span >= MIN_WORLD_SPAN ? { a, dx, dy, dz, span } : null;
@@ -74,6 +90,24 @@ export function solveBodyRig(observation, { sessionToken, nowMs } = {}) {
     const { a, dx, dy, dz, span } = endpoints;
     return {
       id, visible: true, bindLength, origin: { x: a.x, y: a.y, z: a.z },
+      rotation: swingFromX(dx / span, dy / span, dz / span),
+    };
+  });
+}
+
+export function solveBodyChain(observation, { sessionToken, nowMs } = {}) {
+  const admitted = isCurrentObservation(observation, { sessionToken, nowMs }) &&
+    observation.source === 'body' && observation.quality !== 'lost';
+  const visible = new Set();
+  return BODY_CHAIN.map(node => {
+    const { id, parentId } = node;
+    const endpoints = admitted && (parentId === null || visible.has(parentId))
+      ? readWorldSegment(observation, node) : null;
+    if (!endpoints) return { id, parentId, visible: false };
+    visible.add(id);
+    const { a, dx, dy, dz, span } = endpoints;
+    return {
+      id, parentId, visible: true, origin: { x: a.x, y: a.y, z: a.z },
       rotation: swingFromX(dx / span, dy / span, dz / span),
     };
   });

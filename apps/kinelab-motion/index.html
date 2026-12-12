@@ -23,6 +23,11 @@
         </span>
         <span class="brand-name">KINE<span>LAB</span><small> / MOTION 2.0</small></span>
       </a>
+      <nav class="module-nav" aria-label="KineLab modules">
+        <a class="module-nav-item active" href="./" aria-current="page">Motion</a>
+        <button type="button" id="module-nav-anatomy" class="module-nav-item" disabled
+                title="Anatomy is a gated preview and is not enabled on this address">Anatomy <span aria-hidden="true">🔒</span></button>
+      </nav>
       <div class="header-meta">
         <span class="local-pill"><span class="local-dot"></span>LOCAL PROCESSING</span>
         <button type="button" id="open-recordings" class="meta-button" title="Open recorded motion sessions">
@@ -338,6 +343,24 @@
             <div id="compare-result" class="subtle-text" role="status">Pick two saved sessions to see measured deltas for the selected joint.</div>
           </div>
 
+          <div class="analytics-actions continuity-actions" aria-label="Back up or restore all sessions">
+            <div class="continuity-banner" id="continuity-banner">
+              <span>Sessions/settings from another KineLab address don't carry over.
+                Export all here, or import a backup exported from the old address
+                (<code>/export.html</code> there). Files stay on this device; nothing is uploaded.
+                Anatomy development replay data is not included.</span>
+              <button type="button" id="continuity-banner-dismiss" class="btn btn-ghost">Dismiss</button>
+            </div>
+            <div class="action-group">
+              <button type="button" id="export-all-btn" class="btn btn-ghost">Export all</button>
+              <label><input type="checkbox" id="export-all-videos" checked /> Include videos (zip)</label>
+              <button type="button" id="import-bundle-btn" class="btn btn-ghost">Import backup…</button>
+              <input type="file" id="import-bundle-file" accept=".json,.zip,application/json,application/zip" hidden />
+              <label><input type="checkbox" id="import-bundle-settings" /> Also restore settings</label>
+            </div>
+            <div id="continuity-status" class="subtle-text" role="status"></div>
+          </div>
+
           <!-- Session List -->
           <div class="saved-sessions-list" id="saved-sessions-list">
             <!-- Dynamically populated -->
@@ -622,6 +645,12 @@
                 </div>
                 <div class="button-group">
                   <button type="button" id="clear-all-sessions-btn" class="btn btn-danger">Clear All Data</button>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-name">Back up or restore</span>
+                  <span class="setting-desc">Export all sessions/settings/videos, or import a backup from another KineLab address, in the Sessions panel. Export before clearing data.</span>
                 </div>
               </div>
 

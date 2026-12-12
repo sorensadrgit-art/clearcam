@@ -1,0 +1,29 @@
+# Study T25–T28 fix round 1: independent re-review
+
+**Spec verdict: REQUEST CHANGES for the fixture-enabled software.** All three original P2 failure modes are addressed, but the new atlas lens can make a previously admitted visual practical reject its entire pack. This is not a sign-off on formal T25–T28 acceptance.
+
+**Code-quality verdict: REQUEST CHANGES.** One new, independently reproduced P2: practical admission now depends on the atlas home fit, which fits vertices but not the practical's enclosing circle.
+
+Reviewed `34e579123f57f1d2d7d22fec19f097a8a8a6ab43..4cc0e91d41b409ec5a9f652bb830ccd5e1ee4a0a`. Verified ten modified paths, clean `git diff --check`, and the supplied package SHA-256 `75034fdfb2e65504dea544614a592bdc33318dd5db347b2e8742e75d65bb54f6` against both the file and `git diff --no-ext-diff --binary --unified=10` for that range. Paths below are relative to `apps/kinelab-motion/`.
+
+## Original P2 findings
+
+| Finding | Verdict | Source and evidence |
+|---|---|---|
+| T27: Off-origin atlas opened blank | **ADDRESSED** | `src/anatomy/neuro-schematic.mjs:227–275,299–308` computes one fixed center and lens for admitted geometry, fits the mesh vertices and route centers at home, and leaves the fictional demo on the original origin/lens. `src/anatomy/study-view.mjs:9–14,47–85` keeps the existing single-selection fit, layer filtering, orbit and zoom; Home/Reset update only the orbit fields. `tests/anatomy-development-study-panel.test.mjs:248–291` exercises opening, off-origin route/facet bounds, orbit, deliberate zoom clipping, and Reset/Home with selection/layer retained. |
+| T28: Overlap could hide both the target and ring | **ADDRESSED** for an admitted visual item; see the separate admission regression below. | `src/anatomy/quiz-engine.mjs:175–203` opts released visuals into the overlay without changing grading. `src/anatomy/study-view.mjs:133–165` draws all context in one dimmed group and appends the actual target facets and dashed ring last at full opacity. `src/anatomy/dev-study-panel.mjs:68–99,111–129` uses the same graded item with or without the figure. The browser witness (`tests/test_anatomy_study_release_browser.py:147–218`) checks rendered pixels, not SVG presence: implementer Chrome/Edge receipts show 137/36 target pixels and 87/50 ring pixels, versus zero for both with the overlay disabled. Both cue modes score `1 of 1 correct`. |
+| T25/T28: Canonically equivalent names and aliases | **ADDRESSED** | `src/anatomy/study-content-fields.mjs:9–11`, `src/anatomy/catalog.mjs:130–145,194–218`, and `src/anatomy/quiz-engine.mjs:160–170` share an NFC/case comparison for lookup and duplicate checks. Authored labels, IDs and references remain unchanged; `study-release.mjs:58–75,140–161` still hashes the exact bytes before parsing and checks all existing review/ref prerequisites. `tests/anatomy-study-release.test.mjs:51–74,110,131–134` covers composed/decomposed lookup, duplicate rejection, original text and IDs, and equal-length canonical byte substitution failing the old pin. The comparison is NFC, not general visual homoglyph detection. |
+
+## New finding
+
+**P2 — An otherwise valid tall/asymmetric visual target now rejects its entire pack.** `src/anatomy/neuro-schematic.mjs:239–258,319–328`; `src/anatomy/quiz-engine.mjs:146–159`; `src/anatomy/study-release.mjs:158–161`. The new fit bounds vertices about the atlas center, but the marker is centered on the target's vertex mean, with a radius to its farthest projected vertex plus padding. Keeping all the vertices on screen therefore does not keep the entire circle on screen. `cueMeshes` rejects the target, and one such item makes the atlas and the text practical unavailable too.
+
+I passed the same pinned synthetic bytes to both commit versions in an offline, in-memory Node witness. I replaced only the two fixture solids' vertices (original triangle topology), kept one identification item, and adjusted its synthetic text cue. The target vertices were `[[-.13,-.95,.08],[.13,-.95,.08],[0,.95,.08],[0,-.9,-.10]]`; the context vertices were `[[-.39,-.10,.08],[-.17,-.10,.08],[-.28,.10,.08],[-.28,0,-.09]]`. The old commit **admitted** it: ring Y `142.67–334.86`. The fix returned **unavailable**: target faces still fit at Y `39.01–380.99`, but the ring spans Y `31.01–554.79` in the same `420`-high viewBox. That is a change in acceptance for identical bytes, not an inventory or permission change.
+
+**Expected:** Use a ring-safe practical frame (or a cue sized to fit) for both validation and rendering, while keeping the separate atlas home fit and the foreground overlay. Add a regression case where an asymmetric target's vertices fit but its initial ring does not; require admission, a visible in-bounds target/ring, and identical visual/text grading. Do not weaken byte, review, or reference checks.
+
+## Deferred items and verification limits
+
+- Original P3s remain open and outside this fix: item-specific mesh/route/practical attribution and a content-specific unavailable message in the parent dialog. A bundled-content error still fails closed with camera-oriented recovery copy. Keep the default inventory empty; fixture review IDs are not approvals or rights clearance.
+- Educator review (including equivalence of visual/text cues), rights clearance for exact real release bytes, physical desktop/phone camera and touch acceptance, and screen-reader/AT qualification remain pending. Emulated touch and synthetic approvals do not satisfy those gates.
+- I inspected the implementer's four focused Node passes and both 4/4 browser receipts, including the overlay-disabled negatives. My only runtime check was the uncovered admission regression above. I did not rerun full integration, open a browser profile, access the network or camera, or modify code or admission configuration.
