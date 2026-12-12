@@ -6,12 +6,12 @@ Single authoritative record of what is deployed, from which source, and how to r
 
 | Origin | Observed artifact | Continuity evidence and limitation |
 | --- | --- | --- |
-| `kinelab-anatomy-preview.pages.dev` | Cloudflare `8545762b-2793-4167-9553-a0ccb32b90ba`, reported revision `24f1455`, resolved Git commit `24f1455be37219daaddf9a36553a13c2a660dbe2` | 143/143 served files match the reconstructed artifact on the alias and immutable hostname: raw Git bytes except `index.html`, which is LF-normalized and stamped with the documented cloud marker. `/export.html` redirects to `/export` on the same origin. This is the previous importer, which can evict existing recordings. |
+| `kinelab-anatomy-preview.pages.dev` | **Superseded 2026-12-12T15:49Z by `bc240c7d…`** (see the [promotion record](#production-promotion-and-rollback-rehearsal-2026-12-12)). Previously: Cloudflare `8545762b-2793-4167-9553-a0ccb32b90ba`, reported revision `24f1455`, resolved Git commit `24f1455be37219daaddf9a36553a13c2a660dbe2` | 143/143 served files match the reconstructed artifact on the alias and immutable hostname: raw Git bytes except `index.html`, which is LF-normalized and stamped with the documented cloud marker. `/export.html` redirects to `/export` on the same origin. This is the previous importer, which can evict existing recordings. |
 | `kinelab-motion-preview.pages.dev` | Cloudflare `d45ff824-ffb7-4fb7-ab9e-340b23fa6ba2`, reported revision `24f1455` | Root and sampled deep paths use 302 to Anatomy. `/export.html` and its seven direct/transitive modules respond on Motion itself with the expected bytes. The behavior is consistent with deployment-scoped redirects/rewrites; exact rule text and what a profile with a cached 301 experiences are not verified. |
 | `6b8b07e7.kinelab-motion-preview.pages.dev` | Historical Cloudflare `6b8b07e7-ee9e-4514-b3b2-ec957998e2ab` | Serves the older studio; the export route resolves to root HTML, not a real exporter. Its storage is separate from the Motion apex. Preserve it. |
 | `cam-tracker.onrender.com` | Older studio; provider deployment and billing not verified | `/export.html` returns 404. Preserve this independent origin until its own continuity path is verified. Vercel account/project usage and actual spend across all providers remain unverified. |
 
-Both live export pages still contain unsafe old advice. **Do not clear site data, use a private window, substitute a hostname, or start a real migration with the current importer.** Retain the original browser profile and any trusted existing ZIP. If redirected, stop without modifying storage. No provider changes, real recordings, or credential handling were part of this audit.
+*Update 2026-12-12:* the Anatomy origin now serves the reviewed export page and non-evicting importer; the legacy Motion origin `d45ff824…` still serves the old export page. *As recorded before the promotion:* both live export pages still contain unsafe old advice. **Do not clear site data, use a private window, substitute a hostname, or start a real migration with the current importer.** Retain the original browser profile and any trusted existing ZIP. If redirected, stop without modifying storage. No provider changes, real recordings, or credential handling were part of this audit.
 
 The approved historical Pages deployment `112f6cc7-3c32-4ec2-aea5-12b296d680a6` still matched two independently built manifests (139/139 served files) from `d22b424ff68cb5b097bbc618e8f776f472bed8ed`. It is not the current alias and is not automatic rollback authorization. The rehearsal below is historical evidence only; a new isolated candidate needs its own rollback source, target and operator confirmed before promotion. No legacy origin is approved for retirement.
 
@@ -48,6 +48,26 @@ The owner authorized an isolated preview deployment of `e112c662` for hosted che
 | Rollback | Not applicable. A preview deployment does not move the canonical pointer, and preview deployments are not production rollback targets. |
 
 Production promotion, real-recording migration, T36 and the remaining approval gates stay on HOLD.
+
+## Production promotion and rollback rehearsal (2026-12-12)
+
+The owner authorized promoting the 1a879512 build to the live site, with a rehearsed rollback to `8545762b`. The authorization was given in the Hermes session on 2026-12-12.
+
+| Field | Value |
+| --- | --- |
+| Operator | Hermes agent acting for the owner through the Cloudflare API session. No API token was stored. |
+| Source | `e112c662e6c3c2593e53fa284a2c7cfeb1b4a9c4`, the same build as preview `1a879512…` (manifest SHA-256 `582a8d8502a9dd05d0230782bd61ec595ac398566d6ae374e5e4d08c5fdfebd8`). Development has since advanced to `07eccea9…`; its only post-`e112c662` change to app code is the duplicate `.topbar` removal from #79, so it is not deployed. |
+| Method | `POST /pages/projects/kinelab-anatomy-preview/deployments` on the production branch `anatomy-cloud-preview`. It used the asset map read from the `1a879512` deployment API record (143 entries, not retyped) and the artifact `_headers`. |
+| Deployment | `bc240c7d-139e-4b22-b8a9-1018c6f44457`, production, success. The file map is identical to `1a879512`. The canonical pointer moved from `8545762b-2793-4167-9553-a0ccb32b90ba` to `bc240c7d…` at 2026-12-12T15:49Z. |
+| Byte check | Apex and https://bc240c7d.kinelab-anatomy-preview.pages.dev: 143 of 143 byte-identical to the rebuild, 0 errors. |
+| Hosted smoke | Chrome 158 and Edge 158 at 320 px and 1440 px on the apex: no outbound requests, no page or console errors, and no IndexedDB created at startup. The export page warns users to preserve site data. |
+| Rollback safety | All IndexedDB names and versions match between `8545762b` and `bc240c7d`; the stock visual database is version 1 in both. Rolling back therefore never meets a newer schema. |
+| Rollback rehearsal | `POST …/deployments/8545762b…/rollback`: the API returned in 403 ms and the pointer was confirmed at 621 ms. The apex first served `8545762b` at +1.2 s; two later polls still saw the new build during edge propagation. Afterwards the apex matched the `8545762b` host on 143 of 143 paths. |
+| Roll-forward | `POST …/deployments/bc240c7d…/rollback`: the pointer was confirmed at 789 ms. The apex served `bc240c7d` at +1.5 s with 0 reversions in 44 polls, and 143/143 paths matched the rebuild. Across the whole rehearsal there were 0 HTTP errors in 210 apex polls. |
+| Rollback reference | `8545762b-2793-4167-9553-a0ccb32b90ba`, a successful production deployment, using the same endpoint. Do not delete it. |
+| Abort criteria | Roll back to `8545762b…` if the apex byte check reports any differing or erroring path, if a hosted smoke check fails, or if any report shows a saved session or recording no longer listed after loading the new build. |
+
+Unchanged: `main`, DNS, the legacy `kinelab-motion-preview` project (`d45ff824…` still redirects to this origin and serves its old export page) and all stored user data. Real-recording migration, T36 formal release and the remaining human qualification gates stay on HOLD.
 
 ## D1 — KineLab Anatomy Cloud Preview (recovered)
 
