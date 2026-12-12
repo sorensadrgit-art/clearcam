@@ -133,6 +133,37 @@ test('continuity: zip round-trip restores sessions, telemetry, video, settings',
   assert.equal(settingsManager.get().anatomy.replayConsent, false);
 });
 
+test('continuity: a settings quota failure reports partial import and preserves prior settings', async t => {
+  const source = seedOrigin([makeSession('incoming')], { settings: CUSTOM_SETTINGS });
+  const { bundle } = await buildBundle({ sessionStorage: source.sessionStorage, storage: source.storage });
+  for (const useManager of [true, false]) {
+    await t.test(useManager ? 'settings manager' : 'direct storage', async () => {
+      const dest = seedOrigin([makeSession('local')]);
+      const settingsManager = new SettingsManager({ storage: dest.storage });
+      settingsManager.update({ tracking: { model: 'heavy' } });
+      const prior = dest.storage.getItem(STORAGE_KEY);
+      const current = structuredClone(settingsManager.get());
+      const originalSet = dest.storage.setItem.bind(dest.storage);
+      dest.storage.setItem = (key, value) => {
+        if (key === STORAGE_KEY) throw new DOMException('quota exceeded', 'QuotaExceededError');
+        originalSet(key, value);
+      };
+      let notifications = 0;
+      settingsManager.subscribe(() => notifications++);
+      const summary = await importBundle({ bundle, sessionStorage: dest.sessionStorage,
+        settingsManager: useManager ? settingsManager : null, storage: dest.storage, importSettings: true });
+      assert.deepEqual(summary.imported, ['incoming']);
+      assert.equal(summary.settingsApplied, false);
+      assert.match(describeImportSummary(summary), /settings could not be saved/i);
+      assert.doesNotMatch(describeImportSummary(summary), /settings restored/i);
+      assert.equal(dest.storage.getItem(STORAGE_KEY), prior);
+      assert.deepEqual(settingsManager.get(), current);
+      assert.equal(notifications, 0);
+      assert.deepEqual(dest.sessionStorage.getIndex().map(row => row.id).sort(), ['incoming', 'local']);
+    });
+  }
+});
+
 test('continuity: JSON-only round-trip flags sessions imported without video', async () => {
   const source = seedOrigin([makeSession('sess-v', { hasVideo: true })],
     { videos: { 'sess-v': 'bytes' } });

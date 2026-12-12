@@ -346,7 +346,7 @@ export async function importBundle({
     fatal: [], imported: [], skippedDuplicates: [], conflicts: [], invalid: [],
     evicted: [], skippedAtCapacity: [],
     videosRestored: [], videosMissing: [], failed: [], notAttempted: [],
-    settingsApplied: false, warnings: [], stoppedEarly: false,
+    settingsApplied: false, settingsFailed: false, warnings: [], stoppedEarly: false,
   };
   const validation = validateBundle(bundle);
   summary.invalid = validation.invalid;
@@ -450,9 +450,17 @@ export async function importBundle({
   if (importSettings && !summary.stoppedEarly && bundle.settings) {
     const sanitized = sanitizeImportedSettings(bundle.settings);
     if (sanitized) {
-      if (settingsManager) settingsManager.update(sanitized);
-      else if (storage) storage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
-      summary.settingsApplied = Boolean(settingsManager || storage);
+      try {
+        if (settingsManager) summary.settingsApplied = settingsManager.restoreFromBackup(sanitized) === true;
+        else if (storage) {
+          storage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
+          summary.settingsApplied = true;
+        }
+      } catch { /* Preserve completed session results if settings storage fails. */ }
+      if (!summary.settingsApplied) {
+        summary.settingsFailed = true;
+        summary.warnings.push('Settings could not be saved. Existing settings were kept.');
+      }
     }
   }
   return summary;
@@ -473,7 +481,8 @@ export function describeImportSummary(summary) {
   if (summary.failed.length) parts.push(`${summary.failed.length} failed: ${summary.failed.map(f => `${f.id} (${f.reason})`).join(', ')}`);
   if (summary.notAttempted.length) parts.push(`${summary.notAttempted.length} not attempted after the storage failure`);
   if (summary.settingsApplied) parts.push('settings restored (Anatomy stays off)');
-  const status = summary.stoppedEarly ? 'Import stopped' : 'Import complete';
+  const status = summary.stoppedEarly ? 'Import stopped' :
+    summary.settingsFailed ? 'Import partially complete' : 'Import complete';
   const retry = summary.videosMissing.length
     ? ' Keep the original bundle and retry with a ZIP that includes the videos.' : '';
   const notes = summary.warnings.length ? ` ${summary.warnings.join(' ')}` : '';
