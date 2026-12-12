@@ -144,13 +144,60 @@ function transaction(db, schema, mode, access, fn) {
   });
 }
 
-export function createVisualNativeStore(factory, schema) {
+const AUTHORITY_MARKER = 'kinelab-motion-stock-visual-authority-present-v1';
+
+/**
+ * Enumeration-independent evidence for the authority and payload stores: an
+ * empty named Cache in the same storage bucket as IndexedDB, never in the
+ * stock localStorage quota. `has` creates nothing and opens no database.
+ * Every create of either store first records it under the stock lock, and a
+ * successful native listing that finds either store backfills it. Only its
+ * absence is trusted, and only when native listing is unusable: presence
+ * merely permits an ordinary fenced open. It is never removed automatically,
+ * is not publication or erasure authority, and an unusable Cache Storage keeps
+ * the store fail-closed.
+ */
+export function createAuthorityPresenceWitness(caches) {
+  // Without a usable port there is no witness and behavior is unchanged.
+  if (typeof caches?.has !== 'function' || typeof caches?.open !== 'function') return null;
+  const has = async () => {
+    const found = await caches.has(AUTHORITY_MARKER);
+    return found === true ? true : found === false ? false : null;
+  };
+  return Object.freeze({
+    async known() {
+      try { return await has(); } catch { return null; }
+    },
+    async note() {
+      try {
+        if (await has() === true) return true;
+        await caches.open(AUTHORITY_MARKER);
+        return await has() === true;
+      } catch { return false; }
+    },
+  });
+}
+
+export function createVisualNativeStore(factory, schema, witness) {
   return async function run(mode, create, access, fn) {
     if (typeof factory?.open !== 'function') return status('unavailable');
-    const existing = await presence(factory, schema.name, access);
-    if (existing !== 'present' && !(create && existing === 'missing')) return status(existing);
+    let existing = await presence(factory, schema.name, access);
+    if (existing === 'present') await witness?.note();
+    else if (existing === 'unavailable' && witness) {
+      // No listing: a missing marker proves no marker-aware writer created the
+      // store, without any open. A marker only permits a normal fenced open.
+      const known = await witness.known();
+      existing = known === false ? 'missing' : known === true ? 'unlisted' : 'unavailable';
+    }
+    if (!allowed(access)) return status('stale');
+    if (create && existing === 'missing' && witness && !await witness.note()) return status('unavailable');
+    if (!allowed(access)) return status('stale');
+    if (existing !== 'present' && existing !== 'unlisted' && !(create && existing === 'missing')) return status(existing);
     const connection = await connect(factory, schema, create, access);
     if (connection.status === 'raced-miss') {
+      // Under the stock lock, a trusted v0 upgrade that this call aborted
+      // proves absence and persists nothing. With a listing, re-list instead.
+      if (existing === 'unlisted') return status('missing');
       // The same fence still owns the stock write. Never probe with a second
       // open, and do not treat a recreated catalog or an unknown listing as empty.
       const rechecked = await presence(factory, schema.name, access);
@@ -163,8 +210,8 @@ export function createVisualNativeStore(factory, schema) {
 }
 
 /** Payload DB is deliberately separate from the mandatory stock-mutation fence. */
-export function createStockVisualDb(factory) {
-  const run = createVisualNativeStore(factory, { name: 'kinelab_motion_stock_visual_replay_v1', store: 'sidecars', keyPath: 'captureId' });
+export function createStockVisualDb(factory, witness) {
+  const run = createVisualNativeStore(factory, { name: 'kinelab_motion_stock_visual_replay_v1', store: 'sidecars', keyPath: 'captureId' }, witness);
   function at(captureId, access, read) {
     return run('readonly', false, access, (store, watch, result) => watch(store.get(captureId), row => {
       result(row === undefined ? status('missing') : validRow(row) ? read(row) : status('invalid'));

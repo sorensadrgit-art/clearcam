@@ -58,7 +58,7 @@ class GeneratedMediaRecorder {
 const recorder = new SessionRecorder({MediaRecorderClass:GeneratedMediaRecorder});
 const video = new VideoStore();
 const ports = { localPreview: true, cooperatingRealm: true, coordinatingMedia: true, recorder, storage: localStorage, locks: navigator.locks,
-  indexedDB, crypto, videoStore:video, eventTarget: window, onInvalidate() { invalidations++; } };
+  indexedDB, caches, crypto, videoStore:video, eventTarget: window, onInvalidate() { invalidations++; } };
 const visual = createDevStockVisualReplay(ports);
 const idx = 'kinelab_sessions_index_v1';
 const key = id => 'kinelab_session_data_' + id;
