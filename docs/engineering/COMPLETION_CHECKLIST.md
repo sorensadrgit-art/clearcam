@@ -31,10 +31,11 @@
 
 | ID | Closure evidence |
 | --- | --- |
-| E1 — PR #85 follow-up | #85 merged as `f74219eb`; [post-merge CI](https://github.com/sorensadrgit-art/clearcam/actions/runs/49020192277) passed but five substantive threads required triage. [PR #86](https://github.com/sorensadrgit-art/clearcam/pull/86) carries the fixes and verification procedure. Close only after exact-head CI, scanner and independent review evidence is recorded, review findings are dispositioned, and authorized development merge CI passes. |
+| E1 — PR #85 follow-up | [PR #86](https://github.com/sorensadrgit-art/clearcam/pull/86) at `c0d07605064aa0d3dfad02f8225b91a69d7efe9c` passed [push CI](https://github.com/sorensadrgit-art/clearcam/actions/runs/49022651301), [PR CI](https://github.com/sorensadrgit-art/clearcam/actions/runs/49022656192), SonarCloud and Snyk. [Independent engineering approval](https://github.com/sorensadrgit-art/clearcam/pull/86#issuecomment-7659516042), no unresolved threads on #85 or #86. OWNER REQUIRED for development merge; close after post-merge CI. |
 | E2 — qualification routing | Route the exact B1 candidate to independent acceptance (X4), including fail-closed bounded discovery, no creation before consented manual REC, unchanged stock recordings/exports, and delete/clear and failure coverage. Record formal acceptance separately from implementation QA. |
 | E3 — staged rehearsal and hardening qualification | [Staging payload and rehearsal procedure](owner-packet/ISOLATED_STAGING.md) prepared, not provisioned. After separate authorization, verify staged bytes/rollback and actual edge headers for the next approved release; never rehearse against the live projects. |
-| E4 — release integration | Main ancestry and exact #86 tree reconciled in `0d69d82ce8a55901edde48d83e786798a017c657`; only evidence docs follow. Record exact draft-head CI and manifest on the release PR. Do not merge `main`. Draft readiness is not release readiness. |
+| E4 — release integration | Main ancestry and exact #86 tree reconciled in `0d69d82ce8a55901edde48d83e786798a017c657`; [draft PR #87](https://github.com/sorensadrgit-art/clearcam/pull/87) targets `main`. The first draft passed build and test CI; main-base security/quality scans did not pass. Do not merge `main`. Draft readiness is not release readiness. |
+| E5 — exact draft security and reliability | [Initial scan receipt](https://github.com/sorensadrgit-art/clearcam/pull/87#issuecomment-7659484297). Re-scan narrowly remediated head, preserving bundle v1 checksums, runtime admission and deployment safeguards. A false-positive assessment is not a passing scanner check. No rule, severity or required check was disabled. |
 
 ## C. Owner actions and decisions
 

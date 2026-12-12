@@ -108,7 +108,7 @@ missing, stop. Do not clear browser data, use a private window, or try a deploym
 
 Uncheck **Include videos**, select **Export all**, and keep the JSON backup in a private local folder outside shared or
 cloud-synced locations. This process does not move video files or delete the original recordings. In
-[KineLab](https://kinelab-anatomy-preview.pages.dev/), open **Recordings**. Stop before importing if your existing count
+[KineLab](https://kinelab-anatomy-preview.pages.dev/), open **Sessions**. Stop before importing if your existing count
 plus the exported count exceeds 20. Do not delete anything to make room. Uncheck **Also restore settings** before
 clicking **Import backup…**. File selection starts import. Cancel any capacity prompt: continuing skips excess sessions,
 which remain at the source and in the backup. If counts are unexpected, stop and keep the backup and both origins'
