@@ -106,11 +106,13 @@ regular profile where you recorded. Open [Motion Export](https://kinelab-motion-
 sure you are still on `kinelab-motion-preview.pages.dev` and see your expected sessions. If redirected or anything is
 missing, stop. Do not clear browser data, use a private window, or try a deployment-link hostname.
 
-Uncheck **Include videos**, select **Export all**, and keep the JSON backup in a private local folder. This process does
-not move video files or delete the original recordings. In [KineLab](https://kinelab-anatomy-preview.pages.dev/), open
-**Recordings** and check capacity before importing (20 sessions total). Uncheck **Also restore settings** before clicking
-**Import backup…**. File selection starts import. If capacity or counts are unexpected, stop and keep the backup and both
-origins' browser storage intact. Compare the counts and confirm the original Motion list is unchanged before you finish.
+Uncheck **Include videos**, select **Export all**, and keep the JSON backup in a private local folder outside shared or
+cloud-synced locations. This process does not move video files or delete the original recordings. In
+[KineLab](https://kinelab-anatomy-preview.pages.dev/), open **Recordings**. Stop before importing if your existing count
+plus the exported count exceeds 20. Do not delete anything to make room. Uncheck **Also restore settings** before
+clicking **Import backup…**. File selection starts import. Cancel any capacity prompt: continuing skips excess sessions,
+which remain at the source and in the backup. If counts are unexpected, stop and keep the backup and both origins'
+browser storage intact. Confirm the original Motion list is unchanged before you finish.
 
 For help, contact **[responsible responder / private support channel]**. Send counts and redacted error text only; do not
 send the backup, photos, videos, or movement data. The original Motion origin remains available for recovery; the notice

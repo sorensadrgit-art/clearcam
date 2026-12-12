@@ -147,19 +147,12 @@ with sync_playwright() as pw:
     check('no page errors', not errors, errors)
 
     framer = ctx.new_page()
-    framer_console = []
-    framer.on('console', lambda m: framer_console.append(m.text))
-    framer.goto('http://127.0.0.1:8792/', wait_until='load')
-    framer.wait_for_timeout(1500)
-    child = [f for f in framer.frames if f != framer.main_frame]
-    loaded = False
-    for f in child:
-        try:
-            loaded = bool(f.evaluate("!!document.querySelector('#export-all-btn')"))
-        except Exception:
-            loaded = False
-    check('cross-origin framing blocked', not loaded, [f.url for f in child])
-    res['framing console'] = [m for m in framer_console if 'frame' in m.lower()][:2]
+    with framer.expect_console_message(predicate=lambda m: "frame-ancestors 'none'" in m.text
+                                      and 'http://127.0.0.1:8791/' in m.text
+                                      and 'blocked' in m.text.lower(), timeout=10000) as denial:
+        framer.goto('http://127.0.0.1:8792/', wait_until='load')
+    res['framing console'] = denial.value.text
+    check('cross-origin framing blocked by explicit CSP denial', bool(denial.value.text))
     b.close()
 
 print(json.dumps(res, indent=1))
