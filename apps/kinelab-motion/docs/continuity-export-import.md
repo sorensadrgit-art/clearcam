@@ -9,12 +9,11 @@ window until the owner pilot (D-M4) passes.
 
 Settings (`kinelab_motion_settings_v2`), sessions (localStorage, max 20), and
 session videos (IndexedDB `kinelab_motion_media_v1`) are origin-scoped.
-`kinelab-motion-preview.pages.dev` 301-redirects (path-preserving wildcard,
-edge/project-level config, not in this repo) to the temporary canonical
-`kinelab-anatomy-preview.pages.dev`, so Motion-origin data is stranded in
-browsers: not deleted by the redirect, but unreachable while it prevents
-access to the original origin. Verify the export route on the original origin
-and the import destination before changing the wildcard redirect status.
+`kinelab-motion-preview.pages.dev` serves `/export.html` and its modules on
+the original origin. Other paths use a path-preserving **302** to
+`kinelab-anatomy-preview.pages.dev`. The redirect does not delete Motion-origin
+recordings, but the canonical origin cannot read them. Use the same-origin
+export route in the original browser profile; if it redirects, stop.
 
 ## Local code under review
 
@@ -114,7 +113,7 @@ See the [D-M1 deployment record](../../../docs/engineering/DEPLOYMENT_LEDGER.md#
 for the path-by-path behaviour check, the rollback reference `d45ff824…` and
 the rehearsal.
 
-## 301 → 302 transition runbook (steps 1–3 done under D-M1; steps 4–6 HOLD)
+## Motion continuity runbook (D-M1 export update deployed; steps 4–6 HOLD)
 
 Soren must explicitly lift the hold before deployment or edge changes.
 Verify same-origin export and destination import before changing the redirect
@@ -127,8 +126,9 @@ valid credential; never reuse chat-pasted or exposed tokens.
    exception above; verify `curl -sI` on `/export.html` returns 200 there
    while `/` still redirects. A 200 response alone does not verify access to
    recordings in the original browser profile.
-3. Change the wildcard status **301 → 302**, target unchanged. Verify `/`
-   and a deep path return 302 with correct `Location`; canonical root 200.
+3. D-M1 preserved the **302** wildcard and its canonical target. The
+   prior deployment already returned 302; D-M1 did not change the redirect
+   status. See the before-and-after probes in the D-M1 deployment record.
 4. Announce a continuity window (suggested 30 days; Soren sets it): export
    at `https://kinelab-motion-preview.pages.dev/export.html`, import in the
    Sessions panel on the canonical origin.
