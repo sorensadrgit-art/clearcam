@@ -72,7 +72,21 @@ for name, oid in files:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(content)
     digests[name] = hashlib.sha256(content).hexdigest()
-headers = b"/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  Permissions-Policy: camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)\n"
+# The standalone export page needs no camera or sensors and must not be framed (clickjacking would trigger a
+# local download). Pages merges every matching rule, so the export rules detach the site-wide Permissions-Policy
+# ("! Name") before setting their own. /export.html is served as /export by Pages clean URLs; both are listed.
+EXPORT_PAGE_HEADERS = (
+    "  ! Permissions-Policy\n"
+    "  Permissions-Policy: camera=(), microphone=(), geolocation=(), accelerometer=(), gyroscope=()\n"
+    "  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline';"
+    " object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\n"
+    "  X-Frame-Options: DENY\n"
+)
+headers = (
+    "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n"
+    "  Permissions-Policy: camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)\n"
+    "/export\n" + EXPORT_PAGE_HEADERS + "/export.html\n" + EXPORT_PAGE_HEADERS
+).encode()
 (out / "_headers").write_bytes(headers)
 digests["_headers"] = hashlib.sha256(headers).hexdigest()
 with manifest.open("x", encoding="utf-8", newline="\n") as handle:
