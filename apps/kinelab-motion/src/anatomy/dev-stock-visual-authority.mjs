@@ -64,10 +64,10 @@ function recoverJournal(state) {
 }
 
 /** The only source of publication ownership. No payload, stock bytes, or media. */
-export function createStockVisualAuthority(indexedDB, makeId) {
+export function createStockVisualAuthority(indexedDB, makeId, witness) {
   const run = createVisualNativeStore(indexedDB, {
     name: 'kinelab_motion_stock_visual_authority_v1', store: 'authority', keyPath: null,
-  });
+  }, witness);
   function withState(mode, mutate, { create = false, access } = {}) {
     return run(mode, create, access, (store, watch, done) => watch(store.get(KEY), state => {
       if (state !== undefined && !validCatalog(state)) { done(result('invalid')); return; }
