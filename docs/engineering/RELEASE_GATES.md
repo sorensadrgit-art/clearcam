@@ -4,7 +4,16 @@ The ordered gates that must each be satisfied before any controlled beta or depl
 named evidence. A merged review document, a passing unit suite or a successful deployment response is **not**
 acceptance of a gate.
 
-## Gate order
+### Unified qualification checkpoint (2026-12-12)
+
+The historical gate results below do not transfer to a newer artifact. `integration/kinelab-unified-qualification` joins the fetched development and review heads without reapplying continuity or importing the legacy Pages config. The local candidate restores boot, carries the B1 discovery deadline, skips over-capacity continuity imports without evicting local data, and keeps the standalone exporter in the build. See [project status](PROJECT_STATUS.md#current-integration-checkpoint) and [deployment checkpoint](DEPLOYMENT_LEDGER.md#current-continuity-deployment-checkpoint-2026-12-12-read-only).
+
+- G0–G3: source and branch provenance recorded; candidate publication, fresh hosted exact-head CI and exact-release approval remain open.
+- G4–G6: independent integrated review, export/media ownership, end-to-end qualification with physical participants/devices and assistive technology remain open. Local synthetic evidence is not a clinical, privacy or release sign-off.
+- G7–G9: repeatable local builds and historical byte/rollback evidence are available. No new candidate has been deployed; candidate-specific rollback operator, target and rehearsal must still be confirmed.
+- G10–G12: no new formal acceptances, T36 HOLD, and no dated owner go decision. Do not ask for release sign-off against a moving or incompletely qualified artifact.
+
+## Historical gate order and evidence
 
 | # | Gate | Satisfied by | State |
 | --- | --- | --- | --- |

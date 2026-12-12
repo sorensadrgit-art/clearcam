@@ -2,6 +2,19 @@
 
 Single authoritative record of what is deployed, from which source, and how to reproduce it. This file exists because the previous release had no deployment record: the anatomy preview was live with no recoverable commit, branch or ledger entry.
 
+## Current continuity deployment checkpoint (2026-12-12, read-only)
+
+| Origin | Observed artifact | Continuity evidence and limitation |
+| --- | --- | --- |
+| `kinelab-anatomy-preview.pages.dev` | Cloudflare `8545762b-2793-4167-9553-a0ccb32b90ba`, reported revision `24f1455`, resolved Git commit `24f1455be37219daaddf9a36553a13c2a660dbe2` | 143/143 served files match the reconstructed artifact on the alias and immutable hostname: raw Git bytes except `index.html`, which is LF-normalized and stamped with the documented cloud marker. `/export.html` redirects to `/export` on the same origin. This is the previous importer, which can evict existing recordings. |
+| `kinelab-motion-preview.pages.dev` | Cloudflare `d45ff824-ffb7-4fb7-ab9e-340b23fa6ba2`, reported revision `24f1455` | Root and sampled deep paths use 302 to Anatomy. `/export.html` and its seven direct/transitive modules respond on Motion itself with the expected bytes. The behavior is consistent with deployment-scoped redirects/rewrites; exact rule text and what a profile with a cached 301 experiences are not verified. |
+| `6b8b07e7.kinelab-motion-preview.pages.dev` | Historical Cloudflare `6b8b07e7-ee9e-4514-b3b2-ec957998e2ab` | Serves the older studio; the export route resolves to root HTML, not a real exporter. Its storage is separate from the Motion apex. Preserve it. |
+| `cam-tracker.onrender.com` | Older studio; provider deployment and billing not verified | `/export.html` returns 404. Preserve this independent origin until its own continuity path is verified. Vercel account/project usage and actual spend across all providers remain unverified. |
+
+Both live export pages still contain unsafe old advice. **Do not clear site data, use a private window, substitute a hostname, or start a real migration with the current importer.** Retain the original browser profile and any trusted existing ZIP. If redirected, stop without modifying storage. No provider changes, real recordings, or credential handling were part of this audit.
+
+The approved historical Pages deployment `112f6cc7-3c32-4ec2-aea5-12b296d680a6` still matched two independently built manifests (139/139 served files) from `d22b424ff68cb5b097bbc618e8f776f472bed8ed`. It is not the current alias and is not automatic rollback authorization. The rehearsal below is historical evidence only; a new isolated candidate needs its own rollback source, target and operator confirmed before promotion. No legacy origin is approved for retirement.
+
 ## D1 — KineLab Anatomy Cloud Preview (recovered)
 
 | Field | Value |
