@@ -42,3 +42,16 @@ test('DOM Contract: Anatomy is a unique hidden, decorative canvas between the li
   assert.match(liveLayers[1], /\saria-hidden="true"/);
   assert.match(css, /#anatomy-canvas\[hidden\]\s*\{\s*display:\s*none\s*;/);
 });
+
+test('DOM Contract: the integrated entry is one document with unique IDs and continuity controls', () => {
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  assert.equal((html.match(/<!doctype html>/gi) ?? []).length, 1);
+  assert.equal((html.match(/<\/head>/gi) ?? []).length, 1);
+  assert.equal((html.match(/<\/html>/gi) ?? []).length, 1);
+  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+  assert.equal(new Set(ids).size, ids.length, 'duplicate DOM IDs');
+  for (const id of ['export-all-btn', 'import-bundle-btn', 'import-bundle-file', 'continuity-status']) {
+    assert.ok(ids.includes(id), 'missing continuity control: ' + id);
+  }
+  assert.equal((html.match(/name="kinelab-anatomy-preview" content="cloud-preview-v1"/g) ?? []).length, 1);
+});
