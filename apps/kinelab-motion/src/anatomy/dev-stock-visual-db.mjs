@@ -2,6 +2,11 @@ import { decodeVisualPayload, validBaseId } from './anatomy-session-store.mjs';
 import { validCaptureId } from './dev-stock-visual-base.mjs';
 
 const CAPACITY = 20; // Bound orphaned rows, too; never evict another recording's payload for space.
+// Allow a multi-second grace period for transient storage stalls, but don't
+// hold the caller's lock indefinitely for discovery. Five seconds per check is
+// a local availability safeguard, not a performance threshold or a deadline
+// for an already-started schema or data write.
+const DISCOVERY_WAIT_MS = 5_000;
 const status = value => ({ status: value });
 const failure = error => error?.name === 'QuotaExceededError' ? 'quota' : 'unavailable';
 export const validDigest = value => typeof value === 'string' && value.length === 64 && /^[0-9a-f]{64}$/u.test(value);
@@ -27,16 +32,21 @@ function allowed(access) {
   catch { return false; }
 }
 
-// A successful native listing proves absence without opening a DB; without a
-// usable listing, run() falls back to one aborted non-creating probe open.
+// A successful native listing proves absence without opening a DB. A missing,
+// rejected or malformed listing permits a non-creating probe; silence does not.
 // Authority writers hold the origin-wide stock lock across this check and the
 // stock mutation or enrollment. The upgrade guard still rejects a raced miss.
 function presence(factory, name, access) {
   if (!allowed(access)) return 'stale';
   return new Promise(resolve => {
+    let settled = false;
     const signal = access?.signal;
     const abort = () => finish('stale');
+    const timer = setTimeout(() => finish(allowed(access) ? 'unavailable' : 'stale'), DISCOVERY_WAIT_MS);
     function finish(outcome) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
       resolve(outcome);
     }
@@ -44,59 +54,72 @@ function presence(factory, name, access) {
     async function list() {
       if (!allowed(access)) return 'stale';
       const databases = await factory.databases();
-      if (!allowed(access)) return 'stale';
-      if (!Array.isArray(databases)) return 'unavailable';
+      if (settled || !allowed(access)) return 'stale';
+      if (!Array.isArray(databases)) return 'probe';
       let found = false;
       // Check every slot before using the listing as evidence. Array.every()
       // skips holes, so an incomplete listing could look like an empty one.
       for (let i = 0; i < databases.length; i++) {
-        if (!Object.hasOwn(databases, i)) return 'unavailable';
+        if (!Object.hasOwn(databases, i)) return 'probe';
         const db = databases[i];
         const dbName = db?.name, version = db?.version;
-        if (typeof dbName !== 'string' || !Number.isSafeInteger(version) || version <= 0) return 'unavailable';
+        if (typeof dbName !== 'string' || !Number.isSafeInteger(version) || version <= 0) return 'probe';
         if (dbName === name) found = true;
       }
       return found ? 'present' : 'missing';
     }
-    void list().then(finish, () => finish('unavailable'));
+    void list().then(finish, () => finish('probe'));
   });
 }
 
 function connect(factory, schema, create, access) {
   return new Promise(resolve => {
-    let settled = false, upgradeFailure;
+    let settled = false, schemaWriteStarted = false, timer, upgradeFailure;
     let rejectedMissing = false, missingAbort = false;
     const finish = (value, db) => {
       if (settled) { db?.close(); return; }
       settled = true;
+      clearTimeout(timer);
       access?.signal?.removeEventListener('abort', onAbort);
       resolve({ status: value, db });
     };
-    const onAbort = () => finish('stale');
+    const onAbort = () => { if (!schemaWriteStarted) finish('stale'); };
     try {
       if (!allowed(access)) return finish('stale');
       const request = factory.open(schema.name, 1);
-      request.onblocked = () => finish('unavailable');
+      request.onblocked = () => { if (!schemaWriteStarted) finish('unavailable'); };
       request.onerror = event => {
+        if (settled) return;
         if (!allowed(access)) return finish('stale');
         // A request AbortError on its own proves nothing about existence.
         if (event?.isTrusted && event.target === request && rejectedMissing && missingAbort &&
             request.error?.name === 'AbortError' && !upgradeFailure) return finish('raced-miss');
         finish(upgradeFailure ?? failure(request.error));
       };
+      // IDBOpenDBRequest cannot be canceled. Keep the guards installed after
+      // caller retirement to abort a late upgrade or close a late connection.
       request.onupgradeneeded = event => {
         try {
           const tx = request.transaction;
-          if (!settled && allowed(access) && !create && event.isTrusted && event.target === request &&
+          const mayUpgrade = !settled && allowed(access);
+          if (!mayUpgrade || settled) {
+            tx.abort();
+          } else if (!create && event.isTrusted && event.target === request &&
               event.oldVersion === 0 && event.newVersion === 1 && tx.mode === 'versionchange') {
             tx.addEventListener('abort', abort => {
               missingAbort = abort.isTrusted && abort.target === tx && tx.error === null;
             }, { once: true });
             tx.abort();
             rejectedMissing = true;
-          } else if (settled || !allowed(access) || !create || event.oldVersion !== 0) {
+          } else if (!create || event.oldVersion !== 0) {
             tx.abort();
-          } else request.result.createObjectStore(schema.store, { keyPath: schema.keyPath });
+          } else {
+            request.result.createObjectStore(schema.store, { keyPath: schema.keyPath });
+            // Schema creation is already in-flight. Only the native open
+            // success/error after the versionchange transaction can settle it.
+            schemaWriteStarted = true;
+            clearTimeout(timer);
+          }
         } catch (error) {
           upgradeFailure = failure(error);
           try { request.transaction.abort(); } catch { /* Already inactive. */ }
@@ -108,6 +131,7 @@ function connect(factory, schema, create, access) {
         db.onversionchange = () => db.close();
         finish('opened', db);
       };
+      timer = setTimeout(() => finish(allowed(access) ? 'unavailable' : 'stale'), DISCOVERY_WAIT_MS);
       access?.signal?.addEventListener('abort', onAbort, { once: true });
       if (!allowed(access)) onAbort();
     } catch (error) { finish(failure(error)); }
@@ -159,7 +183,7 @@ export function createVisualNativeStore(factory, schema) {
     if (typeof factory?.open !== 'function') return status('unavailable');
     const existing = await presence(factory, schema.name, access);
     let connection;
-    if (existing === 'unavailable') {
+    if (existing === 'probe') {
       // Listing missing, rejected or malformed (owner decision D-1, option B1):
       // one non-creating probe open. It either returns the existing store,
       // which is then fenced as usual, or a trusted v0 upgrade that this call
@@ -181,7 +205,7 @@ export function createVisualNativeStore(factory, schema) {
       // The same fence still owns the stock write. Never probe with a second
       // open, and do not treat a recreated catalog or an unknown listing as empty.
       const rechecked = await presence(factory, schema.name, access);
-      return status(rechecked === 'present' ? 'unavailable' : rechecked);
+      return status(rechecked === 'missing' || rechecked === 'stale' ? rechecked : 'unavailable');
     }
     if (!connection.db) return status(connection.status);
     try { return await transaction(connection.db, schema, mode, access, fn); }

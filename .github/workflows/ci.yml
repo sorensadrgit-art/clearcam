@@ -121,3 +121,15 @@ jobs:
           KINELAB_CHROMIUM_SANDBOX: "0"
           KINELAB_CHROMIUM_NO_SANDBOX: "1"
         run: python -m unittest apps/kinelab-motion/tests/test_anatomy_t30_enumeration_availability_browser.py -v
+      - name: Continuity video durability and retry (synthetic)
+        env:
+          KINELAB_CHROMIUM_SANDBOX: "0"
+          KINELAB_CHROMIUM_NO_SANDBOX: "1"
+        run: |
+          python -m unittest apps/kinelab-motion/tests/test_continuity_video_durability_browser.py -v
+          python -m unittest apps/kinelab-motion/tests/test_sessions_import_browser.py -v
+      - name: Exact pose-input pixels (synthetic)
+        env:
+          KINELAB_CHROMIUM_SANDBOX: "0"
+          KINELAB_CHROMIUM_NO_SANDBOX: "1"
+        run: python -m unittest apps/kinelab-motion/tests/test_anatomy_pose_input_browser.py -v

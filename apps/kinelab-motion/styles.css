@@ -465,6 +465,7 @@ a { color: inherit; text-decoration: none; }
 
 @media (max-width: 680px) {
   .shell { padding: 14px 12px 28px; }
+  .topbar { flex-wrap: wrap; padding-bottom: 12px; }
   .topbar { padding-bottom: 12px; flex-wrap: wrap; }
   .module-nav { flex-wrap: wrap; }
   .module-nav, .header-meta { min-width: 0; }

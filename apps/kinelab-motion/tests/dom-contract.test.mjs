@@ -3,9 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 
 // Resolve relative to this file so the suite passes from any working directory.
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+test('Motion entry module parses before the browser boots it', () => {
+  execFileSync(process.execPath, ['--check', path.join(APP_DIR, 'src/app.mjs')], { stdio: 'pipe' });
+});
 
 test('DOM Contract: Every element queried by el() in app.mjs exists in index.html', () => {
   const htmlPath = path.join(APP_DIR, 'index.html');
@@ -53,5 +58,7 @@ test('DOM Contract: the integrated entry is one document with unique IDs and con
   for (const id of ['export-all-btn', 'import-bundle-btn', 'import-bundle-file', 'continuity-status']) {
     assert.ok(ids.includes(id), 'missing continuity control: ' + id);
   }
-  assert.equal((html.match(/name="kinelab-anatomy-preview" content="cloud-preview-v1"/g) ?? []).length, 1);
+  // The committed entry stays unmarked; tools/kinelab-cloud-preview/build.sh adds exactly one
+  // cloud marker to the preview artifact (build-policy.test.mjs) and serve.py adds the local one.
+  assert.doesNotMatch(html, /kinelab-anatomy-(?:dev|preview)/);
 });
