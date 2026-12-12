@@ -75,8 +75,17 @@ WITNESS = '''async () => {
     close() {},
   };
   const sessionToken = 92;
-  const broker = createPoseInputBroker({ runner, sessionToken });
-  function capture(video, timeMs, frameId, width, height) {
+  const brokers = [];
+  function ownerFor(video) {
+    const stream = video.srcObject;
+    const [track] = stream.getVideoTracks();
+    const broker = createPoseInputBroker({ runner, sessionToken,
+      captureOwner: { video, stream, track, epoch: brokers.length } });
+    brokers.push(broker);
+    broker.setReady(true);
+    return broker;
+  }
+  function capture(broker, video, timeMs, frameId, width, height) {
     const { result, lease } = broker.detectForVideo(video, timeMs, { sessionToken, frameId });
     check(lease, 'expected an independently owned scaled-input lease');
     const { frame, stamp } = lease;
@@ -95,15 +104,20 @@ WITNESS = '''async () => {
 
   try {
     const [videoA, videoB] = await Promise.all([generated(['#e52d16', '#12cf29']), generated(['#182acb', '#e036bd'])]);
-    broker.setReady(true);
-    const a = capture(videoA, 12.75, 1, 360, 270);
-    const b = capture(videoB, 29.5, 2, 360, 270);
+    // Switching generated streams retires the old capture owner, as on Flip.
+    const brokerA = ownerFor(videoA);
+    const a = capture(brokerA, videoA, 12.75, 1, 360, 270);
+    brokerA.close();
+    const brokerB = ownerFor(videoB);
+    const b = capture(brokerB, videoB, 29.5, 2, 360, 270);
+    brokerB.close();
     check(a.pose.source === b.pose.source, 'stock actually reused the canvas');
     check(a.pose.bytes[0] > 180 && a.pose.bytes[2] < 60 && b.pose.bytes[0] < 60 && b.pose.bytes[2] > 150,
       'generated red and blue source patterns both entered the sink');
     check(equal(read(a.lease.frame), a.pose.bytes), 'first snapshot survived stock repaint');
     runner.setInferencePreset('balanced');
-    const c = capture(videoA, 47.125, 3, 480, 360);
+    const resumed = ownerFor(videoA);
+    const c = capture(resumed, videoA, 47.125, 3, 480, 360);
     check(a.pose.source === c.pose.source, 'stock resized the same canvas');
     check(a.lease.frame.width === 360 && a.lease.frame.height === 270 && equal(read(a.lease.frame), a.pose.bytes),
       'first snapshot survived stock resize');
@@ -111,7 +125,7 @@ WITNESS = '''async () => {
     c.lease.frame.getContext('2d').clearRect(0, 0, 480, 360);
     check(equal(read(c.pose.source), c.pose.bytes), 'mutating the owned copy cannot mutate stock');
     runner.setInferencePreset('direct');
-    const direct = broker.detectForVideo(videoA, 60.5, { sessionToken, frameId: 4 });
+    const direct = resumed.detectForVideo(videoA, 60.5, { sessionToken, frameId: 4 });
     check(!direct.lease && draws[3].source === videoA && draws.length === 4, 'direct denial does not force stock scaling');
     owned.forEach(disposePoseInputFrame);
     check(owned.every(frame => frame.width === 0 && frame.height === 0), 'dispose released all owned pixel backing');
@@ -119,7 +133,7 @@ WITNESS = '''async () => {
       sdkCalls: draws.length };
   } finally {
     owned.forEach(disposePoseInputFrame);
-    broker.close();
+    brokers.forEach(broker => broker.close());
     runner.close();
     for (const video of videos) { video.pause(); video.srcObject = null; video.remove(); }
     tracks.forEach(track => track.stop());

@@ -9,7 +9,7 @@ import { SettingsManager } from '../src/settings/settings-manager.mjs';
 import { SETTINGS_VERSION, STORAGE_KEY } from '../src/settings/settings-schema.mjs';
 import {
   buildBundle, bundleToBlob, parseBundleFile, validateBundle, planImport,
-  importBundle, sanitizeImportedSettings, checksum, isSafeSessionId,
+  importBundle, describeImportSummary, sanitizeImportedSettings, checksum, isSafeSessionId,
   BUNDLE_FORMAT,
 } from '../src/sessions/continuity-bundle.mjs';
 import { createZip, readZip } from '../src/sessions/zip-store.mjs';
@@ -68,6 +68,21 @@ function seedOrigin(sessions, { settings = null, videos = {} } = {}) {
   return { storage, sessionStorage, videoStore };
 }
 
+// Successful import adapter for bundle/telemetry cases. The failure fixtures
+// below and Chromium tests exercise the real VideoStore instead.
+function seedImportDestination(sessions) {
+  const dest = seedOrigin(sessions);
+  const videos = new Map();
+  const save = async (id, blob) => { videos.set(id, blob); return true; };
+  dest.videoStore = {
+    hasVideo: async id => videos.has(id),
+    getVideo: async id => videos.get(id) ?? null,
+    saveVideo: save,
+    saveImportedVideo: save,
+  };
+  return dest;
+}
+
 const CUSTOM_SETTINGS = {
   version: SETTINGS_VERSION,
   camera: { facingMode: 'user', mirroring: 'on', resolution: '1080p' },
@@ -98,7 +113,7 @@ test('continuity: zip round-trip restores sessions, telemetry, video, settings',
   const parsed = await parseBundleFile(file);
   assert.equal(parsed.videoBlobs.get('sess-a').size, 'fake-webm-bytes'.length);
 
-  const dest = seedOrigin([]);
+  const dest = seedImportDestination([]);
   const settingsManager = new SettingsManager({ storage: dest.storage });
   const summary = await importBundle({
     ...parsed, sessionStorage: dest.sessionStorage, videoStore: dest.videoStore,
@@ -118,6 +133,60 @@ test('continuity: zip round-trip restores sessions, telemetry, video, settings',
   assert.equal(settingsManager.get().anatomy.replayConsent, false);
 });
 
+test('continuity: a settings quota failure reports partial import and preserves prior settings', async t => {
+  const source = seedOrigin([makeSession('incoming')], { settings: CUSTOM_SETTINGS });
+  const { bundle } = await buildBundle({ sessionStorage: source.sessionStorage, storage: source.storage });
+  for (const useManager of [true, false]) {
+    await t.test(useManager ? 'settings manager' : 'direct storage', async () => {
+      const dest = seedOrigin([makeSession('local')]);
+      const settingsManager = new SettingsManager({ storage: dest.storage });
+      settingsManager.update({ tracking: { model: 'heavy' } });
+      const prior = dest.storage.getItem(STORAGE_KEY);
+      const current = structuredClone(settingsManager.get());
+      const originalSet = dest.storage.setItem.bind(dest.storage);
+      dest.storage.setItem = (key, value) => {
+        if (key === STORAGE_KEY) throw new DOMException('quota exceeded', 'QuotaExceededError');
+        originalSet(key, value);
+      };
+      let notifications = 0;
+      settingsManager.subscribe(() => notifications++);
+      const summary = await importBundle({ bundle, sessionStorage: dest.sessionStorage,
+        settingsManager: useManager ? settingsManager : null, storage: dest.storage, importSettings: true });
+      assert.deepEqual(summary.imported, ['incoming']);
+      assert.equal(summary.settingsApplied, false);
+      assert.match(describeImportSummary(summary), /settings could not be saved/i);
+      assert.doesNotMatch(describeImportSummary(summary), /settings restored/i);
+      assert.equal(dest.storage.getItem(STORAGE_KEY), prior);
+      assert.deepEqual(settingsManager.get(), current);
+      assert.equal(notifications, 0);
+      assert.deepEqual(dest.sessionStorage.getIndex().map(row => row.id).sort(), ['incoming', 'local']);
+    });
+  }
+});
+
+test('continuity: invalid backup settings do not hide imported sessions or change local settings', async () => {
+  const source = seedOrigin([makeSession('incoming')], {
+    settings: { version: { toString: null }, tracking: { model: 'heavy' } },
+  });
+  const { bundle } = await buildBundle({ sessionStorage: source.sessionStorage, storage: source.storage });
+  const dest = seedOrigin([makeSession('local')], { settings: CUSTOM_SETTINGS });
+  const settingsManager = new SettingsManager({ storage: dest.storage });
+  const prior = dest.storage.getItem(STORAGE_KEY);
+  const current = structuredClone(settingsManager.get());
+  let notifications = 0;
+  settingsManager.subscribe(() => notifications++);
+
+  const summary = await importBundle({ bundle, sessionStorage: dest.sessionStorage, settingsManager, importSettings: true });
+  assert.deepEqual(summary.imported, ['incoming']);
+  assert.equal(summary.settingsApplied, false);
+  assert.equal(summary.settingsFailed, true);
+  assert.match(describeImportSummary(summary), /^Import partially complete:.*1 imported.*Settings in the backup are invalid/);
+  assert.equal(dest.storage.getItem(STORAGE_KEY), prior);
+  assert.deepEqual(settingsManager.get(), current);
+  assert.equal(notifications, 0);
+  assert.deepEqual(dest.sessionStorage.getIndex().map(row => row.id).sort(), ['incoming', 'local']);
+});
+
 test('continuity: JSON-only round-trip flags sessions imported without video', async () => {
   const source = seedOrigin([makeSession('sess-v', { hasVideo: true })],
     { videos: { 'sess-v': 'bytes' } });
@@ -126,7 +195,7 @@ test('continuity: JSON-only round-trip flags sessions imported without video', a
     storage: source.storage, includeVideos: false,
   });
   assert.equal(videoBlobs.size, 0);
-  const dest = seedOrigin([]);
+  const dest = seedImportDestination([]);
   const summary = await importBundle({
     bundle, sessionStorage: dest.sessionStorage, videoStore: dest.videoStore,
   });
@@ -159,38 +228,177 @@ test('continuity: duplicate import is skipped and idempotent, local copy wins', 
   });
   const first = await importBundle({ bundle, sessionStorage: dest.sessionStorage, videoStore: dest.videoStore });
   assert.deepEqual(first.imported, ['sess-2']);
-  assert.deepEqual(first.skippedDuplicates, ['sess-1']);
+  assert.deepEqual(first.skippedDuplicates, []);
+  assert.deepEqual(first.conflicts.map(c => c.id), ['sess-1']);
   assert.equal(dest.sessionStorage.getSession('sess-1').finalReps, 99);
+  const beforeRetry = new Map(dest.storage.store);
   const second = await importBundle({ bundle, sessionStorage: dest.sessionStorage, videoStore: dest.videoStore });
   assert.deepEqual(second.imported, []);
-  assert.equal(second.skippedDuplicates.length, 2);
+  assert.deepEqual(second.skippedDuplicates, ['sess-2']);
+  assert.deepEqual(second.conflicts.map(c => c.id), ['sess-1']);
+  assert.deepEqual(dest.storage.store, beforeRetry);
   assert.equal(dest.sessionStorage.getIndex().length, 2);
 });
 
-// 3. Cap / eviction warning.
-test('continuity: 18 local + 5 new warns, caps at 20, evicted videos deleted', async () => {
+test('continuity: a same-id recording with different telemetry never gains the incoming video', async () => {
+  const id = 'same-id';
+  const mine = makeSession(id);
+  mine.frames[0].angles.leftKnee = 89; // same metadata and id, different recording
+  const dest = seedOrigin([mine]);
+  const source = seedOrigin([makeSession(id, { hasVideo: true })], { videos: { [id]: 'not-my-video' } });
+  const built = await buildBundle({ ...source, includeVideos: true });
+  const parsed = await parseBundleFile(await bundleToBlob(built.bundle, built.videoBlobs));
+  const before = new Map(dest.storage.store);
+  const summary = await importBundle({ ...parsed, sessionStorage: dest.sessionStorage, videoStore: dest.videoStore });
+  assert.equal(await dest.videoStore.getVideo(id), null);
+  assert.deepEqual(dest.storage.store, before);
+  assert.deepEqual(summary.skippedDuplicates, []);
+  assert.deepEqual(summary.videosRestored, []);
+  assert.deepEqual(summary.conflicts.map(c => c.id), [id]);
+  assert.match(describeImportSummary(summary), /conflict.*skipped.*same-id/i);
+});
+
+// 3. Cap: this import policy must not evict. Stock recording is tested separately.
+test('continuity: 18 local + 5 new imports only 2, leaving local sessions and videos intact', async () => {
   const localSessions = Array.from({ length: 18 }, (_, i) =>
-    makeSession(`local-${String(i).padStart(2, '0')}`, { day: 1, hasVideo: i === 0 }));
-  const dest = seedOrigin(localSessions, { videos: { 'local-00': 'old-video' } });
-  // Stagger recordedAt so eviction order is deterministic (oldest first).
-  const incoming = Array.from({ length: 5 }, (_, i) => makeSession(`new-${i}`, { day: 10 + i }));
+    makeSession(`local-${String(i).padStart(2, '0')}`, { day: 10, hasVideo: i === 0 }));
+  const dest = seedOrigin(localSessions, { videos: { 'local-00': 'local-video' } });
+  const incoming = Array.from({ length: 5 }, (_, i) => makeSession(`new-${i}`, { day: 1 + i }));
   const source = seedOrigin(incoming);
   const { bundle } = await buildBundle({ sessionStorage: source.sessionStorage, storage: source.storage });
 
   const plan = planImport(bundle, dest.sessionStorage.getIndex().map(s => s.id));
   assert.equal(plan.freshCount, 5);
-  assert.equal(plan.needsEvictionWarning, true);
-  assert.equal(plan.evictionCount, 3);
 
   const summary = await importBundle({
     bundle, sessionStorage: dest.sessionStorage, videoStore: dest.videoStore,
   });
   assert.equal(dest.sessionStorage.getIndex().length, 20);
-  assert.equal(summary.evicted.length, 3);
-  assert.equal(summary.imported.length, 5);
-  for (const id of summary.evicted) {
+  for (const session of localSessions) assert.deepEqual(dest.sessionStorage.getSession(session.id), session);
+  assert.equal(await (await dest.videoStore.getVideo('local-00')).text(), 'local-video');
+  assert.deepEqual(summary.imported, ['new-0', 'new-1']);
+  assert.deepEqual(summary.skippedAtCapacity, ['new-2', 'new-3', 'new-4']);
+  assert.equal(plan.overCapacityCount, 3);
+  assert.match(describeImportSummary(summary), /3 skipped.*20-session limit/i);
+});
+
+test('continuity: byte quota that would permit eviction instead fails without changing local bytes or video', async () => {
+  const mine = makeSession('local', { hasVideo: true, frames: 20 });
+  const dest = seedOrigin([mine], { videos: { local: 'keep-this-video' } });
+  const source = seedOrigin([makeSession('incoming', { frames: 20 })]);
+  const { bundle } = await buildBundle(source);
+  const before = new Map(dest.storage.store);
+  dest.storage.quotaBytes = [...before.values()].reduce((n, v) => n + v.length, 0) + 50;
+  const summary = await importBundle({ bundle, sessionStorage: dest.sessionStorage, videoStore: dest.videoStore });
+  assert.deepEqual(dest.storage.store, before);
+  assert.equal(await (await dest.videoStore.getVideo('local')).text(), 'keep-this-video');
+  assert.deepEqual(summary.imported, []);
+  assert.equal(summary.stoppedEarly, true);
+  assert.deepEqual(summary.failed.map(f => f.id), ['incoming']);
+  assert.match(describeImportSummary(summary), /failed.*(quota|storage)/i);
+});
+
+test('continuity: does not overwrite unindexed session bytes', async () => {
+  const id = 'orphan';
+  const dest = seedOrigin([makeSession(id, { day: 9 })]);
+  dest.storage.removeItem('kinelab_sessions_index_v1'); // interrupted earlier write
+  const before = new Map(dest.storage.store);
+  const { bundle } = await buildBundle(seedOrigin([makeSession(id)]));
+  const summary = await importBundle({ bundle, sessionStorage: dest.sessionStorage });
+  assert.deepEqual(dest.storage.store, before);
+  assert.deepEqual(summary.imported, []);
+  assert.deepEqual(summary.conflicts.map(c => c.id), [id]);
+});
+
+test('continuity: does not import telemetry over orphaned video bytes', async () => {
+  const id = 'orphan';
+  const dest = seedOrigin([], { videos: { [id]: 'local-video' } });
+  const { bundle } = await buildBundle(seedOrigin([makeSession(id)]));
+  const summary = await importBundle({ bundle, sessionStorage: dest.sessionStorage, videoStore: dest.videoStore });
+  assert.equal(dest.sessionStorage.getSession(id), null);
+  assert.equal(await (await dest.videoStore.getVideo(id)).text(), 'local-video');
+  assert.deepEqual(summary.conflicts.map(c => c.id), [id]);
+});
+
+for (const failure of ['memory only', 'open error', 'transaction error', 'request quota error']) {
+  test(`continuity: ${failure} does not report a video restored or set either flag`, async t => {
+    const id = 'video-failure';
+    const source = seedOrigin([makeSession(id, { hasVideo: true })], { videos: { [id]: 'incoming-video' } });
+    const { bundle, videoBlobs } = await buildBundle({ ...source, includeVideos: true });
+    const dest = seedOrigin([]);
+    if (failure !== 'memory only') {
+      const request = (result, error = null) => {
+        const req = { result, error };
+        queueMicrotask(() => (error ? req.onerror : req.onsuccess)?.({ target: req }));
+        return req;
+      };
+      const db = { transaction(_name, mode) {
+        if (mode === 'readwrite' && failure === 'transaction error') {
+          throw new DOMException('closed', 'InvalidStateError');
+        }
+        const rejectWrite = () => request(undefined, new DOMException('full', 'QuotaExceededError'));
+        return { objectStore: () => ({ add: rejectWrite, put: rejectWrite, count: () => request(0) }) };
+      } };
+      const previous = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+      Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {
+        open: () => failure === 'open error'
+          ? request(undefined, new DOMException('blocked', 'SecurityError')) : request(db),
+      } });
+      t.after(() => {
+        if (previous) Object.defineProperty(globalThis, 'indexedDB', previous);
+        else delete globalThis.indexedDB;
+      });
+      dest.videoStore = new VideoStore();
+    }
+
+    const summary = await importBundle({ bundle, videoBlobs, sessionStorage: dest.sessionStorage, videoStore: dest.videoStore });
+    assert.deepEqual(summary.videosRestored, []);
+    assert.deepEqual(summary.videosMissing, [id]);
+    assert.deepEqual(summary.imported, [id]);
+    assert.deepEqual(dest.sessionStorage.getSession(id), { ...bundle.sessions[id], hasVideo: false });
+    assert.equal(dest.sessionStorage.getIndex()[0].hasVideo, false);
     assert.equal(await dest.videoStore.hasVideo(id), false);
-  }
+    assert.equal(await dest.videoStore.getVideo(id), null);
+    assert.match(describeImportSummary(summary), /1 videos? not restored.*keep the original bundle.*retry/i);
+
+    // The stock recording path still uses its original best-effort API.
+    const stockBlob = new Blob(['stock-bytes']);
+    assert.equal(await dest.videoStore.saveVideo('stock', stockBlob), true);
+    assert.equal(await dest.videoStore.getVideo('stock'), stockBlob);
+  });
+}
+
+test('continuity: a full library can restore a matching recording’s missing video without reordering it', async () => {
+  const id = 'match';
+  const local = [makeSession(id), ...Array.from({ length: 19 }, (_, i) => makeSession(`other-${i}`))];
+  const dest = seedImportDestination(local);
+  const source = seedOrigin([makeSession(id, { hasVideo: true })], { videos: { [id]: 'matching-video' } });
+  const { bundle, videoBlobs } = await buildBundle({ ...source, includeVideos: true });
+  const beforeOrder = dest.sessionStorage.getIndex().map(s => s.id);
+  const summary = await importBundle({ bundle, videoBlobs, sessionStorage: dest.sessionStorage, videoStore: dest.videoStore });
+  assert.deepEqual(summary.videosRestored, [id]);
+  assert.equal(await (await dest.videoStore.getVideo(id)).text(), 'matching-video');
+  assert.deepEqual(dest.sessionStorage.getIndex().map(s => s.id), beforeOrder);
+  assert.equal(dest.sessionStorage.getIndex().at(-1).hasVideo, true);
+});
+
+test('continuity: a failed video flag update reports the partial result and preserves all telemetry', async () => {
+  const id = 'match';
+  const dest = seedImportDestination([makeSession(id), makeSession('unrelated')]);
+  const source = seedOrigin([makeSession(id, { hasVideo: true })], { videos: { [id]: 'matching-video' } });
+  const { bundle, videoBlobs } = await buildBundle({ ...source, includeVideos: true });
+  const before = new Map(dest.storage.store);
+  dest.storage.setItem = new Proxy(dest.storage.setItem, {
+    apply(set, receiver, [key, value]) {
+      if (key === 'kinelab_sessions_index_v1') throw new Error('index write blocked');
+      return Reflect.apply(set, receiver, [key, value]);
+    },
+  });
+  const summary = await importBundle({ bundle, videoBlobs, sessionStorage: dest.sessionStorage, videoStore: dest.videoStore });
+  assert.deepEqual(dest.storage.store, before);
+  assert.equal(await (await dest.videoStore.getVideo(id)).text(), 'matching-video');
+  assert.deepEqual(summary.videosRestored, []);
+  assert.match(describeImportSummary(summary), /Video for match.*could not be marked/);
 });
 
 // 4. Validation: corrupt bundles abort or skip-and-report, never write on abort.
@@ -295,7 +503,7 @@ test('continuity: zip-slip and undeclared entries are ignored, declared video re
   assert.deepEqual([...parsed.videoBlobs.keys()], ['sess-z']);
   // A traversal entry name is rejected outright by the zip reader.
   assert.throws(() => createZip([{ name: '../evil', data: new Uint8Array(1) }]), /Unsafe/);
-  const dest = seedOrigin([]);
+  const dest = seedImportDestination([]);
   const summary = await importBundle({
     ...parsed, sessionStorage: dest.sessionStorage, videoStore: dest.videoStore,
   });
@@ -396,6 +604,29 @@ test('continuity: transition doc lists every file export.html transitively impor
   }
   const html = fs.readFileSync(path.join(APP_DIR, 'export.html'), 'utf8');
   assert.doesNotMatch(html, /getUserMedia|src\/anatomy\/|anatomy-canvas/i);
+});
+
+test('continuity: legacy recovery copy preserves recordings on the original origin', async (t) => {
+  for (const file of ['export.html', 'docs/continuity-export-import.md']) {
+    await t.test(file, () => {
+      const source = fs.readFileSync(path.join(APP_DIR, file), 'utf8');
+      const copy = (file.endsWith('.html') ? source.replace(/<[^>]+>/g, ' ') : source)
+        .replace(/\s+/g, ' ');
+      const unsafeAdvice = /clear site data \/ cached redirects|or (?:try|use) a private window/i;
+      assert.equal(unsafeAdvice.test(copy), false,
+        'must not recommend clearing site data or trying a private window');
+      assert.match(copy, /do not clear site data/i);
+      assert.match(copy, /original browser profile/i);
+      assert.match(copy, /exact origin/i);
+      assert.match(copy, /do not use a private window/i);
+      assert.match(copy, /(?:another|alternate) hostname cannot read/i);
+      assert.match(copy, /if (?:you are|the page) redirected, stop/i);
+      assert.match(copy, /only (?:with|via) an owner-verified same-origin export route/i);
+      if (file.endsWith('.md')) {
+        assert.match(copy, /HOLD[^.!?]*do not (?:deploy|execute)/i);
+      }
+    });
+  }
 });
 
 test('continuity: shared nav keeps Anatomy locked in markup; UI ids wired', () => {

@@ -1,12 +1,27 @@
 # ClearCam / KineLab Motion — project status
 
-**Snapshot date:** 2026-12-11 · **Release state:** T36 HOLD · **Owner approval required for any release, beta or deploy.**
+**Snapshot date:** 2026-12-12 · **Release state:** T36 HOLD · **Owner approval required for any release, beta or deploy.**
+
+## Current integration checkpoint
+
+| Source | Exact commit | Tree | Disposition |
+| --- | --- | --- | --- |
+| `main` | `96a22f878ad33d5fea262f119776538fef1a9e09` | `2d0d0a6395c9a377d85dca2f9bc47508c52597b9` | #68 added legacy-project Pages configuration; no `main` write or migration authorized by this checkpoint. |
+| `feat/kinelab-anatomy-development` | `78612840dc588fe190104d29c06a7711cc1e6ead` | `724a943525e86574cd47f296b05c178620bfce28` | Contains merges #72–#74; [exact-head CI failed](https://github.com/sorensadrgit-art/clearcam/actions/runs/48934331779). Passing PR-head checks do not supersede this result. |
+| `review/kinelab-anatomy-candidate-baseline` | `dcc8a0479ff2069c00be329afc9f792f7eec25b2` | `8ff93f33f7ce06cf00baea8d548b715144021ffc` | Development was 11 ahead and 3 behind. Its common ancestor `bf1abcd47cdc23379c5e70c35364d769683a42a3` and this review head have identical trees; the review-only merge commits carry no net file changes. |
+| `feat/kinelab-anatomy-cloud-preview` | `e4d854b4283d2b52c2b71ac8a37dbe5083faad8c` | `f888001e519cca43d0ea1721f78410cd93e6d15d` | Already an ancestor of development; no second continuity merge. This tip is not the deployed source pin. |
+| `integration/kinelab-release-candidate` | `75b326793d95503aa8f11dde55bf61fbf0ecc498` | `174054a990331ac601162690e015aa29c3b78969` | Historical verification and rollback evidence; ancestor of development. |
+| `integration/kinelab-unified-qualification` | ancestry checkpoint `92a8f97183e225721f78916469dd821e6c12c5bc` | `724a943525e86574cd47f296b05c178620bfce28` | Isolated local integration branch. Merge parents are exact development and review tips; `git diff <development SHA> <ancestry checkpoint>` is empty. This checkpoint still contains the development regressions and is not a release candidate. |
+
+The boot, reviewed data-intake, and packaging changes are combined at `fbb3efc813066dc4af38a8101e8bcadc6647b21e`: one shell/marker, B1 storage-discovery deadline, non-evicting continuity import with exact-match retry, and standalone export packaged from committed bytes. Source commits are identified by the cherry-pick trailers. On that SHA: Node 24.23.0 and 26.12.1 each passed 1,388 Motion tests, 261 offline/PR0 tests and 7 build/deploy policy tests, with zero skips, and reproduced the 9,165-byte frozen benchmark. Python 3.15.2 passed 12 unit tests. Both build manifests matched for 144 artifact files (including `_headers`); manifest SHA-256 `e5a2ddb776f8b0e31330785dcf04765819518f836bb0687806f8f4c0ab03c658`. The six CI browser suites passed in Chrome and Edge; an additional generated-video test found a stale fixture that supplied no capture owner. The fixture-only correction `4a9d013894215bdecbacbc273488b739b75bcf90` passed that test on Chrome 158.0.8127.109 and Edge 158.0.4370.61 without changing runtime admission or exact-pixel assertions. Final fresh integrated CI and independent review are pending.
+
+P0: Correct the Sessions import confirmation and partial failure messaging to match the non-evicting runtime, and independently review the integrated changes. Do not copy the historical `main` Pages config into the unified candidate: it targets the legacy project and publishes a raw app path. Current public hosting is recorded in the [deployment checkpoint](DEPLOYMENT_LEDGER.md#current-continuity-deployment-checkpoint-2026-12-12-read-only). Real migrations, physical/AT qualification, asset admits, and owner G12 remain open. The historical sections below do not constitute current release evidence.
 
 This file is the short, current-state view. The detailed per-task evidence lives in
 [`../kinelab-anatomy/IMPLEMENTATION-EXECUTION-LEDGER.md`](../kinelab-anatomy/IMPLEMENTATION-EXECUTION-LEDGER.md)
 and the deployment record in [`DEPLOYMENT_LEDGER.md`](DEPLOYMENT_LEDGER.md).
 
-## Where the code stands
+## Historical engineering snapshot (before the current integration checkpoint)
 
 | Area | State | Evidence |
 | --- | --- | --- |
@@ -19,7 +34,7 @@ and the deployment record in [`DEPLOYMENT_LEDGER.md`](DEPLOYMENT_LEDGER.md).
 | Asset provenance | **0 admitted / 23 HOLD** | Asset manifest carries an empty inventory |
 | CI | `.github/workflows/ci.yml` runs the Motion suite on Node 24 and Node 26, the offline + PR0 suites, the frozen stock-benchmark digest, the preview build, the Python suites and the Chromium browser suites. **All jobs pass on the release SHA** (`51f2078`) — runs `48838154309`, `48838143929` | GitHub Actions check runs, every job `success` |
 
-## Deployed state
+## Deployed state at the historical checkpoint
 
 - **Unified preview (canonical)** — live at https://kinelab-anatomy-preview.pages.dev, production deployment
   `112f6cc7-3c32-4ec2-aea5-12b296d680a6`, built from the merged release commit

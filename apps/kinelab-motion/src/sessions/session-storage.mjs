@@ -4,7 +4,7 @@
 
 const SESSIONS_INDEX_KEY = 'kinelab_sessions_index_v1';
 const SESSION_DATA_PREFIX = 'kinelab_session_data_';
-const MAX_SESSIONS = 20;
+export const MAX_SESSIONS = 20;
 
 export class SessionStorage {
   constructor({ storage = (typeof localStorage !== 'undefined' ? localStorage : null) } = {}) {
@@ -33,9 +33,12 @@ export class SessionStorage {
    *   (e.g. without optional fields). When given, the full session is stored only if it
    *   fits without evicting anything; otherwise the compact form is saved with the
    *   normal eviction, so optional data never costs the user older sessions.
+   * @param {boolean} [options.evict=true] Set false for a non-evicting update that
+   *   retains the session's position in the index.
    * @returns {boolean} true when the session was stored
    */
-  saveSession(session, { onEvict = null, compact = null } = {}) {
+  saveSession(session, { onEvict = null, compact = null, evict = true } = {}) {
+    if (!evict) return this._save(session, { evictForSpace: false, evictAtLimit: false });
     if (typeof compact === 'function') {
       if (this._save(session, { onEvict, evictForSpace: false })) return true;
       return this._save(compact(session) ?? session, { onEvict, evictForSpace: true });
@@ -43,7 +46,54 @@ export class SessionStorage {
     return this._save(session, { onEvict, evictForSpace: true });
   }
 
-  _save(session, { onEvict, evictForSpace }) {
+  /** Insert without evicting or overwriting any indexed or unindexed data. */
+  insertSession(session) {
+    if (!this.storage || !session?.id) return 'failed';
+    try {
+      const rawIndex = this.storage.getItem(SESSIONS_INDEX_KEY);
+      const index = rawIndex === null ? [] : JSON.parse(rawIndex);
+      if (!Array.isArray(index) || index.some(item => typeof item?.id !== 'string')) return 'failed';
+      if (index.some(item => item.id === session.id) ||
+          this.storage.getItem(`${SESSION_DATA_PREFIX}${session.id}`) !== null) return 'conflict';
+      if (index.length >= MAX_SESSIONS) return 'capacity';
+      return this.saveSession(session, { evict: false }) ? 'saved' : 'failed';
+    } catch {
+      return 'failed';
+    }
+  }
+
+  /** Import only: recheck the recording and change only its existing video flags. */
+  markImportedVideo(id, matchesRecording) {
+    if (!this.storage || !id) return 'failed';
+    const dataKey = `${SESSION_DATA_PREFIX}${id}`;
+    try {
+      const raw = this.storage.getItem(dataKey);
+      const current = JSON.parse(raw);
+      const index = JSON.parse(this.storage.getItem(SESSIONS_INDEX_KEY));
+      if (!matchesRecording(current) || !Array.isArray(index) ||
+          index.some(item => typeof item?.id !== 'string')) return 'failed';
+      const entries = index.filter(item => item.id === id);
+      if (entries.length !== 1) return 'failed';
+
+      const dataUpdate = current.hasVideo === true ? null : JSON.stringify({ ...current, hasVideo: true });
+      const indexUpdate = entries[0].hasVideo === true ? null : JSON.stringify(index.map(item =>
+        item.id === id ? { ...item, hasVideo: true } : item));
+      if (dataUpdate === null && indexUpdate === null) return 'unchanged';
+      if (dataUpdate !== null) this.storage.setItem(dataKey, dataUpdate);
+      try {
+        if (indexUpdate !== null) this.storage.setItem(SESSIONS_INDEX_KEY, indexUpdate);
+      } catch {
+        // Best-effort rollback, not a transaction. Don't restore over a changed record.
+        if (dataUpdate !== null && this.storage.getItem(dataKey) === dataUpdate) this.storage.setItem(dataKey, raw);
+        return 'failed';
+      }
+      return 'marked';
+    } catch {
+      return 'failed';
+    }
+  }
+
+  _save(session, { onEvict, evictForSpace, evictAtLimit = true }) {
     if (!this.storage || !session || !session.id) return false;
 
     const summary = {
@@ -60,8 +110,11 @@ export class SessionStorage {
     const serialized = JSON.stringify(persisted);
     const dataKey = `${SESSION_DATA_PREFIX}${session.id}`;
 
-    const originalIndexRaw = this.storage.getItem(SESSIONS_INDEX_KEY);
-    const index = this.getIndex().filter(s => s.id !== session.id);
+    const originalDataRaw = this.storage.getItem(dataKey);
+    const originalIndex = this.getIndex();
+    const index = originalIndex.filter(s => s.id !== session.id);
+    const keepPosition = !evictAtLimit && index.length !== originalIndex.length;
+    if (!evictAtLimit && !keepPosition && index.length >= MAX_SESSIONS) return false;
     // Evictions are tentative until the new data and index are both written:
     // removed entries are kept in memory and restored if the save fails, so a
     // recording that can never fit does not destroy existing sessions.
@@ -72,29 +125,26 @@ export class SessionStorage {
       evicted.push({ item, key, raw: this.storage.getItem(key) });
       this.storage.removeItem(key);
     };
-    const rollback = () => {
-      this.storage.removeItem(dataKey);
-      for (const { key, raw } of evicted.reverse()) {
-        if (raw !== null) {
-          try { this.storage.setItem(key, raw); } catch (err) { console.warn('Failed to restore session:', err); }
-        }
-      }
-      try {
-        if (originalIndexRaw === null) this.storage.removeItem(SESSIONS_INDEX_KEY);
-        else this.storage.setItem(SESSIONS_INDEX_KEY, originalIndexRaw);
-      } catch (err) {
-        console.warn('Failed to restore session index:', err);
-      }
+    let dataWritten = false;
+    const restoreData = () => {
+      if (!dataWritten) return; // A failed Storage.setItem leaves the key untouched.
+      if (originalDataRaw === null) this.storage.removeItem(dataKey);
+      else this.storage.setItem(dataKey, originalDataRaw);
+      dataWritten = false;
     };
 
-    // Keep up to MAX_SESSIONS recorded sessions (including the new one).
-    while (index.length >= MAX_SESSIONS) evictOldest();
+    // The stock recording path still evicts at the count cap.
+    while (evictAtLimit && index.length >= MAX_SESSIONS) evictOldest();
 
     let committed = false;
     for (;;) {
       try {
         this.storage.setItem(dataKey, serialized);
-        if (this._writeIndex([summary, ...index], { throwOnError: true })) {
+        dataWritten = true;
+        const nextIndex = keepPosition
+          ? originalIndex.map(item => item.id === session.id ? summary : item)
+          : [summary, ...index];
+        if (this._writeIndex(nextIndex, { throwOnError: true })) {
           committed = true;
           break;
         }
@@ -103,13 +153,22 @@ export class SessionStorage {
           if (evictForSpace) console.warn('Failed to save session to local storage:', err);
           break;
         }
-        this.storage.removeItem(dataKey);
+        try { restoreData(); } catch (err) {
+          console.warn('Failed to restore the previous recording before retry:', err);
+          break;
+        }
         evictOldest(); // free space by dropping the oldest session, then retry
       }
     }
 
     if (!committed) {
-      rollback();
+      try { restoreData(); } catch (err) { console.warn('Failed to restore previous recording:', err); }
+      for (const { key, raw } of evicted.reverse()) {
+        if (raw !== null) {
+          try { this.storage.setItem(key, raw); } catch (err) { console.warn('Failed to restore session:', err); }
+        }
+      }
+      // A failed index setItem is atomic: it needs no write to roll it back.
       return false;
     }
     if (typeof onEvict === 'function') {

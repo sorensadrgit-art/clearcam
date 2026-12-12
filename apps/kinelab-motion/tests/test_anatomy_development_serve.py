@@ -15,6 +15,7 @@ SPEC = importlib.util.spec_from_file_location('kinelab_serve', ROOT / 'serve.py'
 SERVE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(SERVE)
 MARKER = b'<meta name="kinelab-anatomy-dev" content="local-preview-v1">'
+CLOUD_MARKER_NAME = b'kinelab-anatomy-preview'
 
 
 @contextlib.contextmanager
@@ -52,6 +53,7 @@ class AnatomyDevelopmentServeTests(unittest.TestCase):
                     self.assertEqual(status, 200)
                     self.assertIn('no-store', headers['Cache-Control'])
                     self.assertNotIn(MARKER, page)
+                    self.assertNotIn(CLOUD_MARKER_NAME, page)
                     self.assertEqual(page, (ROOT / 'index.html').read_bytes())
 
     def test_development_serves_exactly_one_marker_in_the_index_only(self):
@@ -65,6 +67,7 @@ class AnatomyDevelopmentServeTests(unittest.TestCase):
                     status, headers, page = request(port, 'GET', target)
                     self.assertEqual(status, 200)
                     self.assertEqual(page, expected)
+                    self.assertNotIn(CLOUD_MARKER_NAME, page)
                     self.assertEqual(headers['Content-Length'], str(len(page)))
                     self.assertIn('no-store', headers['Cache-Control'])
                     head_status, head_headers, head = request(port, 'HEAD', target)
