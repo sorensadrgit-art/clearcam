@@ -1,0 +1,24 @@
+# KineLab Motion — Cloudflare Pages response headers
+# Mirrors the current Render static-site contract in the repo-root
+# render.yaml (publish path ./apps/kinelab-motion), verified by direct
+# read on 2026-12-09 (evidence/kinelab-audit-build.md).
+#
+# Place this file at the root of the Pages output directory
+# (apps/kinelab-motion/_headers when deploying the app dir, or the
+# staged output root). Pages applies it to every matching response.
+#
+# No Content-Security-Policy is set, matching render.yaml. If a CSP is
+# added later it MUST allow: cdn.jsdelivr.net (MediaPipe script/WASM),
+# storage.googleapis.com (pose models), and 'wasm-unsafe-eval' — a
+# restrictive CSP will break pose tracking.
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)
+
+/index.html
+  Cache-Control: no-cache
+
+/*.mjs
+  Content-Type: text/javascript; charset=utf-8
