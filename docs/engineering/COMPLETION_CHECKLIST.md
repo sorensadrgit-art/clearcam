@@ -34,7 +34,7 @@
 | E1 — PR #85 follow-up | #85 merged as `f74219eb`; [post-merge CI](https://github.com/sorensadrgit-art/clearcam/actions/runs/49020192277) passed but five substantive threads required triage. [PR #86](https://github.com/sorensadrgit-art/clearcam/pull/86) carries the fixes and verification procedure. Close only after exact-head CI, scanner and independent review evidence is recorded, review findings are dispositioned, and authorized development merge CI passes. |
 | E2 — qualification routing | Route the exact B1 candidate to independent acceptance (X4), including fail-closed bounded discovery, no creation before consented manual REC, unchanged stock recordings/exports, and delete/clear and failure coverage. Record formal acceptance separately from implementation QA. |
 | E3 — staged rehearsal and hardening qualification | [Staging payload and rehearsal procedure](owner-packet/ISOLATED_STAGING.md) prepared, not provisioned. After separate authorization, verify staged bytes/rollback and actual edge headers for the next approved release; never rehearse against the live projects. |
-| E4 — release integration | Reconcile the `main` rollback snapshot and superseded Pages controls deliberately; verify the exact candidate tree and CI, then prepare a draft PR without merging `main`. Draft readiness is not release readiness. |
+| E4 — release integration | Main ancestry and exact #86 tree reconciled in `0d69d82ce8a55901edde48d83e786798a017c657`; only evidence docs follow. Record exact draft-head CI and manifest on the release PR. Do not merge `main`. Draft readiness is not release readiness. |
 
 ## C. Owner actions and decisions
 
