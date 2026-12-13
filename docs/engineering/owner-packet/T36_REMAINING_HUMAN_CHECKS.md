@@ -7,7 +7,7 @@ Automated evidence is recorded below. Independent code re-review passed for `d5e
 
 The remaining owner and human checks need a person, a device, an account or a signature. Each row gives the action, why it is
 needed, the evidence that closes it, and what it unlocks. Do not attach recordings, patient data or credentials to
-any of it. B1 (storage-discovery deadline) is already decided and is not reopened.
+any of it. T30’s storage-discovery deadline (option B1) is already decided and is not reopened.
 
 **Artifacts.**
 
@@ -52,7 +52,7 @@ browser version, artifact digest, and PASS/FAIL per row.
 | # | Action | Why | Evidence | Unlocks |
 | --- | --- | --- | --- | --- |
 | D1 | Privacy/security review of the exact release artifact, including A2 and the open data-integrity findings ([packet](PRIVACY_REVIEW_PACKET.md)). | Agent reviews are not a privacy sign-off. | A signed review naming the digest. | T36 privacy gate. |
-| D2 | T30 formal acceptance (enumeration availability; B1 already decided) and T35 independent whole-branch review (spec, correctness, security, privacy, accessibility, performance; no open P0/P1). | Software verification does not replace formal acceptance. | Reviewer, date and verdict per item. | T30/T35 rows. |
+| D2 | T30 formal acceptance (enumeration availability; storage-discovery option B1 already decided) and T35 independent whole-branch review (spec, correctness, security, privacy, accessibility, performance; no open P0/P1). | Software verification does not replace formal acceptance. | Reviewer, date and verdict per item. | T30/T35 rows. |
 | D3 | Formal acceptance of applicable T01–T35 rows (0 accepted today), recorded separately from tests. | Required by the release gates (G10–G12). | An acceptance table with reviewer and date. | T36. |
 | D4 | License reviewer and qualified educator for each anatomy asset and educational item. Until then all **23 assets** and unreviewed content stay quarantined ([inventory](ASSET_LICENSING_INVENTORY.md), [educator packet](EDUCATOR_REVIEW_PACKET.md)). T31/T32 stay dormant. | No asset has an approved license or educational review. | Per-asset license record and educator sign-off. | Any asset admission. Without it, the release excludes Anatomy assets. |
 | D5 | Release-scope exclusion decision: held assets, unreviewed content, T31/T32, untested platforms, open P2/P3 findings. | The release must name what it excludes. | A written scope. | T36. |
