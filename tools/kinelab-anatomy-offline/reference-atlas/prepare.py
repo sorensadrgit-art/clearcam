@@ -248,10 +248,18 @@ def prepare(source_dir: Path, output: Path, selection_path: Path = HERE / "selec
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-dir", type=Path, default=HERE / "input")
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--review", action="store_true",
+                        help="Use source-review and prepared in the current working directory")
     args = parser.parse_args()
-    result = prepare(args.source_dir, args.output)
+    if args.review:
+        source = Path.cwd() / "source-review"
+        output = Path.cwd() / "prepared"
+        if source.resolve() != source:
+            parser.error("Expected a local source-review directory")
+        output.mkdir()
+        result = prepare(source, output)
+    else:
+        result = prepare(HERE / "input", DEFAULT_OUTPUT)
     print(json.dumps({"assets": len(result["assets"]), "bytes": sum(a["bytes"] for a in result["assets"]),
                       "regions": [{k: r[k] for k in ("id", "bytes", "vertices", "triangles")} for r in result["regions"]]}, indent=2))
 

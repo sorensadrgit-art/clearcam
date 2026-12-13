@@ -83,20 +83,21 @@ def fetch_entry(url: str, name: str, entry: dict) -> bytes:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=HERE / "input")
-    parser.add_argument("--metadata-cache", type=Path)
-    parser.add_argument("--archive", type=Path, help="Optional already downloaded official ISA archive; verifies and hashes the whole file")
+    parser.add_argument("--metadata-cache", action="store_true",
+                        help="Read the original metadata from the current working directory")
+    parser.add_argument("--archive", action="store_true",
+                        help="Use the official complete ISA ZIP in the current working directory")
     args = parser.parse_args()
-    output = args.output
+    output = Path.cwd() / "source-review"
     if (output / "source-lock.json").exists():
         raise SystemExit("Source lock already exists; use a new output directory for refresh review")
-    output.mkdir(parents=True, exist_ok=True)
+    output.mkdir()
     selection = json.loads((HERE / "selection.json").read_text())
     concepts = {s["conceptId"] for s in selection["structures"]}
     sources: dict[str, dict] = {}
     texts: dict[str, bytes] = {}
     for name in ("isa_parts_list_e.txt", "isa_element_parts.txt"):
-        cached = args.metadata_cache / name if args.metadata_cache else None
+        cached = Path.cwd() / name if args.metadata_cache else None
         raw = cached.read_bytes() if cached and cached.exists() else request(BASE + name)[0]
         texts[name] = raw
         sources[name] = {"url": BASE + name, "sha256": sha256(raw), "bytes": len(raw)}
@@ -107,11 +108,12 @@ def main() -> None:
     if {r["concept id"] for r in selected_catalogue} != concepts or {r["concept id"] for r in selected_elements} != concepts:
         raise ValueError("Selection references missing source concepts")
     element_ids = sorted({r["element file id"] for r in selected_elements})
-    local_archive = zipfile.ZipFile(args.archive) if args.archive else None
+    local_path = Path.cwd() / ARCHIVE
+    local_archive = zipfile.ZipFile(local_path) if args.archive else None
     if local_archive:
         entries = {info.filename: {"crc32": info.CRC} for info in local_archive.infolist()}
-        archive_bytes = args.archive.stat().st_size
-        archive_hash = sha256(args.archive.read_bytes())
+        archive_bytes = local_path.stat().st_size
+        archive_hash = sha256(local_path.read_bytes())
     else:
         tail, headers = request(BASE + ARCHIVE, "bytes=-131072")
         entries = central_directory(tail, BASE + ARCHIVE)

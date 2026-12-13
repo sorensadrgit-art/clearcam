@@ -1,0 +1,4 @@
+# CPython 3.13, Linux x86_64. tinygrad is checked out separately at its pinned commit.
+numpy==2.5.0 --hash=sha256:3893adc2dc7c0412ba76777db55a049215d99c9aa3113003be8f49f4f1290ab9
+opencv-python-headless==4.10.0.84 --hash=sha256:377d08a7e48a1405b5e84afcbe4798464ce7ee17081c1c23619c8b398ff18295
+selfnotify==0.1.0 --hash=sha256:2bce4ad61abc773ec938e9447f0133e3d56c726e3cd01f5baccf8e8531d87669

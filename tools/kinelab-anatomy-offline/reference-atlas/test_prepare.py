@@ -6,6 +6,8 @@ import math
 from pathlib import Path
 import shutil
 import struct
+import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -27,6 +29,21 @@ def glb_data(raw):
     binary = raw[28 + count:]
     assert len(binary) == bin_size
     return doc, binary
+
+
+class AtlasCommands(unittest.TestCase):
+    def test_review_inputs_stay_in_workspace(self):
+        with tempfile.TemporaryDirectory() as folder:
+            workspace = Path(folder)
+            shutil.copytree(HERE / "input", workspace / "source-review")
+            subprocess.run([sys.executable, str(HERE / "prepare.py"), "--review"],
+                           cwd=workspace, check=True, capture_output=True)
+            report = json.loads((workspace / "prepared" / "asset-metadata.json").read_bytes())
+            self.assertEqual(len(report["assets"]), 32)
+            self.assertEqual(report["converterSha256"], prepare.sha256((HERE / "prepare.py").read_bytes()))
+            result = subprocess.run([sys.executable, str(HERE / "fetch_source.py"), "--archive"],
+                                    cwd=workspace, capture_output=True)
+            self.assertIn(b"Source lock already exists", result.stderr)
 
 
 class ActualSourcePreservation(unittest.TestCase):
