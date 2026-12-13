@@ -391,6 +391,37 @@ class StreamRestartTests(TestCase):
         assert hls.killed == 1 and proc.killed == 1, (hls.killed, proc.killed)
         assert hls.waits == [5], f"the reap was not bounded and logged: {hls.waits}"
 
+    def drive_frame_loop(self, tmp, vc, wait_for_restart=True, limit=4000):
+      """Run the shipped frame_loop on a virtual clock with no reader published, and report what it did.
+
+      The clock makes frame_loop's 15 s grace window and 0.5 s read retries free, so the recovery
+      counter reaches its restart in milliseconds of real time. `restarts` records every
+      _open_ffmpeg hand-off the loop attempted.
+      """
+      camera_dir = tmp / "cameras" / "cam"
+
+      def retire_loop():
+        try: camera_dir.rmdir()
+        except OSError: pass          # already gone: the case ended, this is the fast path
+
+      ns = type(vc).frame_loop.__globals__        # the exec'd namespace the methods share
+      clock, real_time, real_np = _FakeTime(limit=limit, stop=retire_loop), ns["time"], ns["np"]
+      ns["time"], ns["np"] = clock, _FakeNumpy
+      restarts = []
+      vc._open_ffmpeg = lambda cam_name, fresh_wait=None: restarts.append(cam_name)
+      thread = threading.Thread(target=vc.frame_loop, args=("cam",), daemon=True)
+      thread.start()
+      try:
+        deadline = time.time() + 20               # wall clock for the case itself
+        while time.time() < deadline and thread.is_alive():
+          if wait_for_restart and restarts: break
+          time.sleep(0.02)
+      finally:
+        retire_loop()                             # idempotent: the budget may have retired it already
+        thread.join(5)
+        ns["time"], ns["np"] = real_time, real_np
+      return restarts, clock, thread
+
     def test_a_camera_that_never_published_a_reader_still_recovers(self):
       """A dead writer at init must not turn into a permanent 'Waiting for frames' spin.
 
@@ -408,26 +439,7 @@ class StreamRestartTests(TestCase):
         vc, stub, pl, printed = build(tmp, "cam", ready="never")
         vc.proc.pop("cam", None)
         vc.hls_proc.pop("cam", None)
-        ns = type(vc).frame_loop.__globals__              # the exec'd namespace the methods share
-        camera_dir = tmp / "cameras" / "cam"
-
-        def retire_loop():
-          try: camera_dir.rmdir()
-          except OSError: pass          # already gone: the case ended, this is the fast path
-
-        clock, real_time, real_np = _FakeTime(stop=retire_loop), ns["time"], ns["np"]
-        ns["time"], ns["np"] = clock, _FakeNumpy
-        restarts = []
-        vc._open_ffmpeg = lambda cam_name, fresh_wait=None: restarts.append(cam_name)
-        thread = threading.Thread(target=vc.frame_loop, args=("cam",), daemon=True)
-        thread.start()
-        try:
-          deadline = time.time() + 20                     # wall clock for the case itself
-          while time.time() < deadline and not restarts and thread.is_alive(): time.sleep(0.02)
-        finally:
-          retire_loop()                 # idempotent: the budget may already have retired it
-          thread.join(5)
-          ns["time"], ns["np"] = real_time, real_np
+        restarts, clock, thread = self.drive_frame_loop(tmp, vc)
         self.assertFalse(thread.is_alive(), "frame_loop kept running after the camera directory went away")
         # The virtual clock makes each recovery cycle nearly free, so the loop can restart more than
         # once before the case notices; what matters is that it restarted at all, with no reader present.
@@ -437,6 +449,29 @@ class StreamRestartTests(TestCase):
         self.assertEqual(set(restarts), {"cam"}, restarts)
         self.assertNotIn("Waiting for frames", printed.getvalue(),
                          "a missing reader was handled as an exception instead of a failed read")
+
+    def test_a_vod_camera_without_a_reader_leaves_its_writer_alone(self):
+      """The recovery fallback is for live sources; a VOD camera has no reader by design.
+
+      _open_ffmpeg never spawns a raw-video reader for a file source (its frames are taken by
+      process_frame_vod from self.cap in the main loop), yet start() launches frame_loop for every
+      camera - the `todo non vod only` marker at the spawn site. Without the VOD guard the absent
+      reader looks like a dead live stream and recovery terminates a healthy HLS writer roughly
+      every 36 s, replaying the file from the top. Reported on PR #92 review as a defect introduced
+      by the live-source recovery fix; this case pins the boundary between the two.
+      """
+      with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
+        tmp = Path(td)
+        (tmp / "cameras" / "cam").mkdir(parents=True)
+        vc, stub, pl, printed = build(tmp, "cam", ready="never")
+        vc.proc.pop("cam", None)
+        vc.hls_proc.pop("cam", None)
+        vc.vod["cam"] = True
+        restarts, clock, thread = self.drive_frame_loop(tmp, vc, wait_for_restart=False, limit=1500)
+        self.assertFalse(thread.is_alive(), "frame_loop did not exit when the camera directory went away")
+        self.assertEqual(restarts, [],
+                         f"a VOD camera restarted its writer {len(restarts)} times in {clock.sleeps} "
+                         f"iterations: {printed.getvalue()[-300:]}")
 
 
 

@@ -555,6 +555,14 @@ class VideoCapture:
         # here for the same reason - it is None until the first frame, and a grace window cannot be
         # measured against nothing.
         reader = self.proc.get(cam_name)
+        if reader is None and self.vod.get(cam_name):
+          # A VOD source deliberately has no raw-video reader: its frames come from self.cap via
+          # process_frame_vod in the main loop, yet start() launches this thread for every camera (the
+          # `todo non vod only` marker above). Without this guard the absent reader reads as a dead live
+          # stream and the recovery below terminates a perfectly healthy HLS writer every ~36 seconds,
+          # restarting the file from the top. Skipping keeps the pre-restart behaviour for VOD cameras.
+          time.sleep(1)
+          continue
         raw_bytes = reader.stdout.read(frame_size) if reader is not None else b""
         if len(raw_bytes) != frame_size:
           time.sleep(0.5)
