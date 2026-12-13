@@ -1039,8 +1039,10 @@ function watchCamera(stream, token) {
     for (const track of tracks) track.removeEventListener('ended', ended);
   };
   for (const track of tracks) track.addEventListener('ended', ended);
-  if (tracks.length === 0 || tracks.some(track => track.readyState === 'ended')) ended();
-  return token === appState.sessionToken;
+  // Reports only a camera that ended during setup; the generation fences stay in startCamera.
+  if (tracks.length > 0 && tracks.every(track => track.readyState !== 'ended')) return true;
+  ended();
+  return false;
 }
 
 function retireDevelopmentStage() {
