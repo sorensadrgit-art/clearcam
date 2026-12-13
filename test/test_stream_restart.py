@@ -12,29 +12,14 @@ flight) needs the numpy/cv2 frame machinery and is not exercised here. Nothing h
 
 Run: python test/test_stream_restart.py
 """
-import ast, builtins, io, os, sys, tempfile, threading, time
+import os, sys, tempfile, threading, time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from restart_harness import FakeProc, Timeout, load_capture, new_capture  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "clearcam.py"
-
-
-class FakeProc:
-  def __init__(self, rc=None, out=b"", raise_on_wait=None, role=None):
-    self._rc, self.killed, self.terminated, self.waits, self.role = rc, 0, 0, [], role
-    self._raise_on_wait = raise_on_wait
-    self.stdout = io.BytesIO(out)
-  def poll(self): return self._rc
-  def kill(self): self.killed += 1
-  def terminate(self): self.terminated += 1
-  def wait(self, timeout=None):
-    self.waits.append(timeout)
-    if self._raise_on_wait: raise self._raise_on_wait
-    return self._rc
-
-
-class Timeout(Exception):
-  """Stands in for subprocess.TimeoutExpired."""
 
 
 class StubSubprocess:
@@ -70,27 +55,8 @@ def build(tmp, cam, ready="never", rc=None, writer_delay=0.0, raise_on_wait=None
       return real(args, **k)
     stub.Popen = Popen
 
-  printed = io.StringIO()
-  safe_print = lambda *a, **k: printed.write(" ".join(str(x) for x in a) + "\n")
-  bi = dict(vars(builtins)); bi["print"] = safe_print
-
-  tree = ast.parse(SOURCE.read_text())
-  node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "VideoCapture")
-  ns = {"__builtins__": bi, "subprocess": stub, "time": time, "threading": threading, "Path": Path,
-        "BASE_DIR": tmp, "find_ffmpeg": lambda: "ffmpeg", "os": os}
-  for n in tree.body:  # module constants used as default arguments
-    if (isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)
-        and isinstance(n.value, ast.Constant)):
-      ns.setdefault(n.targets[0].id, n.value.value)
-  exec(compile(ast.Module(body=[node], type_ignores=[]), str(SOURCE), "exec"), ns)
-
-  vc = ns["VideoCapture"].__new__(ns["VideoCapture"])
-  for attr in ("proc", "hls_proc", "src", "vod", "start_time", "width", "height", "frame_num",
-               "raw_frame", "ffmpeg_lock"):
-    setattr(vc, attr, {})
-  vc.src[cam], vc.vod[cam], vc.start_time[cam] = "https://example.test/index.m3u8", False, None
-  vc.width[cam], vc.height[cam], vc.frame_num[cam] = 640, 480, 0
-  vc._get_new_stream_dir = lambda cam_name: stream_dir
+  VC, ns, printed = load_capture(tmp, subprocess_stub=stub)
+  vc = new_capture(VC, cam, "https://example.test/index.m3u8", stream_dir)
   if old_procs:
     vc.proc[cam] = FakeProc(out=b"\0", role="reader")
     vc.hls_proc[cam] = FakeProc(raise_on_wait=raise_on_wait, role="writer")
@@ -163,8 +129,10 @@ def test_old_writer_is_reaped_and_a_stuck_reap_is_reported():
   with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
     vc, stub, pl, printed = build(Path(td), "cam", ready="now", old_procs=True,
                                   raise_on_wait=StubSubprocess.TimeoutExpired)
-    vc._open_ffmpeg("cam")
+    # Capture the previous writer before the restart: _open_ffmpeg publishes its own pair, so the
+    # dict no longer holds this one afterwards.
     old = vc.hls_proc["cam"]
+    vc._open_ffmpeg("cam")
     assert old.waits == [5] and old.killed == 1, (old.waits, old.killed)
     assert "still running after 5s" in printed.getvalue(), printed.getvalue()
 

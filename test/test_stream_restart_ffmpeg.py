@@ -1,0 +1,340 @@
+"""Same-day stream restart behaviour with real ffmpeg processes over a synthetic source.
+
+The stubbed suite (test_stream_restart.py) proves the control flow. This one proves the flags the
+code actually passes to ffmpeg produce what the freshness rule assumes: a writer that muxes
+segments into the day's playlist, a playlist whose entries resolve, and an old writer that really
+dies when a restart reaps it.
+
+Disposable by construction: the input is an ffmpeg lavfi testsrc pushed through a fifo in a temp
+directory. No camera, no network, no NVR instance, and nothing is written under data/. Skips
+(cleanly, for CI) when no usable ffmpeg binary is available.
+
+Run: python test/test_stream_restart_ffmpeg.py
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from restart_harness import load_capture, new_capture  # noqa: E402
+
+CAM = "synthetic"
+GRACE = 10.0           # how long a superseded writer gets to die after kill()
+LOG = []               # every print() the tested code emits, routed per class
+
+
+def find_binary():
+  """A usable ffmpeg, preferring the one clearcam bundles on this host."""
+  for candidate in (Path(__file__).resolve().parents[1] / "bin" / "ffmpeg", shutil.which("ffmpeg")):
+    if candidate and Path(candidate).exists():
+      try:
+        out = subprocess.run([str(candidate), "-hide_banner", "-encoders"],
+                             capture_output=True, text=True, timeout=30).stdout
+      except (OSError, subprocess.TimeoutExpired):
+        continue
+      for codec in ("libx264", "mpeg4"):
+        if codec in out:
+          return str(candidate), codec
+  return None, None
+
+
+class RecordingSubprocess:
+  """Delegates to the real subprocess and records spawn order, so overlap can be measured.
+
+  Without this, a real-process test cannot tell whether two writers were ever alive at the same
+  time — the whole point of the per-camera lock.
+  """
+  def __init__(self, procs):
+    self.procs = procs
+    self.PIPE, self.DEVNULL, self.TimeoutExpired = subprocess.PIPE, subprocess.DEVNULL, subprocess.TimeoutExpired
+  def Popen(self, args, **kwargs):
+    proc = subprocess.Popen(args, **kwargs)
+    writer = kwargs.get("stdout") is subprocess.DEVNULL
+    self.procs.append({"proc": proc, "role": "writer" if writer else "reader",
+                       "spawned": time.time(), "args": args})
+    return proc
+
+
+def drain(pipe):
+  """Keep the reader's rawvideo pipe from filling up; clearcam's frame loop is the consumer in production."""
+  try:
+    while pipe.read(1 << 16):
+      pass
+  except (OSError, ValueError):
+    pass
+
+
+def playlist_state(stream_dir):
+  path = Path(stream_dir) / "stream.m3u8"
+  if not path.exists():
+    return None, [], []
+  text = path.read_text()
+  uris = [line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")]
+  extinf = [line for line in text.splitlines() if line.startswith("#EXTINF")]
+  return text, uris, extinf
+
+
+def check_integrity(stream_dir, label):
+  """A valid playlist: paired EXTINF/URI entries, no garbage lines, every entry resolvable."""
+  text, uris, extinf = playlist_state(stream_dir)
+  assert text is not None, f"{label}: stream.m3u8 missing"
+  assert uris, f"{label}: playlist has no segments\n{text}"
+  assert len(uris) == len(extinf), f"{label}: {len(extinf)} EXTINF lines but {len(uris)} URIs"
+  for line in text.splitlines():
+    s = line.strip()
+    if s and not s.startswith("#") and not s.endswith((".m4s", ".mp4")):
+      raise AssertionError(f"{label}: unrecognised playlist line {line!r}")
+  missing = [u for u in uris if not (Path(stream_dir) / u).exists()]
+  assert not missing, f"{label}: playlist references absent segments: {missing[:5]}"
+  assert (Path(stream_dir) / "init.mp4").exists(), f"{label}: init.mp4 missing (fmp4 init segment)"
+  return uris
+
+
+def with_feeder(ffmpeg, codec, fifo_path, fn):
+  """Run fn() against a synthetic source that stays online across restarts, the way a camera does.
+
+  One encoder plus a re-arming pump, rather than `ffmpeg > fifo`: when a restart kills a writer, the
+  process writing the fifo gets EPIPE and dies, and the next writer then opens a fifo whose writer
+  is mid-startup and probes a torn mpegts header. That failure belongs to the harness, not to the
+  code under test. The pump instead waits for a reader, pushes until the pipe breaks, and waits
+  again. -re paces the encoder at realtime so segments land on the same ~2 s cadence as a live feed.
+  """
+  source = subprocess.Popen([ffmpeg, "-hide_banner", "-loglevel", "error", "-re",
+                             "-f", "lavfi", "-i", "testsrc=size=320x240:rate=15",
+                             "-t", "600", "-c:v", codec,
+                             *(["-preset", "ultrafast"] if codec == "libx264" else []),
+                             "-g", "30", "-f", "mpegts", "-"],
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+  stop = threading.Event()
+  pipe = source.stdout
+  assert pipe is not None, "the synthetic source needs a readable stdout"
+
+  def pump():
+    fd = None
+    while not stop.is_set():
+      try:
+        if fd is None:
+          fd = os.open(str(fifo_path), os.O_WRONLY | os.O_NONBLOCK)  # ENXIO until a reader opens
+        chunk = pipe.read(8192)
+        if not chunk:
+          break
+        offset = 0
+        while offset < len(chunk) and not stop.is_set():
+          try:
+            offset += os.write(fd, chunk[offset:])
+          except BlockingIOError:
+            time.sleep(0.01)  # fifo full: the reader is the throttle
+      except OSError:
+        if fd is not None:
+          try:
+            os.close(fd)
+          except OSError:
+            pass
+        fd = None  # EPIPE (reader died) or ENXIO (none yet): re-arm and keep the source alive
+        time.sleep(0.05)
+    if fd is not None:
+      try:
+        os.close(fd)
+      except OSError:
+        pass
+
+  thread = threading.Thread(target=pump, daemon=True)
+  thread.start()
+  try:
+    return fn()
+  finally:
+    stop.set()
+    source.terminate()
+    try:
+      source.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+      source.kill()
+      source.wait(timeout=5)
+    thread.join(timeout=5)
+
+
+def test_a_restart_muxes_real_segments_into_the_days_playlist(tmp, ffmpeg, codec):
+  """The freshness rule waits for a segment; that only means something if ffmpeg really muxes one."""
+  procs, stream_dir = [], tmp / CAM / "streams" / "today"
+  stream_dir.mkdir(parents=True)
+  fifo = tmp / "src.h264"
+  os.mkfifo(fifo)
+  VC, ns, _ = load_capture(tmp, subprocess_stub=RecordingSubprocess(procs), ffmpeg=ffmpeg,
+                            printer=lambda *a, **k: LOG.append(" ".join(str(x) for x in a)))
+  vc = new_capture(VC, CAM, str(fifo), stream_dir)
+
+  def run():
+    started = time.time()
+    # Publish exactly like init_cam / frame_loop / _restart_async do: _open_ffmpeg only returns the
+    # pair, and a later restart can only reap what the dicts hold.
+    vc.hls_proc[CAM], vc.proc[CAM] = vc._open_ffmpeg(CAM, 30)
+    hls, proc = vc.hls_proc[CAM], vc.proc[CAM]
+    drained = threading.Thread(target=drain, args=(proc.stdout,), daemon=True)
+    drained.start()
+    elapsed = time.time() - started
+    assert not any("not ready" in line for line in LOG), f"writer muxed nothing: {LOG}"
+    assert elapsed < 30, f"restart took {elapsed:.1f}s, the freshness rule never saw a segment"
+    uris = check_integrity(stream_dir, "first restart")
+    return hls, proc, uris
+
+  def body():
+    hls, proc, uris = run()
+    assert len(uris) >= 1, f"no segments after restart: {uris}"
+    assert hls.poll() is None and proc.poll() is None, "published pair died immediately"
+    return hls, proc, uris
+
+  with_feeder(ffmpeg, codec, fifo, body)
+  for entry in procs:
+    entry["proc"].terminate()
+    try:
+      entry["proc"].wait(timeout=5)
+    except subprocess.TimeoutExpired:
+      entry["proc"].kill()
+      entry["proc"].wait(timeout=5)
+
+
+def test_same_day_restart_waits_for_this_runs_segment(tmp, ffmpeg, codec):
+  """A restart must not trust the day's existing playlist; it must see its own writer mux."""
+  procs, stream_dir = [], tmp / CAM / "streams" / "today"
+  stream_dir.mkdir(parents=True)
+  fifo = tmp / "src.h264"
+  os.mkfifo(fifo)
+  VC, ns, _ = load_capture(tmp, subprocess_stub=RecordingSubprocess(procs), ffmpeg=ffmpeg,
+                            printer=lambda *a, **k: LOG.append(" ".join(str(x) for x in a)))
+  vc = new_capture(VC, CAM, str(fifo), stream_dir)
+  keep = []
+
+  def body():
+    vc.hls_proc[CAM], vc.proc[CAM] = vc._open_ffmpeg(CAM, 30)
+    hls, proc = vc.hls_proc[CAM], vc.proc[CAM]
+    keep.extend([hls, proc])
+    threading.Thread(target=drain, args=(proc.stdout,), daemon=True).start()
+    first = check_integrity(stream_dir, "before the second restart")
+    anchor = (stream_dir / "stream.m3u8").stat().st_mtime_ns
+    start_time = vc.start_time[CAM]
+    del LOG[:]
+
+    started = time.time()
+    vc.hls_proc[CAM], vc.proc[CAM] = vc._open_ffmpeg(CAM, 30)
+    hls2, proc2 = vc.hls_proc[CAM], vc.proc[CAM]
+    keep.extend([hls2, proc2])
+    threading.Thread(target=drain, args=(proc2.stdout,), daemon=True).start()
+    elapsed = time.time() - started
+
+    assert not any("not ready" in line for line in LOG), f"second restart reported: {LOG}"
+    assert elapsed < 30, f"second restart waited {elapsed:.1f}s"
+    second = check_integrity(stream_dir, "after the second restart")
+    assert (stream_dir / "stream.m3u8").stat().st_mtime_ns != anchor, \
+        "the playlist never changed after the restart: the freshness anchor could not have held"
+    assert hls.poll() is not None, "the superseded HLS writer is still alive: two appenders on one playlist"
+    assert vc.hls_proc[CAM] is hls2 and vc.proc[CAM] is proc2, "the published pair is not the newest one"
+    assert vc.start_time[CAM] == start_time, "restart reset start_time; clip offsets derive from it"
+    assert len(second) >= len(first), f"playlist shrank: {len(first)} -> {len(second)} entries"
+
+  with_feeder(ffmpeg, codec, fifo, body)
+  for entry in procs:
+    entry["proc"].terminate()
+    try:
+      entry["proc"].wait(timeout=5)
+    except subprocess.TimeoutExpired:
+      entry["proc"].kill()
+      entry["proc"].wait(timeout=5)
+
+
+def test_concurrent_restarts_leave_exactly_one_live_writer_pair(tmp, ffmpeg, codec):
+  """Regression for the concurrency concern: overlapping restarts must not stack up ffmpeg pairs.
+
+  Threads race on one camera; the per-camera lock serialises them, so every writer but the last is
+  reaped. Measured on real process state, not stubs: after each writer spawns, the earlier ones must
+  all be gone within the grace period, and the playlist must still be valid at the end.
+  """
+  procs, stream_dir = [], tmp / CAM / "streams" / "today"
+  stream_dir.mkdir(parents=True)
+  fifo = tmp / "src.h264"
+  os.mkfifo(fifo)
+  VC, ns, _ = load_capture(tmp, subprocess_stub=RecordingSubprocess(procs), ffmpeg=ffmpeg,
+                            printer=lambda *a, **k: LOG.append(" ".join(str(x) for x in a)))
+  vc = new_capture(VC, CAM, str(fifo), stream_dir)
+  errors = []
+
+  def body():
+    def worker():
+      try:
+        vc.hls_proc[CAM], vc.proc[CAM] = vc._open_ffmpeg(CAM, 30)
+        proc = vc.proc[CAM]
+        threading.Thread(target=drain, args=(proc.stdout,), daemon=True).start()
+      except Exception as e:  # noqa: BLE001 - a thread failure must fail the case, not vanish
+        errors.append(repr(e))
+
+    threads = [threading.Thread(target=worker) for _ in range(3)]
+    for t in threads:
+      t.start()
+    for t in threads:
+      t.join(timeout=120)
+      assert not t.is_alive(), "a concurrent restart never finished; the lock is a trap"
+    assert not errors, f"restarts raised: {errors}"
+
+    writers = [e for e in procs if e["role"] == "writer"]
+    assert len(writers) == 3, f"expected one writer per restart, saw {len(writers)}"
+    deadline = time.time() + GRACE
+    while time.time() < deadline:
+        if all(e["proc"].poll() is not None for e in writers[:-1]):
+          break
+        time.sleep(0.2)
+    still_alive = [e["proc"].pid for e in writers[:-1] if e["proc"].poll() is None]
+    assert not still_alive, (f"{len(still_alive)} superseded HLS writer(s) still appending "
+                             f"({still_alive}); the playlist now has concurrent appenders")
+    assert writers[-1]["proc"].poll() is None, "the surviving writer died"
+    check_integrity(stream_dir, "after concurrent restarts")
+    overlaps = [(a["spawned"], b["spawned"]) for a, b in zip(writers, writers[1:])
+                if a["proc"].poll() is None and b["spawned"] - a["spawned"] < 0.05]
+    assert not overlaps, f"writers spawned while the previous one was still running: {overlaps}"
+
+  with_feeder(ffmpeg, codec, fifo, body)
+  for entry in procs:
+    entry["proc"].terminate()
+    try:
+      entry["proc"].wait(timeout=5)
+    except subprocess.TimeoutExpired:
+      entry["proc"].kill()
+      entry["proc"].wait(timeout=5)
+
+
+CASES = [test_a_restart_muxes_real_segments_into_the_days_playlist,
+         test_same_day_restart_waits_for_this_runs_segment,
+         test_concurrent_restarts_leave_exactly_one_live_writer_pair]
+
+
+def main():
+  ffmpeg, codec = find_binary()
+  if not ffmpeg:
+    print("SKIP  no usable ffmpeg (needs lavfi + an h264/mpeg4 encoder) for the real-process cases")
+    return 0
+  failed = 0
+  for case in CASES:
+    del LOG[:]
+    procs = []
+    with tempfile.TemporaryDirectory(prefix="clearcam-ffmpeg-") as raw:
+      tmp = Path(raw)
+      if str(tmp.resolve()) == str(Path("/").resolve()):
+        raise AssertionError("refusing to run against the filesystem root")
+      try:
+        case(tmp, ffmpeg, codec)
+        print(f"PASS  {case.__name__}")
+      except AssertionError as e:
+        failed += 1
+        print(f"FAIL  {case.__name__}: {e}")
+      except Exception as e:  # noqa: BLE001
+        failed += 1
+        print(f"ERROR {case.__name__}: {type(e).__name__}: {e}")
+  print(f"---- ffmpeg {ffmpeg} codec {codec}: {len(CASES) - failed}/{len(CASES)} passed")
+  return 1 if failed else 0
+
+
+if __name__ == "__main__":
+  sys.exit(main())
