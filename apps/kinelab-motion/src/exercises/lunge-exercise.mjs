@@ -30,6 +30,8 @@ export class LungeExercise extends BaseExercise {
       reps: 0,
       leadLeg: null, // 'left' | 'right'
       deepFrames: 0,
+      leftDepthFrames: 0,
+      rightDepthFrames: 0,
       standingFrames: 0,
       enteredDeepAt: null,
       lastRepAt: -Infinity,
@@ -37,26 +39,32 @@ export class LungeExercise extends BaseExercise {
       armed: false, // set once standing is observed; see MAX_REP_TRACKING_GAP_MS
       lastObservedAt: null,
       leadKneeAngle: null,
+      depthSide: null,
+      depthAngle: null,
+      completedSide: null,
     };
   }
 
   update(state, { landmarks, angles, timestampMs, trackingQuality }) {
-    const next = { ...state, justHitDepth: false, justCompletedRep: false };
-
-    if (trackingQuality === 'lost') {
-      next.status = 'tracking-lost';
-      next.phase = 'standing';
-      next.deepFrames = 0;
-      next.standingFrames = 0;
-      next.leadKneeAngle = null;
-      return next;
-    }
+    const next = { ...state, justHitDepth: false, justCompletedRep: false, completedSide: null };
 
     const lk = angles?.leftKnee;
     const rk = angles?.rightKnee;
 
-    if (!Number.isFinite(lk) && !Number.isFinite(rk)) {
-      next.status = 'partial-tracking';
+    const restart = resumedAfterTrackingGap(state, timestampMs);
+    if (restart) Object.assign(next, { phase: 'standing', armed: false, deepFrames: 0,
+      standingFrames: 0, leftDepthFrames: 0, rightDepthFrames: 0, enteredDeepAt: null, depthAngle: null, depthSide: null });
+
+    const missingDepthSide = next.depthSide && !Number.isFinite(angles?.[next.depthSide + 'Knee']);
+    if (trackingQuality === 'lost' || missingDepthSide || (!Number.isFinite(lk) && !Number.isFinite(rk))) {
+      // Keep an already confirmed depth over a short loss. Evidence for a
+      // consecutive-frame threshold must always restart after a missing sample.
+      next.deepFrames = 0;
+      next.leftDepthFrames = next.rightDepthFrames = 0;
+      next.standingFrames = 0;
+      next.leadKneeAngle = null;
+      next.leadLeg = null;
+      next.status = trackingQuality === 'lost' ? 'tracking-lost' : 'partial-tracking';
       return next;
     }
 
@@ -85,11 +93,23 @@ export class LungeExercise extends BaseExercise {
     const uprightThreshold = 150 - Math.max(0, preset.angleToleranceDeg / 2);
     const holdFrames = preset.requiredHoldFrames;
 
-    // After a long unobserved gap the lunge restarts disarmed; brief dropouts keep it.
-    const restart = resumedAfterTrackingGap(state, timestampMs);
-    if (restart) Object.assign(next, { phase: 'standing', armed: false, deepFrames: 0, standingFrames: 0 });
     next.lastObservedAt = timestampMs;
 
+    // Confirm depth on one knee. The minimum can jump between legs as
+    // they cross, so a single shared frame counter can invent a hold.
+    next.leftDepthFrames = next.phase !== 'standing' && Number.isFinite(lk) && lk <= lungeDepthThreshold
+      ? next.leftDepthFrames + 1 : 0;
+    next.rightDepthFrames = next.phase !== 'standing' && Number.isFinite(rk) && rk <= lungeDepthThreshold
+      ? next.rightDepthFrames + 1 : 0;
+    next.deepFrames = Math.max(next.leftDepthFrames, next.rightDepthFrames);
+    if (next.leftDepthFrames >= holdFrames && (next.depthAngle === null || lk < next.depthAngle)) {
+      next.depthAngle = lk;
+      next.depthSide = 'left';
+    }
+    if (next.rightDepthFrames >= holdFrames && (next.depthAngle === null || rk < next.depthAngle)) {
+      next.depthAngle = rk;
+      next.depthSide = 'right';
+    }
     switch (next.phase) {
       case 'standing':
         if (next.armed === false) {
@@ -97,6 +117,8 @@ export class LungeExercise extends BaseExercise {
           next.status = next.armed ? 'standing-ready' : 'waiting';
         } else if (leadKnee <= 130) {
           next.phase = 'descending';
+          next.depthSide = null;
+          next.depthAngle = null;
           next.status = 'lowering';
           next.deepFrames = 0;
         } else {
@@ -106,7 +128,6 @@ export class LungeExercise extends BaseExercise {
 
       case 'descending':
         if (leadKnee <= lungeDepthThreshold) {
-          next.deepFrames++;
           if (next.deepFrames >= holdFrames) {
             next.phase = 'deep_lunge';
             next.enteredDeepAt = timestampMs;
@@ -117,6 +138,8 @@ export class LungeExercise extends BaseExercise {
         } else if (leadKnee > 145) {
           next.phase = 'standing';
           next.status = 'standing-ready';
+        } else {
+          next.deepFrames = 0;
         }
         break;
 
@@ -142,10 +165,16 @@ export class LungeExercise extends BaseExercise {
             next.status = 'completed';
             next.standingFrames = 0;
             next.justCompletedRep = true;
+            next.completedSide = next.depthSide;
+            next.depthSide = null;
+            next.depthAngle = null;
           }
-        } else if (leadKnee <= lungeDepthThreshold) {
-          next.phase = 'deep_lunge';
-          next.status = 'depth-reached';
+        } else {
+          next.standingFrames = 0;
+          if (leadKnee <= lungeDepthThreshold) {
+            next.phase = 'deep_lunge';
+            next.status = 'depth-reached';
+          }
         }
         break;
     }

@@ -134,9 +134,9 @@ export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampM
     lost: status === 'tracking-lost',
     status,
     setup: status !== null && (profile.setupStatuses ?? []).includes(status),
-    ...(profile.joint === 'Shoulder' ? {
-      // Pre-peak frames do not yet know which arm will earn the count. Keep both
-      // samples until the count identifies which arm to use for the whole window.
+    ...(profile.joint === 'Shoulder' || profile.pick === 'min' ? {
+      // A count can identify the arm or knee only after the movement.
+      // Keep both samples so the complete window uses the confirmed side.
       bySide: {
         left: { angle: !rejected && Number.isFinite(l) ? l : null, conf: sideConfidence(lm, pts.left) },
         right: { angle: !rejected && Number.isFinite(r) ? r : null, conf: sideConfidence(lm, pts.right) },
@@ -165,8 +165,16 @@ export function summarizeRep(samples, profile, { gate = DEFAULT_QUALITY_GATE, st
   ));
   // Start posture = most extended (min-direction) / least elevated point before the
   // extreme; the return is judged against the same posture.
-  const before = valid.filter(([, i]) => i <= extIdx).map(([s]) => s.angle);
-  const startAngle = fixedStart ? valid[0][0].angle : (isMin ? Math.max(...before) : Math.min(...before));
+  const before = valid.filter(([, i]) => i <= extIdx);
+  // Prefer a credible resting endpoint. A low-confidence spike before
+  // descent must not inflate the span of an otherwise reliable movement.
+  const reliableStarts = before.filter(([s, i]) => i < extIdx && s.conf !== null && s.conf >= gate &&
+    (startLimit === null || i <= startLimit) && (profile.restStatuses ?? []).includes(s.status));
+  const pool = fixedStart ? [valid[0]] : reliableStarts.length ? reliableStarts : before;
+  const [startSample] = pool.reduce((best, cur) => (
+    (isMin ? cur[0].angle > best[0].angle : cur[0].angle < best[0].angle) ? cur : best
+  ));
+  const startAngle = startSample.angle;
   const atRest = a => (isMin ? a >= startAngle - REST_TOLERANCE_DEG : a <= startAngle + REST_TOLERANCE_DEG);
 
   // Movement starts when the angle last left rest before the extreme and ends when it
@@ -191,7 +199,8 @@ export function summarizeRep(samples, profile, { gate = DEFAULT_QUALITY_GATE, st
   const low = window.filter(s => s.angle === null || s.conf === null || s.conf < gate).length;
   const lowFraction = window.length ? low / window.length : 1;
   const extremeConf = extSample.conf;
-  const reliable = extremeConf !== null && extremeConf >= gate && lowFraction <= MAX_LOW_FRACTION;
+  const reliable = startSample.conf !== null && startSample.conf >= gate &&
+    extremeConf !== null && extremeConf >= gate && lowFraction <= MAX_LOW_FRACTION;
 
   return {
     startMs: samples[startIdx].t,
@@ -541,7 +550,7 @@ export class RepTracker {
   update(frame) {
     if (!this.profile) return null;
     const sample = sampleFrame(this.profile, { ...frame, reps: frame.reps ?? 0 });
-    const countedShoulder = sample.repSide && (sample.repStartFrame !== undefined || sample.repStartMs !== undefined) &&
+    const countedShoulder = this.shoulderSamples && sample.repSide && (sample.repStartFrame !== undefined || sample.repStartMs !== undefined) &&
       sample.reps > (this.lastReps ?? sample.reps);
     const resetDetected = this.lastReps !== null && sample.reps < this.lastReps;
     this.lastReps = sample.reps;
