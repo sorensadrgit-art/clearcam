@@ -1,0 +1,33 @@
+concept id	representation id	en
+FMA22358	BP4991	right semitendinosus
+FMA22359	BP9066	left semitendinosus
+FMA23130	BP9206	right humerus
+FMA23131	BP9191	left humerus
+FMA23464	BP8464	right radius
+FMA23465	BP9059	left radius
+FMA23467	BP8233	right ulna
+FMA23468	BP9070	left ulna
+FMA24474	BP8920	right femur
+FMA24475	BP9042	left femur
+FMA24477	BP8031	right tibia
+FMA24478	BP9202	left tibia
+FMA24480	BP8009	right fibula
+FMA24481	BP8251	left fibula
+FMA24486	BP8390	right patella
+FMA24487	BP8378	left patella
+FMA37684	BP5558	short head of right biceps brachii
+FMA37685	BP9153	short head of left biceps brachii
+FMA37686	BP5566	long head of right biceps brachii
+FMA37687	BP8816	long head of left biceps brachii
+FMA37695	BP5562	medial head of right triceps brachii
+FMA37696	BP8257	medial head of left triceps brachii
+FMA37697	BP5550	lateral head of right triceps brachii
+FMA37698	BP8525	lateral head of left triceps brachii
+FMA37699	BP5564	long head of right triceps brachii
+FMA37700	BP8344	long head of left triceps brachii
+FMA38928	BP5598	right rectus femoris
+FMA38929	BP8094	left rectus femoris
+FMA38930	BP5602	right vastus lateralis
+FMA38931	BP8754	left vastus lateralis
+FMA45888	BP5575	long head of right biceps femoris
+FMA45889	BP8331	long head of left biceps femoris

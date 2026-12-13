@@ -43,11 +43,21 @@ export const ANATOMY_CAPABILITIES = deepFreeze({
     // study-release.mjs stays empty until educator and rights reviews exist.
     blockers: [],
   },
+  referenceAtlas: {
+    label: 'BodyParts3D elbow and knee reference atlas',
+    kind: 'asset',
+    status: 'dev-qualified',
+    // This is one source-attributed, byte-pinned development pack, not a grant
+    // for arbitrary meshes or a clinical/educator qualification. The loader
+    // independently compares every file to its reviewed source/conversion pins.
+    packId: 'bodyparts3d-4-0-regions-v1',
+    blockers: [],
+  },
   licensedAnatomyMeshes: {
-    label: 'Third-party anatomical meshes (none licence-cleared)',
+    label: 'Additional anatomical mesh packs',
     kind: 'asset',
     status: 'held',
-    blockers: ['T02: no asset has cleared licence review; asset manifests are empty'],
+    blockers: ['Additional packs require their own source, rights and conversion review; only the named regional reference pack is admitted'],
   },
   faceHandVision: {
     label: 'Face and hand tracking',
@@ -75,7 +85,9 @@ function capability(id) {
 
 function resolveOne(cap, surfaceAuthorized) {
   if (surfaceAuthorized !== true) return { available: false, reason: anatomyLockReason(false) };
-  if (cap.status !== 'dev-qualified' || cap.kind !== 'educational') {
+  const reviewedReference = cap === ANATOMY_CAPABILITIES.referenceAtlas &&
+    cap.kind === 'asset' && cap.packId === 'bodyparts3d-4-0-regions-v1';
+  if (cap.status !== 'dev-qualified' || (cap.kind !== 'educational' && !reviewedReference)) {
     return { available: false, reason: cap.blockers.join('; ') || 'Not qualified' };
   }
   return { available: true, reason: '' };

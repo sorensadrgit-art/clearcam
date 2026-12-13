@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 python - "$@" <<'PY'
-import hashlib, io, json, os, pathlib, subprocess, sys
+import hashlib, io, json, os, pathlib, re, subprocess, sys
 
 if len(sys.argv) != 2 or not sys.argv[1]:
     sys.exit("usage: bash tools/kinelab-cloud-preview/build.sh <new-output-dir>")
@@ -44,6 +44,43 @@ for sub in ("CREDITS.md", "manifest.json"):
         if mode not in (b"100644", b"100755") or kind != b"blob":
             raise RuntimeError(f"Unexpected anatomy descriptor entry: {path}")
         files.append((str(relative), oid))
+# The source reference pack is admitted by exact committed paths and hashes.
+# Raw source archives, conversion tools and unreviewed assets never enter this build.
+inventory_path = "tools/kinelab-anatomy-offline/reference-atlas/runtime-files.json"
+inventory = json.loads(subprocess.check_output(["git", "show", "HEAD:" + inventory_path], timeout=30))
+if (set(inventory) != {"version", "pack", "files"} or inventory["version"] != 1
+        or inventory["pack"] != "bodyparts3d-4-0-regions-v1" or not isinstance(inventory["files"], list)):
+    raise RuntimeError("Invalid reference pack inventory")
+asset_pins = {}
+for row in inventory["files"]:
+    if (not isinstance(row, dict) or set(row) != {"path", "bytes", "sha256"}
+            or not isinstance(row["path"], str)
+            or not re.fullmatch(r"assets/anatomy/bodyparts3d-4-0/(?:[a-z0-9-]+\.glb|CREDITS\.md|asset-metadata\.json)", row["path"])
+            or type(row["bytes"]) is not int or not 0 < row["bytes"] <= 5 * 1024 * 1024
+            or not isinstance(row["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", row["sha256"])
+            or row["path"] in asset_pins):
+        raise RuntimeError("Invalid reference pack file pin")
+    asset_pins[row["path"]] = row
+if (len(asset_pins) != 34 or sum(path.endswith(".glb") for path in asset_pins) != 32
+        or not {"assets/anatomy/bodyparts3d-4-0/CREDITS.md", "assets/anatomy/bodyparts3d-4-0/asset-metadata.json"}.issubset(asset_pins)):
+    raise RuntimeError("Incomplete reference pack inventory")
+entries = subprocess.check_output(["git", "ls-tree", "-r", "-z", "HEAD", "--", app + "assets/anatomy/bodyparts3d-4-0/"], timeout=30)
+admitted_paths = set()
+for entry in entries.split(b"\0"):
+    if not entry:
+        continue
+    metadata, name = entry.split(b"\t", 1)
+    mode, kind, oid = metadata.split()
+    path = pathlib.PurePosixPath(name.decode("utf-8"))
+    relative = str(path.relative_to(app))
+    if relative not in asset_pins:
+        continue
+    if mode not in (b"100644", b"100755") or kind != b"blob":
+        raise RuntimeError(f"Unexpected reference asset entry: {path}")
+    files.append((relative, oid))
+    admitted_paths.add(relative)
+if admitted_paths != set(asset_pins):
+    raise RuntimeError("Missing committed reference asset bytes")
 if not {"index.html", "export.html", "styles.css", "src/app.mjs", "src/sessions/continuity-export-page.mjs"}.issubset({name for name, _ in files}):
     raise RuntimeError("Missing unified runtime entry files")
 cloud_marker = b'<meta name="kinelab-anatomy-preview" content="cloud-preview-v1" />'
@@ -61,6 +98,9 @@ for name, oid in files:
     content = stream.read(size)
     if len(content) != size or stream.read(1) != b"\n":
         raise RuntimeError(f"Truncated runtime blob: {name}")
+    pin = asset_pins.get(name)
+    if pin and (size != pin["bytes"] or hashlib.sha256(content).hexdigest() != pin["sha256"]):
+        raise RuntimeError(f"Reference asset bytes differ from admission pins: {name}")
     if name == "index.html":
         lower = content.lower()
         if (lower.count(head_end) != 1 or head_end not in content

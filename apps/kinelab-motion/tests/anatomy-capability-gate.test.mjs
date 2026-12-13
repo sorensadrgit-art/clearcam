@@ -47,16 +47,20 @@ test('the capability layer can only narrow the surface gate, never widen it', ()
   assert.ok(ids.every(id => resolveAnatomyCapabilities()[id].available === false));
 });
 
-test('on an authorized surface only dev-qualified educational capabilities open', () => {
+test('on an authorized surface only educational capabilities and the reviewed regional atlas open', () => {
   const resolved = resolveAnatomyCapabilities({ surfaceAuthorized: true });
   for (const id of ids) {
     const cap = ANATOMY_CAPABILITIES[id];
-    assert.equal(resolved[id].available, cap.status === 'dev-qualified' && cap.kind === 'educational', id);
+    assert.equal(resolved[id].available, cap.status === 'dev-qualified' &&
+      (cap.kind === 'educational' || id === 'referenceAtlas'), id);
     if (!resolved[id].available) assert.ok(resolved[id].reason.length > 0, id);
   }
   assert.equal(resolved.bodyReference.available, true);
   assert.equal(resolved.educationalOverlays.available, true);
   assert.equal(resolved.studyPractice.available, true);
+  assert.equal(resolved.referenceAtlas.available, true);
+  assert.equal(ANATOMY_CAPABILITIES.referenceAtlas.kind, 'asset');
+  assert.equal(ANATOMY_CAPABILITIES.referenceAtlas.packId, 'bodyparts3d-4-0-regions-v1');
 });
 
 test('unapproved assets, extra vision processing, replay capture and clinical use stay held', () => {
@@ -97,6 +101,9 @@ test('held anatomy modules are outside the import closure of the app and the dev
     }
   }
   assert.ok(seen.size > 20, 'walker found the module graph');
-  const held = [...seen].filter(f => /asset-loader|face-tracker|hand-tracker|dev-recording-authority|dev-replay-|dev-privacy-controls/.test(f));
+  // The regional source atlas now uses the qualified byte-checking loader.
+  // Additional vision processing and recording/replay remain unreachable.
+  const held = [...seen].filter(f => /face-tracker|hand-tracker|dev-recording-authority|dev-replay-|dev-privacy-controls/.test(f));
   assert.deepEqual(held, []);
+  assert.ok([...seen].some(f => f.endsWith('/anatomy/asset-loader.mjs')));
 });

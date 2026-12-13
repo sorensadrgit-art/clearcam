@@ -72,6 +72,8 @@ jobs:
         run: python -m unittest discover -s tools/kinelab-anatomy-pr0/tests -p "test_*.py" -v
       - name: Local anatomy development entry
         run: python -m unittest discover -s apps/kinelab-motion/tests -p "test_anatomy_development_serve.py" -v
+      - name: BodyParts3D source preservation and deterministic preparation
+        run: python -m unittest discover -s tools/kinelab-anatomy-offline/reference-atlas -p "test_prepare.py" -v
       # GitHub runners ship no ffmpeg, which would leave the HLS suite permanently skipped and the
       # strongest three cases unrun. The distro build is GPL and includes lavfi plus libx264, so the
       # real-process cases execute here; the suite still reports skipped rather than failed if a
@@ -124,6 +126,19 @@ jobs:
           KINELAB_CHROMIUM_SANDBOX: "0"
           KINELAB_CHROMIUM_NO_SANDBOX: "1"
         run: python -m unittest apps/kinelab-motion/tests/test_anatomy_study_release_browser.py -v
+      - name: BodyParts3D real geometry, reference controls and graphics recovery
+        env:
+          KINELAB_CHROMIUM_SANDBOX: "0"
+          KINELAB_CHROMIUM_NO_SANDBOX: "1"
+          KINELAB_REFERENCE_EVIDENCE_DIR: reference-atlas-evidence
+        run: python -m unittest apps/kinelab-motion/tests/test_reference_atlas_browser.py -v
+      - name: Retain reference atlas visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reference-atlas-browser-evidence
+          path: reference-atlas-evidence
+          if-no-files-found: ignore
       - name: Accessibility basics (recording indicator and reflow)
         env:
           KINELAB_CHROMIUM_SANDBOX: "0"

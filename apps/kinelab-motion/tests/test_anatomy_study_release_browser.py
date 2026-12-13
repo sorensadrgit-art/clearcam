@@ -29,8 +29,8 @@ class StudyReleaseBrowser(unittest.TestCase):
         cls.browser = pw.chromium.launch(
             executable_path=os.environ.get('KINELAB_FIXTURE_CHROME') or None,
             chromium_sandbox=chromium_sandbox_enabled(), headless=True,
-            args=['--disable-background-networking', '--proxy-server=http://127.0.0.1:9',
-                  '--proxy-bypass-list=<-loopback>'],
+            args=chromium_launch_args(['--disable-background-networking', '--proxy-server=http://127.0.0.1:9',
+                  '--proxy-bypass-list=<-loopback>', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
         )
         cls.addClassCleanup(cls.browser.close)
         cls.width = int(os.environ.get('KINELAB_FIXTURE_VIEWPORT', '1440'))
@@ -110,9 +110,10 @@ class StudyReleaseBrowser(unittest.TestCase):
                     return route.fulfill(body=(APP / 'tests/fixtures/study-release-fixture.mjs').read_bytes(),
                                          content_type='text/javascript')
                 target = (APP / url.path.lstrip('/')).resolve()
-                mime = {'.mjs': 'text/javascript', '.css': 'text/css'}.get(target.suffix)
+                mime = {'.mjs': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary'}.get(target.suffix)
                 if mime and target.is_relative_to(APP) and target.is_file():
-                    if url.path.startswith('/src/') or url.path == '/styles.css':
+                    if (url.path.startswith('/src/') or url.path == '/styles.css'
+                            or url.path.startswith('/assets/anatomy/bodyparts3d-4-0/')):
                         return route.fulfill(body=target.read_bytes(), content_type=mime)
             blocked.append(req.url)
             return route.abort()
@@ -142,6 +143,24 @@ class StudyReleaseBrowser(unittest.TestCase):
         expect(page.get_by_role('button', name='Open Study')).to_be_visible()
         self.assertFalse(any('/study-release.mjs' in url or url.endswith(FIXTURE) for url in requests))
         return page, requests
+
+    def test_bundled_source_atlas_opens_from_study_and_returns_without_camera_restart(self):
+        page, requests = self.open_app('bundled')
+        opener = page.get_by_role('button', name='Open Study')
+        opener.click()
+        dialog = page.get_by_role('dialog', name='Camera-free Anatomy Study')
+        expect(dialog.get_by_role('button', name='Open reference anatomy')).to_be_visible()
+        self.assertFalse(any(url.endswith('.glb') or '/vendor/' in url for url in requests))
+        dialog.get_by_role('button', name='Open reference anatomy').click()
+        expect(dialog.locator('.reference-atlas__status')).to_have_text(
+            'Left elbow. Generic reference, camera paused.', timeout=25000)
+        expect(dialog.locator('.reference-atlas__canvas')).to_be_visible()
+        expect(dialog.get_by_role('button', name='Start practical')).to_be_visible()
+        self.assertEqual(len([url for url in requests if url.endswith('.glb')]), 8)
+        dialog.get_by_role('button', name='Return to Motion').click()
+        expect(dialog).to_have_count(0)
+        expect(opener).to_be_focused()
+        self.assertEqual(page.evaluate('window.cameraCalls'), 0)
 
     def test_admitted_atlas_and_practical_are_operable_without_media(self):
         page, _ = self.open_app('synthetic')
@@ -272,14 +291,16 @@ class StudyReleaseBrowser(unittest.TestCase):
         expect(opener).to_be_focused()
         self.assertEqual(page.evaluate('window.cameraCalls'), 0)
 
-    def test_empty_inventory_preserves_only_the_fictional_demo(self):
+    def test_empty_lesson_inventory_keeps_source_atlas_separate_from_fictional_practice(self):
         page, requests = self.open_app('bundled')
         page.get_by_role('button', name='Open Study').click()
         dialog = page.get_by_role('dialog')
-        expect(dialog.get_by_text('Licensed anatomical references: unavailable in this candidate.')).to_be_visible()
+        expect(dialog.get_by_role('button', name='Open reference anatomy')).to_be_visible()
+        expect(dialog.get_by_text('Source anatomy is available separately below. Educator-approved lessons and clinical interpretation are not included.')).to_be_visible()
         expect(dialog.get_by_role('button', name='Crown junction')).to_be_visible()
         expect(dialog.get_by_role('button', name='Indigo block')).to_have_count(0)
         self.assertFalse(any(url.endswith(FIXTURE) for url in requests))
+        self.assertFalse(any(url.endswith('.glb') or '/vendor/' in url for url in requests))
         self.assertEqual(page.evaluate('window.cameraCalls'), 0)
 
     def start_identification(self, variant):

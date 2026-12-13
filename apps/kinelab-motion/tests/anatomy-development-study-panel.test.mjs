@@ -742,3 +742,103 @@ test('a presented visual cue credits geometry after submit', async (t) => {
   assert.match(form.textContent, /Visual cue geometry sources and license/);
   assert.match(form.textContent, /Practical item sources and license/);
 });
+
+
+test('source atlas is lazy, separate from practice, and disposed when Study closes', async () => {
+  const { host } = fixture();
+  let loads = 0, mounts = 0, disposals = 0;
+  let sourceSignal;
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, referenceAtlasEnabled: true,
+    loadReferenceAtlas: async () => {
+      loads++;
+      return { release: { id: 'source-fixture' }, mountReferenceAtlasPanel({ host: target, signal }) {
+        mounts++;
+        sourceSignal = signal;
+        target.append(target.ownerDocument.createElement('canvas'));
+        return { ready: Promise.resolve(true), dispose() { disposals++; } };
+      } };
+    },
+  });
+  assert.equal(loads, 0);
+  assert.equal(await panel.open(), true);
+  assert.equal(loads, 0, 'opening Study does not download atlas code or assets');
+  assert.ok(button(host, 'Start practical'));
+  assert.match(host.textContent, /Source anatomy is available separately/);
+  dispatch(button(host, 'Open reference anatomy'), 'click');
+  await turn();
+  assert.equal(loads, 1);
+  assert.equal(mounts, 1);
+  assert.match(status(host), /Source anatomy loaded/);
+  assert.ok(button(host, 'Start practical'));
+  panel.close();
+  assert.equal(sourceSignal.aborted, true);
+  assert.equal(disposals, 1);
+  assert.equal(host.children.length, 0);
+  panel.dispose();
+  assert.equal(disposals, 1);
+});
+
+test('late source module completion after Study closes cannot mount an atlas', async () => {
+  const { host } = fixture();
+  const loading = deferred();
+  let mounts = 0;
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, referenceAtlasEnabled: true,
+    loadReferenceAtlas: () => loading.promise });
+  await panel.open();
+  dispatch(button(host, 'Open reference anatomy'), 'click');
+  panel.close();
+  loading.resolve({ release: {}, mountReferenceAtlasPanel() { mounts++; } });
+  await turn();
+  assert.equal(mounts, 0);
+  assert.equal(host.children.length, 0);
+});
+
+test('source viewer failure can be retried and never removes schematic practice', async () => {
+  const { host } = fixture();
+  let calls = 0, disposals = 0;
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, referenceAtlasEnabled: true,
+    loadReferenceAtlas: async () => {
+      if (++calls === 1) throw new Error('fixture unavailable');
+      return { release: {}, mountReferenceAtlasPanel() {
+        return { ready: Promise.resolve(calls > 2), dispose() { disposals++; } };
+      } };
+    } });
+  await panel.open();
+  dispatch(button(host, 'Open reference anatomy'), 'click');
+  await turn();
+  assert.match(status(host), /could not load/);
+  assert.ok(button(host, 'Start practical'));
+  assert.equal(button(host, 'Retry reference anatomy').disabled, false);
+  dispatch(button(host, 'Retry reference anatomy'), 'click');
+  await turn();
+  assert.equal(calls, 2);
+  assert.match(status(host), /3D view is unavailable/);
+  dispatch(button(host, 'Retry reference anatomy'), 'click');
+  await turn();
+  assert.equal(calls, 3);
+  assert.equal(disposals, 1, 'a failed panel is disposed before retrying');
+  assert.match(status(host), /Source anatomy loaded/);
+  panel.dispose();
+  assert.equal(disposals, 2);
+});
+
+test('a rejected source panel and a failing cleanup cannot trap the Study user', async () => {
+  const { host } = fixture();
+  let calls = 0;
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, referenceAtlasEnabled: true,
+    loadReferenceAtlas: async () => ({ release: {}, mountReferenceAtlasPanel() {
+      if (++calls === 1) return null;
+      return { ready: Promise.reject(new Error('fixture decoder failed')), dispose() { throw new Error('fixture disposal failed'); } };
+    } }) });
+  await panel.open();
+  dispatch(button(host, 'Open reference anatomy'), 'click');
+  await turn();
+  assert.match(status(host), /could not load/);
+  dispatch(button(host, 'Retry reference anatomy'), 'click');
+  await turn();
+  assert.equal(calls, 2);
+  assert.match(status(host), /could not load/);
+  assert.ok(button(host, 'Start practical'));
+  assert.doesNotThrow(() => panel.close());
+  assert.equal(host.children.length, 0);
+});

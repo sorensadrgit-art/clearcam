@@ -1,0 +1,24 @@
+{
+  "anatomicalExpertReview": "pending",
+  "evidence": [
+    {
+      "accessDate": "2026-12-13",
+      "bytes": 14694,
+      "purpose": "grant",
+      "sha256": "dfb351b6f0c45f42dbb14e16a489d7053defe1dac5c8fd413f9d6cf508ea9139",
+      "url": "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html"
+    },
+    {
+      "accessDate": "2026-12-13",
+      "bytes": 13019,
+      "purpose": "header-clarification",
+      "sha256": "cf15d174874a94bb96c567a576548a375f7dfc97f4b39c82ffb7b482c4364690",
+      "url": "https://dbarchive.biosciencedbc.jp/update_histories/180"
+    }
+  ],
+  "finding": "Original distributor permits reuse and redistribution with attribution. Publisher notice dated 2026-11-26 explicitly supersedes old OBJ CC BY-SA 2.1 headers. No Z-Anatomy additions, third-party descriptive text, or commercial models are included.",
+  "license": "CC-BY-4.0",
+  "reviewType": "Engineering verification of publicly stated original-distributor terms; no legal or clinical endorsement",
+  "scope": "Official BodyParts3D release 4.0 ISA obj_99 download and selected database tables",
+  "version": 1
+}

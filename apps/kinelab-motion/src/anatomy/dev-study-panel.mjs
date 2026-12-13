@@ -2,6 +2,15 @@ import { DEVELOPMENT_REFERENCE_NOTICE } from './catalog.mjs';
 import { createDevelopmentPractical } from './quiz-engine.mjs';
 import { loadStudyRelease, LOCAL_STUDY_RELEASE_INVENTORY } from './study-release.mjs';
 import { createStudyExplorer, createStudyScene, paintStudyScene, studyAttribution, studyButton, studyElement } from './study-view.mjs';
+import { isAnatomyCapabilityAvailable } from './capability-gate.mjs';
+import { readAnatomySurfaceAuthorization } from './preview-gate.mjs';
+
+async function loadBundledReferenceAtlas() {
+  const [{ mountReferenceAtlasPanel }, { REFERENCE_ATLAS_RELEASE }] = await Promise.all([
+    import('./reference-atlas-panel.mjs'), import('./reference-atlas-release.mjs'),
+  ]);
+  return { mountReferenceAtlasPanel, release: REFERENCE_ATLAS_RELEASE };
+}
 
 let nextPanelId = 0;
 const REFERENCE_RECOVERY = new Map([
@@ -192,7 +201,12 @@ function buildStudio(doc, prefix, release) {
  * an unavailable stop/view, or after disposal. close() notifies onReturn once.
  */
 export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {},
-  releaseInventory = LOCAL_STUDY_RELEASE_INVENTORY } = {}) {
+  releaseInventory = LOCAL_STUDY_RELEASE_INVENTORY,
+  referenceAtlasEnabled = isAnatomyCapabilityAvailable('referenceAtlas', {
+    surfaceAuthorized: readAnatomySurfaceAuthorization(),
+  }),
+  loadReferenceAtlas = loadBundledReferenceAtlas,
+} = {}) {
   const doc = host?.ownerDocument;
   if (!doc || typeof host.append !== 'function' || typeof stopLive !== 'function' || typeof onReturn !== 'function') {
     throw new TypeError('Study requires a DOM host and a Motion stop callback.');
@@ -207,6 +221,7 @@ export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {},
     if (!entry) return false;
     current = null;
     entry.abort.abort();
+    try { entry.atlas?.dispose(); } catch { /* Returning to Motion must remain available. */ }
     entry.cancel(false);
     entry.root?.remove();
     entry.root = null;
@@ -255,10 +270,14 @@ export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {},
 
   function describeContent(notice, release) {
     if (!release) {
-      notice.append(studyElement(doc, 'p', 'Illustrative fictional model. It does not represent human anatomy and is not for clinical use.'),
-        studyElement(doc, 'p', DEVELOPMENT_REFERENCE_NOTICE),
-        studyElement(doc, 'p', 'No approved reference assets are bundled. You can still explore the fictional model and its practice questions.'),
-        studyElement(doc, 'p', 'Provenance: original KineLab development schematic and examples; no external assets or sources.', 'dev-study__muted'));
+      notice.append(studyElement(doc, 'p', 'Illustrative fictional model (practice below). It does not represent human anatomy and is not for clinical use.'),
+        studyElement(doc, 'p', referenceAtlasEnabled === true
+          ? 'Source anatomy is available separately below. Educator-approved lessons and clinical interpretation are not included.'
+          : DEVELOPMENT_REFERENCE_NOTICE),
+        studyElement(doc, 'p', referenceAtlasEnabled === true
+          ? 'Choose Reference anatomy for BodyParts3D bones and muscles, or use the schematic practice below.'
+          : 'No approved reference assets are bundled. You can still explore the fictional model and its practice questions.'),
+        studyElement(doc, 'p', 'Practice provenance: original KineLab development schematic and examples; no external assets or sources.', 'dev-study__muted'));
     } else {
       const disclaimer = release.classification === 'synthetic-test'
         ? 'Synthetic test content only. This is not human anatomy, an educational approval, or a clinical model.'
@@ -266,6 +285,59 @@ export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {},
       notice.append(studyElement(doc, 'p', `${release.title} · version ${release.version}`), studyElement(doc, 'p', disclaimer));
     }
     notice.hidden = false;
+  }
+
+  function referenceEntry(entry) {
+    const section = studyElement(doc, 'section', null, 'dev-study__reference-entry');
+    const heading = studyElement(doc, 'h3', 'Reference anatomy');
+    const description = studyElement(doc, 'p',
+      'Explore elbow and knee bones and muscles in 3D. This is generic source anatomy, not a scan of your body.');
+    const action = studyButton(doc, 'Open reference anatomy', async () => {
+      if (current !== entry || entry.atlasLoading || (entry.atlas && !entry.atlasNeedsRetry)) return;
+      if (entry.atlas) {
+        try { entry.atlas.dispose(); } catch { /* A failed renderer cannot prevent a retry. */ }
+        entry.atlas = null;
+        viewport.replaceChildren();
+      }
+      entry.atlasLoading = true;
+      entry.atlasNeedsRetry = false;
+      action.disabled = true;
+      status.textContent = 'Loading the reference viewer…';
+      try {
+        const { mountReferenceAtlasPanel, release } = await loadReferenceAtlas();
+        if (current !== entry || entry.abort.signal.aborted) return;
+        const panel = mountReferenceAtlasPanel({ host: viewport, release, signal: entry.abort.signal });
+        if (!panel || typeof panel.dispose !== 'function' || !panel.ready) throw new Error('Reference viewer unavailable');
+        entry.atlas = panel;
+        const ready = await panel.ready;
+        if (current !== entry || entry.abort.signal.aborted) return;
+        entry.atlasNeedsRetry = ready !== true;
+        action.hidden = ready === true;
+        action.textContent = 'Retry reference anatomy';
+        status.textContent = ready === true
+          ? 'Source anatomy loaded. Camera remains stopped.'
+          : 'The 3D view is unavailable. Reference text and sources remain available below.';
+      } catch {
+        if (current !== entry || entry.abort.signal.aborted) return;
+        try { entry.atlas?.dispose(); } catch { /* Keep Study and its retry control usable. */ }
+        entry.atlas = null;
+        entry.atlasNeedsRetry = true;
+        viewport.replaceChildren();
+        action.hidden = false;
+        action.textContent = 'Retry reference anatomy';
+        status.textContent = 'Reference anatomy could not load. Try again; schematic practice is still available.';
+      } finally {
+        if (current === entry) {
+          entry.atlasLoading = false;
+          action.disabled = false;
+        }
+      }
+    }, 'dev-study__primary');
+    const status = studyElement(doc, 'p', 'Models load only when you open this viewer.', 'dev-study__muted');
+    status.setAttribute('role', 'status');
+    const viewport = studyElement(doc, 'div');
+    section.append(heading, description, action, status, viewport);
+    return section;
   }
 
   function fail(entry, status, message) {
@@ -300,6 +372,7 @@ export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {},
     }
     if (current !== entry) return false;
     describeContent(notice, release);
+    if (referenceAtlasEnabled === true) entry.root.append(referenceEntry(entry));
     entry.root.append(content);
     status.textContent = 'Study ready. Motion is stopped. Returning does not start the camera.';
     return true;

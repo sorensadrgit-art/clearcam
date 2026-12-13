@@ -1,0 +1,33 @@
+concept id	name	element file id
+FMA22358	right semitendinosus	FJ1436
+FMA22359	left semitendinosus	FJ1436M
+FMA23130	right humerus	FJ3368
+FMA23131	left humerus	FJ3262
+FMA23464	right radius	FJ3349
+FMA23465	left radius	FJ3277
+FMA23467	right ulna	FJ3391
+FMA23468	left ulna	FJ3286
+FMA24474	right femur	FJ3365
+FMA24475	left femur	FJ3259
+FMA24477	right tibia	FJ3387
+FMA24478	left tibia	FJ3282
+FMA24480	right fibula	FJ3366
+FMA24481	left fibula	FJ3260
+FMA24486	right patella	FJ3381
+FMA24487	left patella	FJ3275
+FMA37684	short head of right biceps brachii	FJ1512
+FMA37685	short head of left biceps brachii	FJ1512M
+FMA37686	long head of right biceps brachii	FJ1478
+FMA37687	long head of left biceps brachii	FJ1478M
+FMA37695	medial head of right triceps brachii	FJ1480
+FMA37696	medial head of left triceps brachii	FJ1480M
+FMA37697	lateral head of right triceps brachii	FJ1477
+FMA37698	lateral head of left triceps brachii	FJ1477M
+FMA37699	long head of right triceps brachii	FJ1479
+FMA37700	long head of left triceps brachii	FJ1479M
+FMA38928	right rectus femoris	FJ1433
+FMA38929	left rectus femoris	FJ1433M
+FMA38930	right vastus lateralis	FJ1442
+FMA38931	left vastus lateralis	FJ1442M
+FMA45888	long head of right biceps femoris	FJ1395
+FMA45889	long head of left biceps femoris	FJ1395M
