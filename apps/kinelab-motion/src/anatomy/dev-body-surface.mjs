@@ -82,14 +82,88 @@ function clipScene(context, bounds, xScale, yScale, opacity) {
 
 const labelX = (bounds, x) => Math.max(bounds.x + 5, Math.min(x, bounds.x + bounds.width - 92));
 
-function paintScene(context, items, torso, central, bounds, xScale, yScale, { body, opacity, solid }) {
+// Additional image-only links use the same confidence, clipping and retirement checks.
+const FULL_BODY = [...TORSO_REFERENCE, ...[
+  [7, 8], [7, 0], [8, 0], [0, TORSO_REFERENCE[2].from],
+  [11, 23], [12, 24], [15, 17], [15, 19], [15, 21], [17, 19],
+  [16, 18], [16, 20], [16, 22], [18, 20], [27, 29], [29, 31], [27, 31],
+  [28, 30], [30, 32], [28, 32],
+].map(([from, to]) => ({ from, to }))];
+
+function paintLongBones(ctx, items, xray) {
+  for (const { from, to, segment } of items) {
+    const dx = to.x - from.x, dy = to.y - from.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 8) continue;
+    const r = Math.min(12, length * .095);
+    const nx = -dy / length * r, ny = dx / length * r;
+    const paired = /forearm|shank/.test(segment.id);
+    const shade = ctx.createLinearGradient?.(from.x - nx, from.y - ny, from.x + nx, from.y + ny);
+    const colors = xray ? ['#2689c4', '#f1ffff', '#54c7ff'] : ['#ad8463', '#fff8de', '#c89f73'];
+    colors.forEach((color, i) => shade?.addColorStop(i / 2, color));
+    ctx.fillStyle = shade ?? colors[1];
+    ctx.strokeStyle = xray ? '#aff6ff' : '#fff1d8';
+    ctx.lineWidth = .8;
+    for (const offset of paired ? [-.44, .44] : [0]) {
+      const at = (t, w) => [from.x + dx * t + nx * (offset + w), from.y + dy * t + ny * (offset + w)];
+      const w = paired ? .42 : .94;
+      ctx.beginPath();
+      ctx.moveTo(...at(.06, -w));
+      ctx.quadraticCurveTo(...at(.5, .28 * w), ...at(.94, -w));
+      ctx.quadraticCurveTo(...at(1.03, 0), ...at(.94, w));
+      ctx.quadraticCurveTo(...at(.5, -.28 * w), ...at(.06, w));
+      ctx.quadraticCurveTo(...at(-.03, 0), ...at(.06, -w));
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+}
+
+// Schematic contours interpolate only between two complete, visible girdles.
+function paintTrunk(ctx, torso, xray) {
+  const shoulders = torso.find(item => item.segment.id === 'shoulder-line');
+  const hips = torso.find(item => item.segment.id === 'pelvis-line');
+  if (!shoulders || !hips) return;
+  const point = (t, u) => ['x', 'y'].map(axis => {
+    const across = row => row.from[axis] + u * (row.to[axis] - row.from[axis]);
+    return (1 - t) * across(shoulders) + t * across(hips);
+  });
+  ctx.strokeStyle = xray ? '#c3f6ff' : '#fff1da';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  for (let i = 0; i < 9; i++) {
+    const t = .08 + i * .061;
+    const spread = .28 + .17 * Math.sin(i * Math.PI / 9);
+    for (const side of [-1, 1]) {
+      ctx.moveTo(...point(t, .5));
+      ctx.quadraticCurveTo(...point(t - .08, .5 + side * spread), ...point(t + .09, .5 + side * spread));
+    }
+  }
+  for (let i = 0; i < 18; i++) {
+    ctx.moveTo(...point(i / 18, .47));
+    ctx.lineTo(...point(i / 18, .53));
+  }
+  ctx.stroke();
+}
+
+function paintScene(context, items, torso, central, bounds, xScale, yScale, { body, opacity, solid, style }) {
   context.save();
   try {
     clipScene(context, bounds, xScale, yScale, opacity);
     context.lineCap = context.lineJoin = 'round';
     if (body) {
+      const xray = style === 'xray';
+      if (xray) {
+        context.fillStyle = '#001326';
+        context.fillRect?.(bounds.x, bounds.y, bounds.width, bounds.height);
+        context.globalAlpha = Math.min(1, opacity * 1.65);
+      }
+      if (style) {
+        paintLongBones(context, items, xray);
+        paintTrunk(context, torso, xray);
+      }
       context.lineWidth = solid ? 4 : 2.5;
-      context.strokeStyle = solid ? '#ecfdff' : '#a0f2ff';
+      context.strokeStyle = style ? 'rgba(255,255,255,.38)' : solid ? '#ecfdff' : '#a0f2ff';
       context.beginPath();
       for (const { from, to } of items) {
         context.moveTo(from.x, from.y);
@@ -98,7 +172,7 @@ function paintScene(context, items, torso, central, bounds, xScale, yScale, { bo
       context.stroke();
       if (torso.length) {
         context.lineWidth = 1.75;
-        context.strokeStyle = '#b4e7de';
+        context.strokeStyle = xray ? '#98ebff' : '#b4e7de';
         context.beginPath();
         for (const { from, to } of torso) {
           context.moveTo(from.x, from.y);
@@ -392,7 +466,8 @@ export function createDevelopmentBodySurface({
       if (!view) return clear();
       const mirrored = typeof raw?.mirrored === 'boolean' ? raw.mirrored : video.style?.transform === 'scaleX(-1)';
       const { width, height, dpr } = view;
-      const appearance = [body, muscles, showTorso, opacity, solid, preference].join('|');
+      const style = policy.tier !== 'low' && ['detail', 'xray'].includes(raw?.style) ? raw.style : null;
+      const appearance = [style, body, muscles, showTorso, opacity, solid, preference].join('|');
       const key = [width, height, dpr, mirrored].join('|');
       const layoutChanged = key !== viewKey || Boolean(painted &&
         (canvas.width !== painted.bufferWidth || canvas.height !== painted.bufferHeight));
@@ -421,7 +496,7 @@ export function createDevelopmentBodySurface({
       if (!ready()) return clear();
       const emit = body && canEmit();
       if (!ready() || !sourceStillMatches(observation)) return clear();
-      const options = { body, muscles, emit, opacity, solid, measuredLabels: labels };
+      const options = { style, body, muscles, emit, opacity, solid, measuredLabels: labels };
       const items = bodyScene(observation, nowMs, sessionToken, projection, policy, options);
       const central = [];
       const availableGuides = muscles ? policy.maxSceneItems - items.filter(item => item.guide).length : 0;
@@ -433,10 +508,10 @@ export function createDevelopmentBodySurface({
         const guide = geometry && buildEducationalOverlay({ id: segment.id, ...geometry }, { id: segment.id, visible: true });
         if (guide) central.push({ segment, guide });
       }
-      // Bounded additional teaching marks: at most three in Standard, one in Low.
+      // Full detail adds extremities only in Standard. Low retains the centerline.
       // They share this paint's budget and are never included in the v1 sidecar.
       const torso = [];
-      if (showTorso) for (const segment of TORSO_REFERENCE) {
+      if (showTorso) for (const segment of (style ? FULL_BODY : TORSO_REFERENCE)) {
         if (policy.tier === 'low' && segment.id !== 'trunk-centerline') continue;
         const geometry = onCanvas(segment, observation, projection);
         if (geometry) torso.push({ segment, ...geometry });

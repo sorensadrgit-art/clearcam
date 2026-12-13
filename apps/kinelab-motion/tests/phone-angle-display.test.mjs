@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { angleDisplayScale } from '../src/overlays/overlay-renderer.mjs';
+import { AngleArcRenderer } from '../src/overlays/angle-arc-renderer.mjs';
+
+test('phone type tracks contained video size and selected scale', () => {
+  const canvas = { width: 1920, height: 1080, clientWidth: 320, clientHeight: 260 };
+  assert.ok(Math.abs(angleDisplayScale(canvas, 1, 'large') * 14 / 6 - 18) < 1e-8);
+  canvas.clientHeight = 108;
+  assert.ok(Math.abs(angleDisplayScale(canvas, 1, 'xl') * 14 / 10 - 22) < 1e-8);
+  assert.equal(angleDisplayScale(canvas, 1, 'compact'), 1);
+});
+
+test('crowded knees stay in view without overlapping badges', () => {
+  const boxes = [];
+  const ctx = { save(){}, restore(){}, measureText: () => ({width: 44}), beginPath(){},
+    fill(){}, stroke(){}, fillText(){}, roundRect(...args){ boxes.push(args); } };
+  AngleArcRenderer.drawLabels(ctx, Array(33).fill({x: 1, y: 2, visibility: 1}),
+    {leftKnee: 92, rightKnee: 93}, p => p, 300, 165, {scale: 1.5});
+  assert.equal(boxes.length, 2);
+  assert.ok(boxes[1][1] >= boxes[0][1] + boxes[0][3]);
+});

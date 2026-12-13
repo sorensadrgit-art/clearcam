@@ -67,7 +67,14 @@ export function mountDevelopmentPreview({
   body.type = 'checkbox';
   body.id = 'anatomy-dev-body';
   body.checked = false;
-  const muscles = labeled(controls, 'input', 'Show illustrative muscle groups');
+   const style = labeled(controls, 'select', 'Live anatomy view');
+  style.id = 'anatomy-live-style';
+  for (const [value, label] of [['detail', 'Full body'], ['xray', 'X-ray illustration'], ['simple', 'Simple lines']]) {
+    add('option', style, label).value = value;
+  }
+  style.value = 'detail';
+  add('p', controls, 'X-ray is a simulated teaching view based on visible landmarks. It cannot see through skin or clothing.');
+ const muscles = labeled(controls, 'input', 'Show illustrative muscle groups');
   muscles.type = 'checkbox';
   muscles.checked = false;
   const joints = labeled(controls, 'input', 'Show measured joint labels');
@@ -121,7 +128,7 @@ export function mountDevelopmentPreview({
       else describeBudget();
     },
     readOptions() {
-      return { body: body.checked === true, torso: true, muscles: muscles.checked === true, joints: joints.checked === true,
+      return { body: body.checked === true, torso: true, style: style.value, muscles: muscles.checked === true, joints: joints.checked === true,
         quality: quality.value, mirrored: video.style.transform === 'scaleX(-1)' };
     },
   });
@@ -204,7 +211,7 @@ export function mountDevelopmentPreview({
     const revision = ++liveRevision;
     const enabled = body.checked === true;
     const enabledHere = stageAvailable();
-    for (const input of [muscles, opacity, quality]) input.disabled = !enabled;
+    for (const input of [muscles, opacity, quality, style]) input.disabled = !enabled;
     const suspended = enabled && budgetTier === 'suspended';
     resumeReference.hidden = !suspended;
     resumeReference.disabled = !live.active || !enabledHere;
@@ -308,7 +315,7 @@ export function mountDevelopmentPreview({
     if (study) restoreMotion(study, false);
     else void updateLive();
   };
-  for (const input of [opacity, quality, muscles]) input.addEventListener('change', visibilityChanged);
+  for (const input of [opacity, quality, muscles, style]) input.addEventListener('change', visibilityChanged);
   joints.addEventListener('change', () => { if (!joints.checked) bridge.retireJointLabels?.(); });
   body.addEventListener('change', () => {
     if (!body.checked) budgetTier = null;

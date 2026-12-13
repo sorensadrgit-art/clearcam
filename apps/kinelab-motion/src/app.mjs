@@ -1039,6 +1039,8 @@ function frameLoop(callbackTime) {
       timestampMs: now,
       framing: appState.lastFraming,
     }, {
+      angleSize: sizeControl?.value,
+      highContrast: contrastControl?.checked,
       showSkeleton: cfg.overlays.showSkeleton,
       showJointMarkers: cfg.overlays.showJointMarkers,
       showDegreeLabels: !continuityFrame.hasStale && cfg.overlays.showDegreeLabels && nodes.showAngles.checked,
@@ -2111,6 +2113,30 @@ nodes.precisionMode?.addEventListener('change', () => {
 nodes.calibrationBtn?.addEventListener('click', startCalibration);
 nodes.calibrationRetry?.addEventListener('click', startCalibration);
 nodes.calibrationClose?.addEventListener('click', () => nodes.calibrationDialog.close());
+
+const sizeControl = el('angle-size');
+const contrastControl = el('angle-contrast');
+function applyAngleDisplay() {
+  document.documentElement.dataset.angleSize = sizeControl.value;
+  document.documentElement.dataset.angleContrast = String(contrastControl.checked);
+}
+if (sizeControl && contrastControl) {
+  sizeControl.value = window.matchMedia?.('(max-width: 900px)').matches ? 'large' : 'compact';
+  try {
+    const saved = JSON.parse(localStorage.getItem('kinelab.angleDisplay'));
+    if (['compact', 'large', 'xl'].includes(saved?.size)) sizeControl.value = saved.size;
+    contrastControl.checked = saved?.contrast === true;
+  } catch { /* Private browsing can disable storage. */ }
+  applyAngleDisplay();
+  for (const input of [sizeControl, contrastControl]) input.addEventListener('change', () => {
+    applyAngleDisplay();
+    try {
+      localStorage.setItem('kinelab.angleDisplay', JSON.stringify({
+        size: sizeControl.value, contrast: contrastControl.checked,
+      }));
+    } catch { /* Keep the in-tab selection. */ }
+  });
+}
 
 nodes.showAngles.addEventListener('change', () => {
   settings.update({ overlays: { showDegreeLabels: nodes.showAngles.checked } });

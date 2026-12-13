@@ -282,7 +282,8 @@ test('pinned local Three binding decodes a real embedded GLB and supplies stable
   const binding = await createReferenceThreeBinding();
   assert.equal(binding.three.REVISION, '160');
   const scene = new binding.three.Scene();
-  assert.equal(scene.children.filter(node => node.isLight).length, 3);
+  assert.equal(scene.children.filter(node => node.isLight).length, 4);
+  assert.ok(scene.children.some(node => node.isDirectionalLight && node.position.z < 0));
   const asset = await binding.decodeGlb(triangleGlb());
   assert.ok(asset.root instanceof binding.three.Object3D);
   const mesh = asset.root.children[0];

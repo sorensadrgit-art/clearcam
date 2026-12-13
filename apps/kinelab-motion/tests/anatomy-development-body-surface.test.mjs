@@ -578,3 +578,14 @@ test('onVisualFrame is optional and observer failures do not change successful d
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(f.draw([makePose({ id: 2, time: 201 })], 201), true);
 });
+
+test('X-ray follows visible feet, retires on loss and keeps replay geometry unchanged', () => {
+  const view = fixture({ readOptions: () => ({ body: true, torso: true, style: 'xray' }) });
+  const image = { ...imagePose, 29: [.28,.89], 31: [.39,.9] };
+  assert.equal(view.draw([makePose({ image })]), true);
+  assert.ok(view.commands('quadraticCurveTo').length >= 16);
+  assert.ok(view.commands('lineTo').some(([, x]) => Math.abs(x - 117) < .001));
+  assert.equal(view.frames[0].rigTransforms.length, 8);
+  assert.equal(view.draw([makePose({ id: 2, time: 110, quality: 'lost' })], 110), false);
+  assert.ok(view.commands('clearRect').length);
+});

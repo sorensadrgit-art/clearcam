@@ -10,7 +10,7 @@ export class AngleArcRenderer {
    * Draws circular angle sweep arcs at joints with measured angles.
    */
   static drawArcs(ctx, landmarks, angles, project, {
-    scale = 1.0,
+    scale = 1.0, highContrast = false,
     minVisibility = 0.55,
   } = {}) {
     if (!landmarks || !angles) return;
@@ -56,7 +56,13 @@ export class AngleArcRenderer {
       ctx.beginPath();
       ctx.arc(pj.x, pj.y, arcRadius, angleFrom, angleFrom + diff, counterClockwise);
       ctx.lineWidth = Math.max(1.5, 2.2 * scale);
-      ctx.strokeStyle = '#8efbe4';
+      if (highContrast) {
+        ctx.strokeStyle = '#031018';
+        ctx.lineWidth += 3 * scale;
+        ctx.stroke();
+        ctx.lineWidth -= 3 * scale;
+      }
+      ctx.strokeStyle = highContrast ? '#ffed65' : '#8efbe4';
       ctx.stroke();
     }
 
@@ -67,12 +73,14 @@ export class AngleArcRenderer {
    * Draws readable degree labels beside tracked joints.
    */
   static drawLabels(ctx, landmarks, angles, project, canvasWidth, canvasHeight, {
+    highContrast = false,
     scale = 1.0,
     minVisibility = 0.55,
   } = {}) {
     if (!landmarks || !angles) return;
 
     ctx.save();
+    const placed = [];
     const fontSize = Math.max(11, 14 * scale);
     ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
 
@@ -97,12 +105,17 @@ export class AngleArcRenderer {
       const offsetY = -boxHeight / 2;
 
       const x = Math.max(6, Math.min(canvasWidth - boxWidth - 6, pj.x + offsetX));
-      const y = Math.max(6, Math.min(canvasHeight - boxHeight - 6, pj.y + offsetY));
+      const start = Math.max(6, Math.min(canvasHeight - boxHeight - 6, pj.y + offsetY));
+      const y = [0, 1, -1, 2, -2].map(step => start + step * (boxHeight + 2 * scale))
+        .find(top => top >= 6 && top + boxHeight <= canvasHeight - 6 &&
+          placed.every(b => Math.abs(b.x - x) >= boxWidth || Math.abs(b.y - top) >= boxHeight));
+      if (y === undefined || boxWidth > canvasWidth - 12) continue;
+      placed.push({ x, y });
 
       // Dark translucent pill badge
-      ctx.fillStyle = 'rgba(7, 18, 32, 0.88)';
-      ctx.strokeStyle = 'rgba(120, 245, 222, 0.65)';
-      ctx.lineWidth = 1;
+      ctx.fillStyle = highContrast ? '#000' : 'rgba(7, 18, 32, 0.88)';
+      ctx.strokeStyle = highContrast ? '#ffed65' : 'rgba(120, 245, 222, 0.65)';
+      ctx.lineWidth = Math.max(1, scale);
 
       ctx.beginPath();
       ctx.roundRect(x, y, boxWidth, boxHeight, 4 * scale);
@@ -110,7 +123,7 @@ export class AngleArcRenderer {
       ctx.stroke();
 
       // Text label
-      ctx.fillStyle = '#a6ffe9';
+      ctx.fillStyle = highContrast ? '#ffed65' : '#a6ffe9';
       ctx.fillText(text, x + padX, y + boxHeight - padY - 1);
     }
 

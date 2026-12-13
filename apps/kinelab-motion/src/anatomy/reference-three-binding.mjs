@@ -13,12 +13,14 @@ export async function createReferenceThreeBinding(cancellation = {}) {
   class ReferenceScene extends three.Scene {
     constructor() {
       super();
-      this.add(new three.AmbientLight(0xffffff, 1.15));
+      this.add(new three.AmbientLight(0xffffff, 0.78));
       const key = new three.DirectionalLight(0xfff6e7, 2.2);
       key.position.set(-300, 400, 700);
       const fill = new three.DirectionalLight(0xc8e7ff, 0.9);
       fill.position.set(350, -100, 400);
-      this.add(key, fill);
+      const rim = new three.DirectionalLight(0xd9f3ff, 1.55);
+      rim.position.set(250, 350, -500);
+      this.add(key, fill, rim);
     }
   }
 

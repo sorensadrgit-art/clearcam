@@ -8,6 +8,13 @@ import { MotionTrails } from './motion-trails.mjs';
 import { GhostRenderer } from './ghost-renderer.mjs';
 import { drawDirectionArrows } from './direction-indicators.mjs';
 
+// CSS object-fit: contain can shrink either axis independently of camera resolution.
+export function angleDisplayScale(canvas, base, size) {
+  if (size !== 'large' && size !== 'xl') return base;
+  const fit = Math.min(canvas.clientWidth / canvas.width, canvas.clientHeight / canvas.height);
+  return fit > 0 ? (size === 'xl' ? 22 : 18) / (14 * fit) : base;
+}
+
 export class OverlayRenderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -103,10 +110,11 @@ export class OverlayRenderer {
       });
     }
 
+    const angleScale = angleDisplayScale(this.canvas, scale, options.angleSize);
     // 5. Angle arcs
     if (showAngleArcs) {
       AngleArcRenderer.drawArcs(ctx, landmarks, angles, project, {
-        scale,
+        scale: angleScale, highContrast: options.highContrast,
         minVisibility,
       });
     }
@@ -114,7 +122,7 @@ export class OverlayRenderer {
     // 6. Degree labels
     if (showDegreeLabels) {
       AngleArcRenderer.drawLabels(ctx, landmarks, angles, project, width, height, {
-        scale,
+        scale: angleScale, highContrast: options.highContrast,
         minVisibility,
       });
     }
