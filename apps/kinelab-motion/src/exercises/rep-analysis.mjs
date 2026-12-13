@@ -12,7 +12,7 @@
  * so a replay reports the numbers that were shown during the set.
  */
 
-import { bilateralSide } from '../biomechanics/angle-calculations.mjs';
+import { angleAt, bilateralSide } from '../biomechanics/angle-calculations.mjs';
 import { JOINTS } from '../biomechanics/landmark-indices.mjs';
 
 /**
@@ -134,9 +134,9 @@ export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampM
     lost: status === 'tracking-lost',
     status,
     setup: status !== null && (profile.setupStatuses ?? []).includes(status),
-    ...(profile.joint === 'Shoulder' ? {
-      // Pre-peak frames do not yet know which arm will earn the count. Keep both
-      // samples until the count identifies which arm to use for the whole window.
+    ...(profile.joint === 'Shoulder' || profile.pick === 'min' ? {
+      // A count can identify the arm or knee only after the movement.
+      // Keep both samples so the complete window uses the confirmed side.
       bySide: {
         left: { angle: !rejected && Number.isFinite(l) ? l : null, conf: sideConfidence(lm, pts.left) },
         right: { angle: !rejected && Number.isFinite(r) ? r : null, conf: sideConfidence(lm, pts.right) },
@@ -152,6 +152,137 @@ export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampM
 
 const round1 = v => Math.round(v * 10) / 10;
 
+// A nearly straight neighboring leg can have the same angle and lie
+// inside the position tolerance. Compare both tracks on the same canvas.
+// Missing opposite-side landmarks supply no evidence of a swap.
+function ambiguousLeg(sample, side, candidate) {
+  const { landmarks, width, height } = sample;
+  const other = side === 'left' ? 'right' : 'left';
+  const distance = leg => JOINT_POINTS.Knee[leg].reduce((total, id, i) => {
+    const p = landmarks?.[id];
+    if (!Number.isFinite(p?.x) || !Number.isFinite(p.y) ||
+        p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return NaN;
+    return total + Math.hypot((p.x - candidate[i].x) * width, (p.y - candidate[i].y) * height);
+  }, 0);
+  return distance(other) <= distance(side);
+}
+
+// A separate inference of the same side-camera frame can recover a hidden
+// resting knee. The weak primary observation can veto a mismatch, but never
+// supplies the reported angle. Neither camera may substitute the opposite leg.
+function alternateRest(rest, depth, side) {
+  const { alternate, camera, width, height } = rest;
+  if (!alternate || alternate.rejected || rest.rejected ||
+      camera == null || camera === '' || camera !== alternate.camera || camera !== depth.camera ||
+      alternate.frame !== rest.frame || rest.view?.sagittal2DWeight !== 1 ||
+      rest.angles?.[side + 'Knee'] != null || rest.sources?.[side + 'Knee'] != null) return null;
+  const ids = JOINT_POINTS.Knee[side];
+  const primary = ids.map(i => rest.landmarks?.[i]);
+  const backup = ids.map(i => alternate.landmarks?.[i]);
+  const confident = score => Number.isFinite(score) && score >= DEFAULT_QUALITY_GATE && score <= 1;
+  const inFrame = p => confident(p?.presence) && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
+  if (!primary.every(inFrame) || !confident(primary[0].visibility) ||
+      !backup.every(p => inFrame(p) && confident(p.visibility))) return null;
+  if (ambiguousLeg(rest, side, backup)) return null;
+  const angle = angleAt(...backup, width, height, DEFAULT_QUALITY_GATE);
+  const check = angleAt(...primary, width, height, 0);
+  if (!Number.isFinite(angle) || !Number.isFinite(check) || angle < 150 ||
+      Math.abs(angle - check) > REST_TOLERANCE_DEG) return null;
+  const tolerance = Math.min(width, height) * .05;
+  if (primary.some((p, i) => Math.hypot((p.x - backup[i].x) * width,
+      (p.y - backup[i].y) * height) > tolerance)) return null;
+  return angle;
+}
+
+// Independent model agreement is a diagnostic, never a replacement for
+// ground truth. Ignore incomplete checks. A complete contradiction vetoes
+// the recovered span even if its two endpoint errors cancel out.
+function checkRecovery(pair, side, restAngle, depthAngle) {
+  const family = pair[0].check?.family;
+  const known = name => typeof name === 'string' && name.trim().length > 0;
+  const distinct = name => known(name) && name.trim().toLowerCase() !== family.trim().toLowerCase();
+  if (!known(family) || !distinct(pair[0].alternate.family)) return null;
+  const ids = JOINT_POINTS.Knee[side];
+  const angles = [];
+  let conflict = false;
+  for (const [i, sample] of pair.entries()) {
+    const { check, width, height } = sample;
+    if (!distinct(sample.family) || check?.family !== family || check.rejected ||
+        check.camera !== sample.camera || check.frame !== sample.frame) return null;
+    const points = ids.map(id => check.landmarks?.[id]);
+    const reference = ids.map(id => (i ? sample : sample.alternate).landmarks?.[id]);
+    const inside = p => Number.isFinite(p?.x) && Number.isFinite(p.y) &&
+      p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
+    // SimCC peak scores are model-specific, not visibility probabilities.
+    if (!points.every(p => inside(p) && Number.isFinite(p.score) && p.score >= .3) ||
+        !reference.every(inside)) return null;
+    const angle = angleAt(...points, width, height);
+    if (!Number.isFinite(angle)) return null;
+    if (ambiguousLeg(sample, side, points)) conflict = true;
+    angles.push(angle);
+    const tolerance = Math.min(width, height) * .05;
+    if (points.some((p, j) => Math.hypot((p.x - reference[j].x) * width,
+        (p.y - reference[j].y) * height) > tolerance)) conflict = true;
+  }
+  const span = angles[0] - angles[1];
+  const delta = Math.abs(span - (restAngle - depthAngle));
+  if (conflict || span < 0 || delta > REST_TOLERANCE_DEG ||
+      Math.abs(angles[0] - restAngle) > REST_TOLERANCE_DEG ||
+      Math.abs(angles[1] - depthAngle) > REST_TOLERANCE_DEG) return { conflict: true };
+  return { family, spanDeg: round1(span), differenceDeg: round1(delta) };
+}
+
+/**
+ * Estimate an explicitly marked rest-to-depth span in synchronized lunge footage.
+ * Both cameras supply [rest, depth] using the same aligned frame IDs and
+ * computeFrameAngles output with source metadata and the corresponding view.
+ * Optional side rest alternate = {frame, camera, landmarks} uses the same
+ * normalized canvas. Provide camera on both side samples plus rest landmarks,
+ * width and height. Recovered estimates stay out of trusted averages.
+ * For a cross-check, specify family on both samples and the alternate. Supply
+ * check {family, camera, frame, landmarks} on each side sample, using normalized
+ * coordinates with SimCC peak scores and the same joint indexing and canvas.
+ * This is a projected or monocular estimate, not a calibrated stereo result.
+ */
+export function pairedLungeSpan(front, sideView, side) {
+  if (!['left', 'right'].includes(side) ||
+      ![front, sideView].every(pair => Array.isArray(pair) && pair.length === 2)) return null;
+  for (const i of [0, 1]) {
+    const id = front[i]?.frame;
+    if (!Number.isSafeInteger(id) || id < 0 || id !== sideView[i]?.frame) return null;
+  }
+  if (front[0].frame >= front[1].frame) return null;
+  const key = side + 'Knee';
+  const usable = (sample, source) => {
+    const angle = sample.angles?.[key];
+    return !sample.rejected && sample.sources?.[key] === source &&
+      Number.isFinite(angle) && angle >= 0 && angle <= 180;
+  };
+  const projected = s => usable(s, '2d') && s.view?.sagittal2DWeight === 1;
+  const sagittal = sideView.every(projected);
+  if (!sagittal && projected(sideView[1])) {
+    const recovered = alternateRest(sideView[0], sideView[1], side);
+    if (recovered !== null && recovered >= sideView[1].angles[key]) {
+      const crossCheck = checkRecovery(sideView, side, recovered, sideView[1].angles[key]);
+      if (!crossCheck?.conflict) return {
+        ...(crossCheck ? { crossCheck } : {}),
+        romDeg: round1(recovered - sideView[1].angles[key]),
+        source: 'side-2d-recovered',
+        quality: 'low-confidence',
+      };
+    }
+  }
+  if (!sagittal && !front.every(s => usable(s, '3d'))) return null;
+  const [start, depth] = sagittal ? sideView : front;
+  const span = start.angles[key] - depth.angles[key];
+  if (span < 0) return null;
+  return {
+    romDeg: round1(span),
+    source: sagittal ? 'side-2d' : 'front-3d',
+    quality: sagittal ? 'projected' : 'low-confidence',
+  };
+}
+
 /**
  * Summarizes one repetition from its samples (in time order, rest to rest).
  * @returns {Object|null}
@@ -165,8 +296,16 @@ export function summarizeRep(samples, profile, { gate = DEFAULT_QUALITY_GATE, st
   ));
   // Start posture = most extended (min-direction) / least elevated point before the
   // extreme; the return is judged against the same posture.
-  const before = valid.filter(([, i]) => i <= extIdx).map(([s]) => s.angle);
-  const startAngle = fixedStart ? valid[0][0].angle : (isMin ? Math.max(...before) : Math.min(...before));
+  const before = valid.filter(([, i]) => i <= extIdx);
+  // Prefer a credible resting endpoint. A low-confidence spike before
+  // descent must not inflate the span of an otherwise reliable movement.
+  const reliableStarts = before.filter(([s, i]) => i < extIdx && s.conf !== null && s.conf >= gate &&
+    (startLimit === null || i <= startLimit) && (profile.restStatuses ?? []).includes(s.status));
+  const pool = fixedStart ? [valid[0]] : reliableStarts.length ? reliableStarts : before;
+  const [startSample] = pool.reduce((best, cur) => (
+    (isMin ? cur[0].angle > best[0].angle : cur[0].angle < best[0].angle) ? cur : best
+  ));
+  const startAngle = startSample.angle;
   const atRest = a => (isMin ? a >= startAngle - REST_TOLERANCE_DEG : a <= startAngle + REST_TOLERANCE_DEG);
 
   // Movement starts when the angle last left rest before the extreme and ends when it
@@ -191,7 +330,8 @@ export function summarizeRep(samples, profile, { gate = DEFAULT_QUALITY_GATE, st
   const low = window.filter(s => s.angle === null || s.conf === null || s.conf < gate).length;
   const lowFraction = window.length ? low / window.length : 1;
   const extremeConf = extSample.conf;
-  const reliable = extremeConf !== null && extremeConf >= gate && lowFraction <= MAX_LOW_FRACTION;
+  const reliable = startSample.conf !== null && startSample.conf >= gate &&
+    extremeConf !== null && extremeConf >= gate && lowFraction <= MAX_LOW_FRACTION;
 
   return {
     startMs: samples[startIdx].t,
@@ -437,6 +577,44 @@ export function summarizeSession(reps) {
   };
 }
 
+// Estimate rest and depth from a short median within the same phase.
+// Use a full window at the edges, where a single early rest measurement
+// can otherwise set the whole range. Leave short or interrupted runs alone.
+function stabilizeLunge(samples, gate) {
+  const result = samples.slice();
+  const usable = s => s.angle !== null && s.conf !== null && s.conf >= gate;
+  for (let start = 0; start < samples.length;) {
+    const first = samples[start];
+    if (!usable(first) || !['standing-ready', 'depth-reached'].includes(first.status)) {
+      start++;
+      continue;
+    }
+    let end = start + 1;
+    while (end < samples.length && samples[end].status === first.status && usable(samples[end])) {
+      const dt = samples[end].t - samples[end - 1].t;
+      if (!(dt > 0 && dt <= 100)) break;
+      end++;
+    }
+    if (end - start >= 5) {
+      for (let i = start; i < end; i++) {
+        const center = Math.max(start + 2, Math.min(end - 3, i));
+        const angles = samples.slice(center - 2, center + 3).map(s => s.angle);
+        const [lo, , median, , hi] = angles.sort((a, b) => a - b);
+        // Do not flatten a rapid descent or ascent. Require at least three
+        // mutually consistent observations on the opposite side of a spike.
+        const rest = first.status === 'standing-ready';
+        if ((rest ? median - lo : hi - median) > REST_TOLERANCE_DEG) continue;
+        // Limit outliers only. Replacing every local turn with a median
+        // clips normal extension and shifts the time of maximum flexion.
+        const excursion = rest ? samples[i].angle - median : median - samples[i].angle;
+        if (excursion > REST_TOLERANCE_DEG / 2) result[i] = { ...samples[i], angle: median };
+      }
+    }
+    start = end;
+  }
+  return result;
+}
+
 /**
  * Incremental analysis: feed every analysed frame. A rep is reported once its
  * movement has settled after the counter increments (usually a fraction of a second).
@@ -512,7 +690,9 @@ export class RepTracker {
 
   _finalize(endIdx) {
     const countIdx = this.pendingCountIdx;
-    const samples = this._samplesForCount();
+    const selected = this._samplesForCount();
+    const samples = this.profile === REP_PROFILES.lunge && selected[countIdx].repSide
+      ? stabilizeLunge(selected, this.gate) : selected;
     const index = samples[countIdx].reps;
     // Consume the recovery flag for this rep whether or not it yields a summary, so it
     // can never carry over to the next, fully observed rep.
@@ -541,7 +721,7 @@ export class RepTracker {
   update(frame) {
     if (!this.profile) return null;
     const sample = sampleFrame(this.profile, { ...frame, reps: frame.reps ?? 0 });
-    const countedShoulder = sample.repSide && (sample.repStartFrame !== undefined || sample.repStartMs !== undefined) &&
+    const countedShoulder = this.shoulderSamples && sample.repSide && (sample.repStartFrame !== undefined || sample.repStartMs !== undefined) &&
       sample.reps > (this.lastReps ?? sample.reps);
     const resetDetected = this.lastReps !== null && sample.reps < this.lastReps;
     this.lastReps = sample.reps;

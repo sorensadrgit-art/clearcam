@@ -945,11 +945,12 @@ function switchExercise(exerciseId) {
   }
 }
 
-function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trackingQuality, held = false, rejected = false) {
+function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trackingQuality, held = false, rejected = false, kneeEstimates = null) {
   if (!appState.activeExerciseInstance) return;
 
   const prevState = appState.exerciseState;
   if (held) {
+    if (prevState?.kneeEstimates) appState.exerciseState = { ...prevState, kneeEstimates: null };
     // Not a measurement (precision gate): the movement in progress is neither advanced nor
     // ended by this frame, and the frame is marked so rep depth, ROM and tempo leave it out.
     const settled = repTracker.update({
@@ -968,6 +969,7 @@ function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trac
     height,
     timestampMs,
     trackingQuality,
+    kneeEstimates: rejected ? null : kneeEstimates,
   });
   appState.exerciseState = nextState;
 
@@ -1193,7 +1195,7 @@ function processFrame(video, callNow, metadata) {
     } else {
       worldFilter.reset();
     }
-    const view = viewEstimator.update(constrainedWorldLandmarks, now);
+    const view = viewEstimator.update(constrainedWorldLandmarks, now, cfg.exercise.activeExercise);
     appState.lastView = view;
     appState.lastHasWorld = Boolean(constrainedWorldLandmarks);
 
@@ -1223,6 +1225,7 @@ function processFrame(video, callNow, metadata) {
       threshold: cfg.tracking.confidenceThreshold,
       mode,
       view,
+      exerciseId: activeExerciseId,
       includeSources: precision.mode === 'maximum', // source transitions reset the per-joint guard
     });
     const guarded = precision.mode === 'maximum' ? angleGuard.update({
@@ -1272,7 +1275,7 @@ function processFrame(video, callNow, metadata) {
     }
     const dispatch = precision.dispatch(verdict, { timed });
     handleExerciseFrame(smoothedLandmarks, angles, video.videoWidth, video.videoHeight, now,
-      dispatch.lost ? 'lost' : quality, dispatch.held, dispatch.rejected);
+      dispatch.lost ? 'lost' : quality, dispatch.held, dispatch.rejected, angleFrame.kneeEstimates);
     if (appState.uiDue) safeUi(() => guidedRom.update({
       live: true, starting: false, recording: recorder.isRecording, exerciseId: activeExerciseId,
       angles, landmarks: rawResult.landmarks, view, usable: verdict.usable,
@@ -1662,7 +1665,7 @@ function rawJointAngles(rawResult, video, cfg, view, now) {
     mode === 'auto' && rawResult.worldLandmarks ? view : null);
   if (mode === '2d' || !rawResult.worldLandmarks) return a2;
   const a3 = getJointAngles3D(rawKinematicFilter.filter(rawResult.worldLandmarks, now), thr);
-  if (mode === 'auto') return blendAnglesByView(a2, a3, view);
+  if (mode === 'auto') return blendAnglesByView(a2, a3, view, cfg.exercise.activeExercise);
   const out = { ...a2 };
   for (const [k, v] of Object.entries(a3)) if (Number.isFinite(v)) out[k] = v;
   return out;
