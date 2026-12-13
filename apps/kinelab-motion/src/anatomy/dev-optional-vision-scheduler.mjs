@@ -17,6 +17,13 @@ const functionCtorSource = functionSource(Function);
 const speciesSource = functionSource(Object.getOwnPropertyDescriptor(Promise, Symbol.species).get);
 let claimedFrames; // Single-consumer transfers even across instances, with no strong retention.
 
+// Brand-check a value as an intrinsic Promise by attaching two no-op
+// reactions; any rejection is handled by the second reaction. It throws
+// synchronously for every non-Promise receiver.
+function attachInertReactions(value) {
+  void Reflect.apply(nativeThen, value, [noop, noop]);
+}
+
 function safeSpecies(ctor, isPromise) {
   const species = Object.getOwnPropertyDescriptor(ctor, Symbol.species);
   if (species) return Object.hasOwn(species, 'value') ? species.value == null :
@@ -53,7 +60,7 @@ function synchronousLease(value) {
   try {
     // Two no-op reactions: never propagate or assimilate the fulfillment, and
     // never look up the producer's .then. Success means no lease, in any realm.
-    void Reflect.apply(nativeThen, value, [noop, noop]);
+    attachInertReactions(value);
     return false;
   } catch {
     // Only a plain record may reach the own-data lease fields. Thenables are

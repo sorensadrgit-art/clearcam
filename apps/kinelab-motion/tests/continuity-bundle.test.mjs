@@ -11,9 +11,9 @@ import { SETTINGS_VERSION, STORAGE_KEY } from '../src/settings/settings-schema.m
 import {
   buildBundle, bundleToBlob, parseBundleFile, validateBundle, planImport,
   importBundle, describeImportSummary, sanitizeImportedSettings, checksum, isSafeSessionId,
-  BUNDLE_FORMAT,
+  BUNDLE_FORMAT, MAX_BUNDLE_JSON_BYTES,
 } from '../src/sessions/continuity-bundle.mjs';
-import { createZip, readZip } from '../src/sessions/zip-store.mjs';
+import { createZip, readZip, MAX_IMPORT_ENTRY_BYTES, MAX_IMPORT_TOTAL_BYTES } from '../src/sessions/zip-store.mjs';
 import { exportThisOrigin } from '../src/sessions/continuity-export-page.mjs';
 
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -191,6 +191,67 @@ test('continuity: invalid backup settings do not hide imported sessions or chang
   assert.deepEqual(settingsManager.get(), current);
   assert.equal(notifications, 0);
   assert.deepEqual(dest.sessionStorage.getIndex().map(row => row.id).sort(), ['incoming', 'local']);
+});
+
+test('continuity: settings are restored only when the whole-bundle checksum verifies', async t => {
+  const source = seedOrigin([makeSession('incoming')], { settings: CUSTOM_SETTINGS });
+  const { bundle: original } = await buildBundle({ sessionStorage: source.sessionStorage, storage: source.storage });
+  const cases = {
+    'edited settings': bundle => { bundle.settings.camera.mirroring = 'off'; },
+    'missing bundle checksum': bundle => { delete bundle.integrity.bundleChecksum; },
+    'missing integrity block': bundle => { delete bundle.integrity; },
+  };
+  for (const [name, tamper] of Object.entries(cases)) {
+    await t.test(name, async () => {
+      const bundle = structuredClone(original);
+      tamper(bundle);
+      const dest = seedOrigin([makeSession('local')], { settings: CUSTOM_SETTINGS });
+      const settingsManager = new SettingsManager({ storage: dest.storage });
+      const prior = dest.storage.getItem(STORAGE_KEY);
+      let notifications = 0;
+      settingsManager.subscribe(() => notifications++);
+      const summary = await importBundle({ bundle, sessionStorage: dest.sessionStorage, settingsManager, importSettings: true });
+      assert.deepEqual(summary.imported, ['incoming'], 'verified sessions still import');
+      assert.equal(summary.settingsApplied, false);
+      assert.equal(summary.settingsFailed, true);
+      assert.match(describeImportSummary(summary), /^Import partially complete:.*integrity could not be verified/);
+      assert.equal(dest.storage.getItem(STORAGE_KEY), prior);
+      assert.equal(notifications, 0);
+    });
+  }
+  await t.test('intact bundle', async () => {
+    const dest = seedOrigin([]);
+    const settingsManager = new SettingsManager({ storage: dest.storage });
+    const summary = await importBundle({ bundle: structuredClone(original), sessionStorage: dest.sessionStorage,
+      settingsManager, importSettings: true });
+    assert.equal(summary.settingsApplied, true);
+    assert.equal(settingsManager.get().camera.mirroring, 'on');
+  });
+});
+
+test('continuity: export refuses a backup that import would reject, before reading video bytes', async t => {
+  const source = seedOrigin([makeSession('big', { hasVideo: true }), makeSession('big-2', { day: 2, hasVideo: true })]);
+  const { bundle } = await buildBundle({ sessionStorage: source.sessionStorage, storage: source.storage });
+  const unread = size => ({ size, type: 'video/webm', arrayBuffer() { throw new Error('video bytes were read'); } });
+  bundle.videos = [
+    { sessionId: 'big', mimeType: 'video/webm', size: 0, file: 'videos/big.webm' },
+    { sessionId: 'big-2', mimeType: 'video/webm', size: 0, file: 'videos/big-2.webm' },
+  ];
+  await t.test('one video over the per-entry import limit', async () => {
+    await assert.rejects(() => bundleToBlob(bundle, new Map([['big', unread(MAX_IMPORT_ENTRY_BYTES + 1)]])),
+      /too large to import.*without videos/i);
+  });
+  await t.test('videos over the total import limit', async () => {
+    const half = MAX_IMPORT_TOTAL_BYTES / 2;
+    await assert.rejects(() => bundleToBlob(bundle, new Map([['big', unread(half)], ['big-2', unread(half)]])),
+      /too large to import.*without videos/i);
+  });
+  await t.test('telemetry JSON over the bundle limit', async () => {
+    const json = structuredClone(bundle);
+    json.videos = [];
+    json.sessions.big.notes = 'x'.repeat(MAX_BUNDLE_JSON_BYTES);
+    await assert.rejects(() => bundleToBlob(json), /too large to import/i);
+  });
 });
 
 test('continuity: JSON-only round-trip flags sessions imported without video', async () => {

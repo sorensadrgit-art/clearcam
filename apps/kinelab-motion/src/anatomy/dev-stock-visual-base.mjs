@@ -50,7 +50,7 @@ export function createStockBaseWitness(storage) {
   const getIndex = () => stock.getIndex();
   const getSession = id => stock.getSession(id);
 
-  function matches(proof) {
+  function matchesProof(proof) {
     try { return get(dataKey(proof.baseId)) === proof.raw && indexed(index(get(INDEX)), proof); }
     catch { return false; }
   }
@@ -59,7 +59,7 @@ export function createStockBaseWitness(storage) {
     if (!validBaseId(id)) return null;
     try {
       const selected = snapshot(id, get(dataKey(id)), index(get(INDEX)));
-      if (!selected || !matches(selected.proof)) return null;
+      if (!selected || !matchesProof(selected.proof)) return null;
       freezeTree(selected.record);
       return selected;
     } catch { return null; }
@@ -197,5 +197,5 @@ export function createStockBaseWitness(storage) {
     try { return get(INDEX) === null; } catch { return false; }
   }
 
-  return { getIndex, getSession, cleared, matches, selection, mutate, ordinary, removeOldMarkers, relevantEvent };
+  return { getIndex, getSession, cleared, matchesProof, selection, mutate, ordinary, removeOldMarkers, relevantEvent };
 }

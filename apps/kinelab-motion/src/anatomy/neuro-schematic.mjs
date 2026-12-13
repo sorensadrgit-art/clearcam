@@ -289,7 +289,10 @@ function atlasFrame(meshes) {
   return { center, focal: inset * (CAMERA_DISTANCE - radius) / (CAMERA_DISTANCE * radius) };
 }
 
-function makeProjection(yaw, pitch, zoom, { center: [originX, originY, originZ], focal } = { center: [0, 0, 0], focal: 62 }) {
+const DEFAULT_PROJECTION_FRAME = Object.freeze({ center: Object.freeze([0, 0, 0]), focal: 62 });
+
+function makeProjection(yaw, pitch, zoom, frame = DEFAULT_PROJECTION_FRAME) {
+  const { center: [originX, originY, originZ], focal } = frame;
   const cy = Math.cos(yaw * radians);
   const sy = Math.sin(yaw * radians);
   const cp = Math.cos(pitch * radians);

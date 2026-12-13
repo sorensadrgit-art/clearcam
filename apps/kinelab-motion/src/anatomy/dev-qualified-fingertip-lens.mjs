@@ -12,7 +12,7 @@ const unit = value => Number.isFinite(value) && value >= 0 && value <= 1;
 const own = (value, key) => value == null ? undefined : ownData(value, key);
 
 function readClock() {
-  try { return performanceNow?.(); } catch { return NaN; }
+  try { return performanceNow?.(); } catch { return Number.NaN; }
 }
 
 function matchesStamp(a, b) {

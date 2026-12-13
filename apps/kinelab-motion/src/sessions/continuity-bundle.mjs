@@ -25,7 +25,9 @@
  */
 
 import { SETTINGS_VERSION, STORAGE_KEY, validateSettings } from '../settings/settings-schema.mjs';
-import { createZip, readZip, isSafeZipEntryName } from './zip-store.mjs';
+import {
+  createZip, readZip, isSafeZipEntryName, MAX_IMPORT_ENTRIES, MAX_IMPORT_ENTRY_BYTES, MAX_IMPORT_TOTAL_BYTES,
+} from './zip-store.mjs';
 import { MAX_SESSIONS } from './session-storage.mjs';
 export { MAX_SESSIONS };
 
@@ -152,15 +154,41 @@ export async function buildBundle({
   return { bundle, videoBlobs, report };
 }
 
-/** Serialize a built bundle to a downloadable Blob (zip when videos ride along). */
+const TOO_LARGE = 'This backup would be too large to import';
+const RETRY_WITHOUT_VIDEOS = ' Export again without videos; the source recordings are unchanged.';
+
+function verifiedBundle(bundle) {
+  const expected = bundle?.integrity?.bundleChecksum;
+  return typeof expected === 'string' && expected === checksum({
+    settings: bundle.settings, sessionsIndex: bundle.sessionsIndex, sessions: bundle.sessions, videos: bundle.videos,
+  });
+}
+
+/**
+ * Serialize a built bundle to a downloadable Blob (zip when videos ride along).
+ * Refuses, before reading video bytes, any backup that the importer would reject.
+ */
 export async function bundleToBlob(bundle, videoBlobs = new Map()) {
   const json = JSON.stringify(bundle, null, 2);
-  if (videoBlobs.size === 0) return new Blob([json], { type: 'application/json' });
-  const entries = [{ name: 'bundle.json', data: new TextEncoder().encode(json) }];
+  const data = new TextEncoder().encode(json);
+  if (data.length > MAX_BUNDLE_JSON_BYTES) {
+    throw new Error(`${TOO_LARGE}: its session data exceeds 50 MB. Nothing was downloaded.`);
+  }
+  if (videoBlobs.size === 0) return new Blob([data], { type: 'application/json' });
+  const selected = [];
+  let total = data.length;
   for (const video of bundle.videos) {
     const blob = video.file && videoBlobs.get(video.sessionId);
-    if (blob) entries.push({ name: video.file, data: new Uint8Array(await blob.arrayBuffer()) });
+    if (!blob) continue;
+    total += blob.size;
+    if (blob.size > MAX_IMPORT_ENTRY_BYTES || total > MAX_IMPORT_TOTAL_BYTES ||
+        selected.length + 2 > MAX_IMPORT_ENTRIES) {
+      throw new Error(`${TOO_LARGE} with its videos.${RETRY_WITHOUT_VIDEOS}`);
+    }
+    selected.push({ name: video.file, blob });
   }
+  const entries = [{ name: 'bundle.json', data }];
+  for (const { name, blob } of selected) entries.push({ name, data: new Uint8Array(await blob.arrayBuffer()) });
   return new Blob([createZip(entries)], { type: 'application/zip' });
 }
 
@@ -449,6 +477,11 @@ export async function importBundle({
   }
 
   if (importSettings && !summary.stoppedEarly && bundle.settings != null) {
+    if (!verifiedBundle(bundle)) {
+      summary.settingsFailed = true;
+      summary.warnings.push('Settings were not restored because the backup integrity could not be verified. Existing settings were kept.');
+      return summary;
+    }
     let sanitized;
     try {
       sanitized = sanitizeImportedSettings(bundle.settings);

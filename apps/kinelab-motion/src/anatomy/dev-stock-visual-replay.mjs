@@ -287,7 +287,7 @@ export function createDevStockVisualReplay({ localPreview, cooperatingRealm, coo
   async function stockMutate(operation, { clear, target, selected, state, candidateId } = {}) {
     if (!realm) return { status: 'completed', value: base.ordinary(operation), visualStatus: state?.visualStatus };
     const outcome = await stockLock(async () => {
-      const access = selected ? { allow: () => base.matches(selected.proof) } : undefined;
+      const access = selected ? { allow: () => base.matchesProof(selected.proof) } : undefined;
       const fence = await authority.begin({ clear, target, expect: selected?.ref }, access);
       if (fence.status === 'missing' && !selected) {
         // The catalog has no authoritative owners. Keep the stock lock through
@@ -331,7 +331,7 @@ export function createDevStockVisualReplay({ localPreview, cooperatingRealm, coo
     // Both exact-generation liveness and the same-id media gate were acquired
     // before the first sample; completion releases them, not this function.
     let row, added = false, failure = 'stale';
-    const allow = () => currentCapture(state) && nativeMediaPath(binding.baseId) && base.matches(proof);
+    const allow = () => currentCapture(state) && nativeMediaPath(binding.baseId) && base.matchesProof(proof);
     const access = { signal, allow };
     try {
       if (allow()) {
@@ -500,7 +500,7 @@ export function createDevStockVisualReplay({ localPreview, cooperatingRealm, coo
         if (outcome.frames.at(-1).timeMs > state.proof.durationMs) return result('invalid');
         return mediaLock(state.ref.baseId, async () => {
           if (!await noMedia(state.ref.baseId, access)) return result('video-unproven');
-          const release = { signal, allow: () => allow() && base.matches(state.proof) };
+          const release = { signal, allow: () => allow() && base.matchesProof(state.proof) };
           return stockLock(async () => {
             const confirmed = await authority.release(state.ref, release);
             if (!release.allow() || confirmed.status !== 'confirmed') return result('stale');
@@ -519,7 +519,7 @@ export function createDevStockVisualReplay({ localPreview, cooperatingRealm, coo
     if (ownValue(options, 'consent') !== true) return result('skipped');
     const baseRecord = ownValue(options, 'baseRecord');
     const pinned = selections.get(baseRecord);
-    if (!pinned || !base.matches(pinned.proof)) return result('unbound');
+    if (!pinned || !base.matchesProof(pinned.proof)) return result('unbound');
     if (!visuals()) return result('unavailable');
     const state = { ...pinned, baseRecord, player: ownValue(options, 'player'), lease: handle(), cancel: new AbortController() };
     if (ownValue(options, 'telemetryOnly') !== true || !telemetry(state)) return result('video-unproven');
@@ -554,7 +554,7 @@ export function createDevStockVisualReplay({ localPreview, cooperatingRealm, coo
 
   async function exactSelection(baseRecord) {
     const selected = selections.get(baseRecord);
-    if (!selected || !base.matches(selected.proof)) return null;
+    if (!selected || !base.matchesProof(selected.proof)) return null;
     try {
       return await digest(selected.ref.captureId, selected.proof.raw) === selected.ref.baseDigest ? selected : null;
     } catch { return null; }
@@ -565,7 +565,7 @@ export function createDevStockVisualReplay({ localPreview, cooperatingRealm, coo
     const selected = await exactSelection(ownValue(options, 'baseRecord'));
     if (!selected) return 'unbound';
     const { ref, proof } = selected;
-    const access = { allow: () => base.matches(proof) };
+    const access = { allow: () => base.matchesProof(proof) };
     const withdrawal = await stockLock(() => authority.withdraw(ref, { publishedOnly: true, access }));
     if (withdrawal.status === 'gone' || withdrawal.status === 'stale') return 'unbound';
     if (withdrawal.status !== 'withdrawn') return 'pending';

@@ -36,7 +36,7 @@ export function observeOptionalBudget(budget, collector, readNowMs) {
   }
   function note(action, prior, policy, frameId = null, elapsedMs = null) {
     let atMs;
-    try { atMs = readNowMs(); } catch { atMs = NaN; } // Missing audit clock invalidates the receipt, not the real policy call.
+    try { atMs = readNowMs(); } catch { atMs = Number.NaN; } // Missing audit clock invalidates the receipt, not the real policy call.
     collector.record('budget', atMs, {
       action, changed: prior !== policy,
       frameId: Number.isSafeInteger(frameId) && frameId >= 0 ? frameId : null,
