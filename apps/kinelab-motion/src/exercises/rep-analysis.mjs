@@ -91,7 +91,7 @@ function asVisibilityLandmarks(landmarks) {
  * Reduces one frame to the primary angle for the exercise plus its confidence.
  * @returns {{ t: number, angle: number|null, conf: number|null, reps: number }}
  */
-export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampMs, reps = 0, status = null, repSide = null, repStartMs }) {
+export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampMs, reps = 0, status = null, repSide = null, repStartMs, frameIndex, repStartFrame }) {
   const lm = asVisibilityLandmarks(landmarks);
   const l = angles?.[`left${profile.joint}`];
   const r = angles?.[`right${profile.joint}`];
@@ -138,6 +138,8 @@ export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampM
       liveShoulders: liveAngles ? { left: liveAngles.leftShoulder, right: liveAngles.rightShoulder } : null,
       repSide: repSide === 'left' || repSide === 'right' ? repSide : null,
       repStartMs,
+      frameIndex,
+      repStartFrame,
     } : {}),
   };
 }
@@ -148,7 +150,7 @@ const round1 = v => Math.round(v * 10) / 10;
  * Summarizes one repetition from its samples (in time order, rest to rest).
  * @returns {Object|null}
  */
-export function summarizeRep(samples, profile, { gate = DEFAULT_QUALITY_GATE, startLimit = null } = {}) {
+export function summarizeRep(samples, profile, { gate = DEFAULT_QUALITY_GATE, startLimit = null, fixedStart = false } = {}) {
   const valid = samples.map((s, i) => [s, i]).filter(([s]) => s.angle !== null);
   if (valid.length < 3) return null;
   const isMin = profile.direction === 'min';
@@ -158,7 +160,7 @@ export function summarizeRep(samples, profile, { gate = DEFAULT_QUALITY_GATE, st
   // Start posture = most extended (min-direction) / least elevated point before the
   // extreme; the return is judged against the same posture.
   const before = valid.filter(([, i]) => i <= extIdx).map(([s]) => s.angle);
-  const startAngle = isMin ? Math.max(...before) : Math.min(...before);
+  const startAngle = fixedStart ? valid[0][0].angle : (isMin ? Math.max(...before) : Math.min(...before));
   const atRest = a => (isMin ? a >= startAngle - REST_TOLERANCE_DEG : a <= startAngle + REST_TOLERANCE_DEG);
 
   // Movement starts when the angle last left rest before the extreme and ends when it
@@ -166,7 +168,7 @@ export function summarizeRep(samples, profile, { gate = DEFAULT_QUALITY_GATE, st
   let startIdx = valid[0][1];
   for (const [s, i] of valid) {
     // startLimit: the counter's commit; a rebound after it is inside the rep.
-    if (i >= extIdx || (startLimit !== null && i >= startLimit)) break;
+    if (fixedStart || i >= extIdx || (startLimit !== null && i >= startLimit)) break;
     if (atRest(s.angle)) startIdx = i;
   }
   let endIdx = valid[valid.length - 1][1];
@@ -383,10 +385,11 @@ export function analyzeReps(frames, exerciseId, options = {}) {
   if (!profile || !Array.isArray(frames) || frames.length === 0) return [];
   const tracker = new RepTracker(options);
   tracker.reset(exerciseId);
-  for (const f of frames) {
+  for (const [frameIndex, f] of frames.entries()) {
     tracker.update({
       angles: f.angles, liveAngles: f.liveAngles, landmarks: f.landmarks, timestampMs: f.timestampMs ?? f.timeMs,
       reps: f.reps ?? 0, status: f.status, repSide: f.repSide, repStartMs: f.repStartMs,
+      frameIndex, repStartFrame: f.repStartFrame,
     });
   }
   tracker.flush();
@@ -439,6 +442,7 @@ export class RepTracker {
     this.exerciseId = exerciseId;
     this.profile = profileFor(exerciseId);
     this.samples = [];
+    this.shoulderSamples = this.profile?.joint === 'Shoulder' ? [] : null;
     this.pendingCountIdx = null;
     this.postLoss = false;
     this.partialRep = false;
@@ -453,6 +457,7 @@ export class RepTracker {
   /** Clears in-progress segmentation but keeps completed reps (counter reset mid-recording). */
   _startNewSet() {
     this.samples = [];
+    if (this.shoulderSamples) this.shoulderSamples.length = 0;
     this.pendingCountIdx = null;
     this.postLoss = false;
     this.partialRep = false;
@@ -467,10 +472,13 @@ export class RepTracker {
   }
 
   _finalizeShoulder(count) {
-    const { repSide: side, repStartMs: start } = count;
-    const hasStart = Number.isFinite(start) && start >= 0 && start < count.t;
-    const frames = this.samples.filter(s => !hasStart || s.t >= start);
-    const observedStart = hasStart && frames[0]?.t === start;
+    const { repSide: side } = count;
+    const recorded = count.repStartFrame !== undefined;
+    const start = recorded ? count.repStartFrame : count.repStartMs;
+    const position = recorded ? s => s.frameIndex : s => s.t;
+    const hasStart = (recorded ? Number.isInteger(start) : Number.isFinite(start)) && start >= 0 && start < position(count);
+    const frames = hasStart ? this.shoulderSamples.filter(s => position(s) >= start) : this.shoulderSamples;
+    const observedStart = hasStart && frames.length > 0 && position(frames[0]) === start;
     // An explicitly bounded shoulder rep uses the measurements that drove the
     // counter. Whole-session smoothing could leak an aborted peak across this boundary.
     const window = frames.map(s => {
@@ -478,7 +486,7 @@ export class RepTracker {
       const observed = s.liveShoulders ? s.liveShoulders[side] : angle;
       return { t: s.t, angle: Number.isFinite(observed) ? observed : null, conf };
     });
-    const rep = summarizeRep(window, this.profile, { gate: this.gate });
+    const rep = summarizeRep(window, this.profile, { gate: this.gate, fixedStart: observedStart });
     if (!rep) return null;
     const entry = { set: this.set, index: count.reps, ...rep };
     if (!observedStart || window[0]?.angle === null) {
@@ -519,10 +527,10 @@ export class RepTracker {
   }
 
   /** @returns {Object|null} the rep that just finished settling, if any */
-  update({ angles, liveAngles, landmarks, timestampMs, reps, status = null, repSide = null, repStartMs }) {
+  update(frame) {
     if (!this.profile) return null;
-    const sample = sampleFrame(this.profile, { angles, liveAngles, landmarks, timestampMs, reps: reps ?? 0, status, repSide, repStartMs });
-    const countedShoulder = sample.repSide && sample.repStartMs !== undefined &&
+    const sample = sampleFrame(this.profile, { ...frame, reps: frame.reps ?? 0 });
+    const countedShoulder = sample.repSide && (sample.repStartFrame !== undefined || sample.repStartMs !== undefined) &&
       sample.reps > (this.lastReps ?? sample.reps);
     const resetDetected = this.lastReps !== null && sample.reps < this.lastReps;
     this.lastReps = sample.reps;
@@ -539,9 +547,16 @@ export class RepTracker {
       // so it cannot lend its depth or timing to the next counted rep.
       if (this.pendingCountIdx !== null) finished = this._finalize(this.samples.length - 1);
       this.samples = [];
+      if (this.shoulderSamples) this.shoulderSamples.length = 0;
       this.postLoss = true;
       this.openStart = true; // tracking may resume mid-movement
       return finished;
+    }
+
+    // Legacy heuristics can trim their own view, not an arm's independently observed history.
+    if (this.shoulderSamples) {
+      this.shoulderSamples.push(sample);
+      if (this.shoulderSamples.length > this.maxSamples) this.shoulderSamples.shift();
     }
 
     if (sample.setup && this.pendingCountIdx === null) {

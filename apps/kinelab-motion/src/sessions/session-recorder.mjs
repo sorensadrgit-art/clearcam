@@ -4,7 +4,7 @@
  * Reference: Sports2D and Rerun data structures for human kinematics.
  */
 
-import { landmarkConfidence } from '../exercises/rep-analysis.mjs';
+import { landmarkConfidence, profileFor } from '../exercises/rep-analysis.mjs';
 
 export class SessionRecorder {
   constructor({ MediaRecorderClass = typeof MediaRecorder !== 'undefined' ? MediaRecorder : null } = {}) {
@@ -46,6 +46,7 @@ export class SessionRecorder {
     this.startTimeMs = performance.now();
     this.exerciseId = exerciseId;
     this.frames = [];
+    this.shoulderCaptureTimes = profileFor(exerciseId)?.joint === 'Shoulder' ? [] : null;
     this.videoChunks = [];
     this.videoMimeType = null;
 
@@ -117,6 +118,10 @@ export class SessionRecorder {
 
     // Frame times come from the camera's capture clock, which can precede start() slightly.
     const elapsedMs = Math.max(0, Math.round(timestampMs - this.startTimeMs));
+    // Resolve by the original capture time: different frames can round to the same elapsed time.
+    const startFrame = Number.isFinite(repStartMs) && repStartMs >= this.startTimeMs
+      ? (this.shoulderCaptureTimes?.lastIndexOf(repStartMs) ?? -1) : -1;
+    this.shoulderCaptureTimes?.push(timestampMs);
 
     this.frames.push({
       timeMs: elapsedMs,
@@ -128,10 +133,7 @@ export class SessionRecorder {
       reps,
       ...(repSide === 'left' || repSide === 'right' ? {
         repSide,
-        ...(repStartMs !== undefined ? {
-          repStartMs: Number.isFinite(repStartMs) && repStartMs >= this.startTimeMs && repStartMs <= timestampMs
-            ? Math.round(repStartMs - this.startTimeMs) : null,
-        } : {}),
+        ...(repStartMs !== undefined ? { repStartFrame: startFrame >= 0 ? startFrame : null } : {}),
       } : {}),
     });
   }
@@ -157,6 +159,7 @@ export class SessionRecorder {
   stop() {
     if (!this.isRecording) return null;
     this.isRecording = false;
+    this.shoulderCaptureTimes = null;
 
     // Synchronous path when no video was recorded (preserves backwards compatibility)
     if (!this.mediaRecorder || this.mediaRecorder.state === 'inactive') {
