@@ -19,7 +19,8 @@ const GAP_MS = 400;
 
 /** 0..1 trust in a sample: MIN_WEIGHT at the visibility threshold, 1 at full confidence. */
 function trust(conf, threshold) {
-  const c = Math.max(0, Math.min(1, (conf - threshold) / Math.max(1e-6, 1 - threshold)));
+  // At a threshold of 1 only full confidence passes, and that is full trust.
+  const c = threshold >= 1 ? 1 : Math.max(0, Math.min(1, (conf - threshold) / (1 - threshold)));
   return MIN_WEIGHT + (1 - MIN_WEIGHT) * c;
 }
 
@@ -72,7 +73,8 @@ export class ConfidencePoseFilter {
   constructor({ kind = 'oneEuro', preset = 'medium', minVisibility = 0.55, maxSpeed = 4.5, sigmaAccel = 1.5, sigmaMeas = 0.003 } = {}) {
     if (!KINDS.includes(kind)) throw new RangeError(`Unknown filter kind: ${kind}`);
     this.kind = kind;
-    this.config = SMOOTHING_PRESETS[preset] ?? SMOOTHING_PRESETS.medium;
+    this.preset = Object.hasOwn(SMOOTHING_PRESETS, preset) ? preset : 'medium';
+    this.config = SMOOTHING_PRESETS[this.preset];
     this.minVisibility = minVisibility;
     this.sigmaAccel = sigmaAccel;
     this.sigmaMeas = sigmaMeas;
@@ -97,7 +99,8 @@ export class ConfidencePoseFilter {
       const vis = raw.visibility ?? 1;
       const pres = raw.presence ?? 1;
       const conf = Math.min(vis, pres);
-      if (conf < this.minVisibility) {
+      // A confidence that is not a number is no evidence the joint was seen.
+      if (!Number.isFinite(conf) || conf < this.minVisibility) {
         this.#drop(i);
         return { ...raw, isFiltered: false, isReliable: false };
       }
@@ -105,6 +108,9 @@ export class ConfidencePoseFilter {
       if (s && timestampMs - s.lastSeen > GAP_MS) { this.#drop(i); s = undefined; }
       const { point, wasRejected } = this.outlierFilter.evaluate(i, raw, timestampMs);
       const target = point || raw;
+      if (this.preset === 'off') { // same contract as PoseFilter: outlier check only, no smoothing
+        return { ...target, isFiltered: false, isReliable: true, wasOutlier: wasRejected };
+      }
       if (!s) {
         s = {
           filter: this.kind === 'kalman'

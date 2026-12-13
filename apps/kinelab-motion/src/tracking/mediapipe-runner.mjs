@@ -181,7 +181,8 @@ export class MediaPipeRunner {
       if (claim.video !== video) claim.invalid = true;
     }
     if (typeof document === 'undefined') return video;
-    if (this.enhancer) {
+    // The direct preset is the diagnostic reference input: it always receives the video itself.
+    if (this.enhancer && this.inferencePreset !== 'direct') {
       if (claim) claim.invalid = true; // the anatomy pose input is only ever built from unprocessed pixels
       return this._getEnhancedSource(video) ?? video;
     }
@@ -236,8 +237,9 @@ export class MediaPipeRunner {
     const vw = video.videoWidth || 640;
     const vh = video.videoHeight || 480;
     // CPU cost grows with pixel count (bench: ~12-23 ms at 480p on a desktop), so the enhanced
-    // copy is capped whatever the camera delivers.
-    const th = Math.min(vh, 480, this.inferencePreset === 'adaptive' ? this.adaptiveTargetHeight(vh) : 480);
+    // copy is capped whatever the camera delivers, and never exceeds a fixed input preset.
+    const wanted = this.inferencePreset === 'adaptive' ? this.adaptiveTargetHeight(vh) : Math.round(this.targetWidth * vh / vw);
+    const th = Math.max(1, Math.min(vh, 480, wanted));
     const tw = Math.round(th * vw / vh);
     try {
       if (!this.enhanceCanvas) {

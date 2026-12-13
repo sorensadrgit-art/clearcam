@@ -56,11 +56,13 @@ const CONFIDENT = 0.8;
 
 const LOST = Object.freeze({
   landmarks: Object.freeze([]), subjectLost: true, swapped: false, jumps: Object.freeze([]), limbChanges: Object.freeze([]), integrityChecked: false,
-  coreValidFraction: 0, coreMeanConfidence: 0, recoveredAfterMs: null,
+  coreValidFraction: 0, coreMeanConfidence: 0, scored: Object.freeze([]), recoveredAfterMs: null,
 });
 
 /** The model returned no person at all, as opposed to a person whose torso is not visible. */
 const NO_DETECTION = Object.freeze({ ...LOST, noDetection: true });
+
+const conf = v => (v === undefined || v === null ? 1 : Number.isFinite(v) ? v : 0);
 
 export class LandmarkValidator {
   /** @param {ReadonlyArray<number>} [core] landmarks the active movement is measured on */
@@ -102,8 +104,9 @@ export class LandmarkValidator {
       if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) {
         return { visibility: null, presence: null, valid: false, reason: 'missing' };
       }
-      const visibility = p.visibility ?? 1;
-      const presence = p.presence ?? 1;
+      // Absent means the model does not report it; present but not a number is no evidence.
+      const visibility = conf(p.visibility);
+      const presence = conf(p.presence);
       const reason = presence < threshold ? 'low-presence' : visibility < threshold ? 'occluded' : null;
       return { visibility, presence, valid: reason === null, reason };
     });
@@ -121,6 +124,11 @@ export class LandmarkValidator {
     // (routine side-on) does not switch every integrity check off.
     if (TORSO.every(ok)) {
       this.torsoRef = dist(mid(pt(raw, TORSO[0]), pt(raw, TORSO[1])), mid(pt(raw, TORSO[2]), pt(raw, TORSO[3])));
+    } else if (this.torsoRef === null) {
+      // Side-on from the first frame the far shoulder and hip may never be seen. The near
+      // side's shoulder-to-hip span is the same length to within the checks' tolerance.
+      const side = [[TORSO[0], TORSO[2]], [TORSO[1], TORSO[3]]].find(([s, h]) => ok(s) && ok(h));
+      if (side) this.torsoRef = dist(pt(raw, side[0]), pt(raw, side[1]));
     }
     const torso = this.torsoRef;
 
@@ -169,9 +177,12 @@ export class LandmarkValidator {
           const now = dist(pt(raw, a), pt(raw, b));
           const ratio = now / was;
           // The limits are per 30 fps frame; a longer interval allows proportionally more change.
+          // Proportional, not compounded: compounding made the limits meaningless at the longest
+          // comparable gap (1.4 per frame became 12.9 at 250 ms).
           const steps = Math.max(1, dtMs / NOMINAL_FRAME_MS);
           const [lo, hi, minChange] = DISTAL.has(b) ? LIMB_LIMIT_ARM : LIMB_LIMIT_LEG;
-          if (Math.abs(now - was) > minChange * steps * torso && (ratio < lo ** steps || ratio > hi ** steps)) limbChanges.push(name);
+          const lower = Math.max(0, 1 - (1 - lo) * steps), upper = 1 + (hi - 1) * steps;
+          if (Math.abs(now - was) > minChange * steps * torso && (ratio < lower || ratio > upper)) limbChanges.push(name);
         }
       }
     }
@@ -221,6 +232,7 @@ export class LandmarkValidator {
     return {
       landmarks, subjectLost: false, swapped, jumps, limbChanges, integrityChecked,
       coreValidFraction, coreMeanConfidence,
+      scored, // the landmark set (both sides, or one) this frame was judged on
       recoveredAfterMs,
     };
   }

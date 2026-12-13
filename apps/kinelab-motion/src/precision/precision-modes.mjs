@@ -22,7 +22,7 @@ export const PRECISION_MODES = deepFreeze({
   },
   precision: {
     label: 'Precision',
-    description: 'Strictest checks the device can sustain: Heavy model, more subject pixels, slower frame rate tolerated.',
+    description: 'Strictest checks the device can sustain: asks for the Heavy model when Model is set to Auto, more subject pixels, slower frame rate tolerated.',
     preferredModel: 'heavy',
     minSubjectPx: 400,
     enhancement: false,

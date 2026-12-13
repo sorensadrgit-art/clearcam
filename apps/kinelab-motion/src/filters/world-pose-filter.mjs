@@ -77,11 +77,13 @@ export class WorldPoseFilter {
         f = this._filtersFor(i);
       }
       f.lastSeen = timestampMs;
+      // Unavailable depth is passed through as-is (never as 0); 3D angles then refuse the point.
+      // Its smoothing state is dropped too, so depth that returns is not dragged to a stale value.
+      if (!Number.isFinite(p.z)) f.z = new OneEuroFilter(this.config.z);
       return {
         ...p,
         x: f.x.filter(p.x, timestampMs),
         y: f.y.filter(p.y, timestampMs),
-        // Unavailable depth is passed through as-is (never as 0); 3D angles then refuse the point.
         z: Number.isFinite(p.z) ? f.z.filter(p.z, timestampMs) : p.z,
       };
     });

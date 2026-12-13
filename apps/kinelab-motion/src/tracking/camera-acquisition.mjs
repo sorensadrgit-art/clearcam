@@ -65,15 +65,28 @@ export function planTrackTuning(capabilities, mode = 'adaptive') {
   return plan;
 }
 
-/** Applies each planned control separately so one unsupported control cannot undo the others. */
+/**
+ * Applies each planned control separately so one unsupported control cannot undo the others.
+ * applyConstraints() replaces the track's whole constraint set, so every request carries the
+ * constraints already in force (the negotiated size) plus the controls accepted so far.
+ */
 export async function tuneTrack(track, mode = 'adaptive') {
   const result = { applied: [], rejected: [] };
   let caps;
   try { caps = track?.getCapabilities?.(); } catch { caps = null; }
   if (!caps || typeof track.applyConstraints !== 'function') return result;
+  let current;
+  try { current = track.getConstraints?.(); } catch { current = null; }
+  let { advanced = [], ...basic } = current && typeof current === 'object' ? current : {};
+  if (!Array.isArray(advanced)) advanced = [];
   for (const { control, constraint } of planTrackTuning(caps, mode)) {
+    const { advanced: more = [], ...rest } = constraint;
+    const nextBasic = { ...basic, ...rest };
+    const nextAdvanced = [...advanced, ...more];
     try {
-      await track.applyConstraints(constraint);
+      await track.applyConstraints({ ...nextBasic, ...(nextAdvanced.length ? { advanced: nextAdvanced } : {}) });
+      basic = nextBasic;
+      advanced = nextAdvanced;
       result.applied.push(control);
     } catch {
       result.rejected.push(control);

@@ -113,7 +113,7 @@ const mean = (xs) => (xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : 0)
  * A candidate is adopted only if, against unprocessed input, it:
  *   - keeps at least as many valid landmarks,
  *   - raises mean landmark confidence by at least `minConfidenceGain`,
- *   - does not add more than `maxJitterIncrease` jitter,
+ *   - does not add more than `maxJitterIncrease` jitter (and jitter was measured for both),
  *   - costs no more than `maxLatencyCostMs` per frame.
  * Otherwise the decision is 'none' (unprocessed input).
  */
@@ -164,7 +164,9 @@ export class EnhancementTrial {
       const why = [];
       if (s.validFraction < base.validFraction - 1e-9) why.push('fewer valid landmarks');
       if (s.meanConfidence - base.meanConfidence < this.minConfidenceGain) why.push('no confidence gain');
-      if (s.jitterPx !== null && base.jitterPx !== null && s.jitterPx > base.jitterPx * (1 + this.maxJitterIncrease)) why.push('more jitter');
+      // Without jitter for both arms there is no evidence the candidate is not shakier.
+      if (s.jitterPx === null || base.jitterPx === null) why.push('jitter not measured');
+      else if (s.jitterPx > base.jitterPx * (1 + this.maxJitterIncrease)) why.push('more jitter');
       if (s.latencyMs !== null && base.latencyMs !== null && s.latencyMs - base.latencyMs > this.maxLatencyCostMs) why.push('latency cost');
       evidence[arm] = { ...s, rejectedBecause: why };
       if (!why.length && (!best || s.meanConfidence > best.meanConfidence)) best = { arm, meanConfidence: s.meanConfidence };

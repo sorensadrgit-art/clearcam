@@ -47,11 +47,15 @@ test('frames the gate rejected make a recorded repetition low-confidence and lea
   assert.equal(flagged[0].quality, 'low-confidence');
   const summary = summarizeSession(flagged);
   assert.equal(summary.lowConfidence, 1);
+  assert.equal(summary.reliable, 0);
+  assert.equal(summary.avgRomDeg, null);
+  assert.equal(summary.avgPhase1Ms, null);
+  assert.equal(summary.avgPhase2Ms, null);
 });
 
 test('the recorder stores a rejected flag and never writes zero for missing depth', () => {
   const rec = new SessionRecorder();
-  rec.start('squat');
+  rec.start({ exerciseId: 'squat' });
   const t0 = rec.startTimeMs;
   const lm = [{ x: 0.5, y: 0.5, z: 0.1234567, visibility: 0.9 }, { x: 0.4, y: 0.4, visibility: 0.9 }, { x: 0.3, y: 0.3, z: NaN, visibility: 0.9 }];
   rec.recordFrame({ landmarks: lm, angles: { leftKnee: 100 }, timestampMs: t0 + 10 });

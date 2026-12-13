@@ -19,6 +19,23 @@ export function measurementKind(source) {
         : null;
 }
 
+/**
+ * Which source the displayed angles come from this frame. Without world landmarks every angle
+ * is the planar one, whatever the mode asks for (biomechanics/frame-angles.mjs).
+ * @param {Object} o
+ * @param {'auto'|'2d'|'3d'} o.mode
+ * @param {number} [o.sagittal2DWeight] the view estimator's 2D weight (auto mode)
+ * @param {boolean} [o.planarCapable] false for joints auto mode always takes from estimated depth
+ * @param {boolean} [o.hasWorld] world landmarks were available for this frame
+ * @returns {'2d'|'3d'|'blend'|null}
+ */
+export function frameAngleSource({ mode, sagittal2DWeight, planarCapable = true, hasWorld = true }) {
+  if (mode === '2d' || !hasWorld) return '2d';
+  if (mode !== 'auto') return mode === '3d' ? '3d' : null;
+  const w = planarCapable ? sagittal2DWeight : 0;
+  return !Number.isFinite(w) ? null : w >= 0.99 ? '2d' : w <= 0.01 ? '3d' : 'blend';
+}
+
 export const GATE_REASON_TEXT = Object.freeze({
   'subject-lost': 'No person tracked',
   'left-right-swap': 'Left and right sides swapped',
@@ -43,6 +60,7 @@ export class MeasurementGate {
 
   reset() {
     this.badSinceMs = null;
+    this.lostSinceMs = null;
     this.frames = 0;
     this.usableFrames = 0;
     this.reasonCounts = {};
@@ -54,9 +72,10 @@ export class MeasurementGate {
    * @param {Object|null} [input.imageQuality] result of assessImageQuality()
    * @param {number} input.timeMs
    * @param {boolean} [input.measurementAvailable] false when the movement's primary angle is not finite
-   * @returns {{ usable: boolean, reasons: string[], excludeFromCounts: boolean, lost: boolean }}
-   *   `lost` is true when the subject is gone or the problem has lasted longer than holdMs:
-   *   a brief glitch is skipped, a sustained one ends the movement in progress.
+   * @returns {{ usable: boolean, reasons: string[], excludeFromCounts: boolean, sustained: boolean, lost: boolean }}
+   *   `sustained`: the frame is unusable and has been for holdMs or longer (a brief glitch is
+   *   skipped; a sustained one is handed back to the exercise). `lost`: there is no person to
+   *   measure, which ends the movement in progress.
    */
   evaluate({ validity, imageQuality = null, timeMs, measurementAvailable = true }) {
     const reasons = [];
@@ -86,8 +105,13 @@ export class MeasurementGate {
     // `sustained`: the problem has outlasted the hold. `lost`: there is no person to measure:
     // at once when the model returns nobody, after the hold when only the torso dropped out
     // (a one-frame visibility dip must not end a repetition).
+    // The torso dropout is timed on its own: after 400 ms of, say, low confidence, the first
+    // frame without a torso is still only one frame without a torso.
+    const gone = reasons[0] === 'subject-lost';
+    if (!gone) this.lostSinceMs = null;
+    else if (this.lostSinceMs === null) this.lostSinceMs = timeMs;
     const sustained = !usable && timeMs - this.badSinceMs >= this.rules.holdMs;
-    const lost = !usable && reasons[0] === 'subject-lost' && (sustained || !validity || validity.noDetection === true);
+    const lost = gone && (!validity || validity.noDetection === true || timeMs - this.lostSinceMs >= this.rules.holdMs);
     return { usable, reasons, excludeFromCounts: !usable, sustained, lost };
   }
 

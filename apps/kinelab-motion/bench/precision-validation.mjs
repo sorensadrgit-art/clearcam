@@ -116,7 +116,8 @@ export const CONDITIONS = Object.freeze({
   'angle: 60°': { yawDeg: 60, degrade: {} },
   'angle: frontal': { yawDeg: 90, degrade: {} },
   // Distance: a far subject has proportionally larger pixel noise.
-  'distance: far (2x noise)': { yawDeg: 0, degrade: { noise: 0.0028 } },
+  // Added to the generator's own noise of the same size, so the total is about 1.4 times it.
+  'distance: far (1.4x noise)': { yawDeg: 0, degrade: { noise: 0.0028 } },
   // Movement speed.
   'speed: slow (4 s/rep)': { yawDeg: 0, sequence: { cycleMs: 4000 }, degrade: {} },
   'speed: fast (1.2 s/rep)': { yawDeg: 0, sequence: { cycleMs: 1200 }, degrade: {} },
@@ -180,6 +181,9 @@ export function runPipeline(seq, pipeline, { mode = 'adaptive', timing = null } 
       if (!Number.isFinite(est)) { a.prev = null; continue; }
       a.all.push(est - truth);
       if (usable) a.accepted.push(est - truth);
+      // Standing jitter, defined exactly as in the frozen benchmark (truth within 1° of
+      // straight) so the two suites' figures stay comparable; the frames entering and leaving
+      // a repetition are included and carry under 1° of real motion.
       if (a.prev !== null && f.truth.leftKnee > 179) a.still.push(est - a.prev);
       a.prev = est;
     }
@@ -219,6 +223,11 @@ const avg = (xs) => {
   return f.length ? f.reduce((s, v) => s + v, 0) / f.length : null;
 };
 
+/**
+ * `mode` selects the gate thresholds only. The suite degrades landmarks, not images, so the
+ * Low Light image-quality rule (which needs an image assessment) is never exercised here; it
+ * is covered by tests/precision-measurement.test.mjs.
+ */
 export function runSuite({ seeds = [1, 2, 3, 4, 5], conditions = CONDITIONS, pipelines = PIPELINES, mode = 'adaptive' } = {}) {
   const out = {};
   for (const [cName, c] of Object.entries(conditions)) {
@@ -237,7 +246,7 @@ export function runSuite({ seeds = [1, 2, 3, 4, 5], conditions = CONDITIONS, pip
         rejectedRate: avg(runs.map(r => r.rejectedRate)),
         rejectReasons: reasons,
         repErrorTotal: runs.reduce((s, r) => s + r.repError, 0),
-        repsExpected: runs.length * 6,
+        repsExpected: runs.length * (c.sequence?.reps ?? 6), // the generator's default is 6
         recoveryMs: avg(runs.map(r => r.recoveryMs)),
       };
     }
@@ -259,7 +268,12 @@ export function measureLatency(frames = 3) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const res = runSuite();
-  if (process.argv.includes('--json')) { console.log(JSON.stringify(res, null, 1)); process.exit(0); }
+  // No process.exit(): it can cut off output that is still being written to a pipe.
+  if (process.argv.includes('--json')) console.log(JSON.stringify(res, null, 1));
+  else printReport(res);
+}
+
+function printReport(res) {
   const f = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '—');
   for (const joint of Object.keys(JOINT_KEYS)) {
     console.log(`\n== ${joint}: MAE all frames / MAE accepted / RMSE all / jitter / availability % / rejected % / rep errors ==`);

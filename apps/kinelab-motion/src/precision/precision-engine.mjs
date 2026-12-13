@@ -39,8 +39,21 @@ export class PrecisionEngine {
 
   /** Which joints a frame is judged on: arms and trunk for upper-body movements, else trunk and legs. */
   setMovement({ upperBody = false, free = false } = {}) {
+    const key = `${Boolean(upperBody)}:${Boolean(free)}`;
     // Free tracking has no movement to judge on: seated or waist-up framing is as valid as full body.
     this.validator.setCore(upperBody ? UPPER_CORE_LANDMARKS : CORE_LANDMARKS, free ? UPPER_CORE_LANDMARKS : null);
+    // Arms compared on different joints are not comparable: a running comparison starts over.
+    if (this.movementKey !== undefined && this.movementKey !== key && this.trial && !this.trial.done) this.#resetTrial();
+    this.movementKey = key;
+  }
+
+  /**
+   * The one place an exercise id becomes a landmark set, so every caller agrees.
+   * @param {string} exerciseId normalized exercise id
+   * @param {{ has(id: string): boolean }} upperBodyIds exercises measured on arms and trunk
+   */
+  setExercise(exerciseId, upperBodyIds) {
+    this.setMovement({ upperBody: upperBodyIds?.has(exerciseId) === true, free: exerciseId === 'free' });
   }
 
   /** New camera session, or anything else that makes earlier frames incomparable. */
@@ -57,7 +70,7 @@ export class PrecisionEngine {
 
   #resetTrial() {
     this.trial = null;
-    this.trialLuma = null;
+    this.trialLuma = null; // brightness the running or finished comparison was made in
     this.history = [];
   }
 
@@ -69,9 +82,11 @@ export class PrecisionEngine {
   noteImageQuality(quality) {
     this.imageQuality = quality ?? null;
     const luma = quality?.meanLuma;
-    if (this.trial?.done && Number.isFinite(luma) && Number.isFinite(this.trialLuma) &&
+    // The light changed: what helped (or did not) before proves nothing now, and arms of a
+    // running comparison measured in different light cannot be compared with each other.
+    if (this.trial && Number.isFinite(luma) && Number.isFinite(this.trialLuma) &&
         Math.abs(luma - this.trialLuma) > RETRIAL_LUMA_CHANGE) {
-      this.#resetTrial(); // the light changed: what helped (or did not) before proves nothing now
+      this.#resetTrial();
     }
   }
 
@@ -106,14 +121,19 @@ export class PrecisionEngine {
       // Gamma is chosen from the unprocessed frame's brightness, so wait for a sample of it.
       if (validity.subjectLost || !Number.isFinite(this.imageQuality?.meanLuma)) return;
       this.trial = new EnhancementTrial(TRIAL_OPTIONS);
+      this.trialLuma = this.imageQuality.meanLuma;
       this.history = [];
       return; // this frame was taken unprocessed before the trial existed
     }
     if (this.trial.done) return;
-    // Acceleration of the core joints: unlike frame-to-frame displacement it is not inflated
-    // by steady movement, so arms measured during different parts of a rep stay comparable.
+    // Acceleration of the joints the frame was scored on (side-on that is the near side only;
+    // the hidden far side is noise in every arm): unlike frame-to-frame displacement it is not
+    // inflated by steady movement, so arms measured during different parts of a rep stay comparable.
     let jitter = null;
-    const pts = validity.subjectLost ? null : this.validator.core.map(i => (validity.landmarks[i]?.valid ? raw[i] : null));
+    const scoredKey = validity.subjectLost ? null : validity.scored.join();
+    if (scoredKey !== this.scoredKey) this.history = []; // a different joint set: do not difference across it
+    this.scoredKey = scoredKey;
+    const pts = validity.subjectLost ? null : validity.scored.map(i => (validity.landmarks[i]?.valid ? raw[i] : null));
     if (pts && this.history.length === 2) {
       let sum = 0, n = 0;
       for (let k = 0; k < pts.length; k++) {
@@ -129,12 +149,12 @@ export class PrecisionEngine {
       meanConfidence: validity.coreMeanConfidence, validFraction: validity.coreValidFraction, jitterPx: jitter, latencyMs,
     });
     if (this.trial.currentArm !== armUsed) this.history = []; // next arm: do not difference across arms
-    if (this.trial.done) this.trialLuma = this.imageQuality?.meanLuma ?? null;
+    if (this.trial.done) this.trialLuma = this.imageQuality?.meanLuma ?? this.trialLuma;
   }
 
   /**
    * Stage 2, once this frame's angles exist.
-   * @returns {{ usable: boolean, reasons: string[], excludeFromCounts: boolean, lost: boolean }}
+   * @returns {{ usable: boolean, reasons: string[], excludeFromCounts: boolean, sustained: boolean, lost: boolean }}
    */
   judge({ timeMs, measurementAvailable = true }) {
     const verdict = this.gate.evaluate({ validity: this.validity, imageQuality: this.imageQuality, timeMs, measurementAvailable });
@@ -143,6 +163,25 @@ export class PrecisionEngine {
     this.lastReasons = verdict.reasons;
     this.lost = verdict.reasons[0] === 'subject-lost';
     return verdict;
+  }
+
+  /**
+   * What the app does with a judged frame.
+   *  - `held`: a brief failure; the exercise is not updated, so the movement in progress is
+   *    neither advanced nor ended.
+   *  - `lost`: the exercise is told tracking is lost. Always when nobody is there. For a timed
+   *    hold also once a failure has outlasted the hold time: rejected frames must not add hold
+   *    time, and the short bridge is the one the balance exercise already allows for a gap
+   *    between camera frames.
+   *  - otherwise the exercise sees the frame as it would without the gate (its own
+   *    partial-tracking rules decide); `rejected` still marks it as not a measurement.
+   * @param {{ usable: boolean, sustained: boolean, lost: boolean }} verdict
+   * @param {{ timed?: boolean }} [movement] timed: the exercise measures a duration, not repetitions
+   */
+  dispatch(verdict, { timed = false } = {}) {
+    const rejected = !verdict.usable;
+    const lost = verdict.lost || (timed && rejected && verdict.sustained);
+    return { held: rejected && !verdict.sustained && !lost, lost, rejected };
   }
 
   /**
