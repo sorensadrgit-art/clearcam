@@ -8,10 +8,10 @@ Candidate: `main` `d0fae6c30ad8b37a3ba596462907537156927eab` (tree equal to qual
 ## A. Owner actions now (unblock the release path)
 
 - [ ] **O-R Render.** Render dashboard → `cam-tracker` → Settings → Build & Deploy → **Auto-Deploy: Off**. Do not
-      redeploy or roll back. Record: screenshot of the setting, the active deploy (expected commit `d0fae6c3`,
-      live since 2026-12-13 03:19:50 UTC) and the previous deploy (`4e56b3e7`) as the rollback target.
+      redeploy or roll back. Record: screenshot of the setting, the active deploy (expected commit `7262a974`,
+      live since 2026-12-13 03:59:54 UTC, app bytes equal to `d0fae6c3`) and the previous deploy (`d0fae6c3`) as the rollback target.
       The Blueprint correction (`autoDeployTrigger: 'off'`) is on `main` and holds after any Blueprint sync;
-      Render still auto-deployed the PR #89 merge, so the dashboard setting must be confirmed.
+      Render still auto-deployed the PR #89 and #90 merges, so the dashboard setting must be confirmed.
 - [x] **PR #89 merged** by the owner as `d0fae6c3` (tree equals the qualified head; post-merge CI and SonarCloud pass).
 - [ ] **P-ODML privacy decision.** Disclose MediaPipe's usage-log request to `odml.pa.googleapis.com`, or request a
       reviewed `connect-src` change that blocks it. Pre-existing in live production; no camera or movement data.
