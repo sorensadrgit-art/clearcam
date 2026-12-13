@@ -430,6 +430,7 @@ class StudyReleaseBrowser(unittest.TestCase):
         self.expect_study_recovery(page, r'could not load.*reload the preview')
         self.assertNotIn('Private Study module load failure', page.locator('body').inner_text())
         page.reload(wait_until='networkidle')
+        page.locator('#module-nav-anatomy').click()
         page.get_by_role('button', name='Open Study').press('Enter')
         expect(page.get_by_role('dialog').get_by_role('button', name='Crown junction')).to_be_visible()
         self.assertEqual(page.evaluate('window.cameraCalls'), 0)

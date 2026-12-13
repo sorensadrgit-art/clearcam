@@ -463,6 +463,7 @@ localStorage.setItem('kinelab_session_data_' + saved.id, JSON.stringify(saved));
         page = self.open_app()
         page.evaluate('fixture.teaching = true')
         self.start_live(page)
+        page.locator('.advanced-telemetry > summary').click()
         body = page.get_by_label('Show body reference')
         labels = page.get_by_label('Show measured joint labels')
         muscles = page.get_by_label('Show illustrative muscle groups')
@@ -489,6 +490,7 @@ localStorage.setItem('kinelab_session_data_' + saved.id, JSON.stringify(saved));
     def test_joint_convention_switch_retires_old_label_before_another_inference(self):
         page = self.open_app()
         self.start_live(page)
+        page.locator('.advanced-telemetry > summary').click()
         knee = page.locator('#angle-list .angle-row').filter(has_text='LEFT KNEE').locator('.angle-value')
         clinical = knee.inner_text()
         self.assertRegex(clinical, r'^\d+°$')
