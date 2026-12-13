@@ -1,0 +1,9 @@
+{
+ "description": "Settings-restore benchmark, synthetic 47.2 MB JSON backup (90.1% of the 50 MB import limit), 15 sessions x 1,800 frames, Node v24.23.0 win32-x64, 5 runs after warm-up. Command: node --max-old-space-size=4096 apps/kinelab-motion/bench/settings-restore/bench-settings-restore.mjs 5",
+ "before_main_4e56b3e7_bigint_checksum": {
+  "medianMs": {"withoutSettings": 17972.4, "withSettings": 23701.6, "checksumOnly": 5710.8, "settingsOverhead": 5729.2},
+  "samplesMs": {"withoutSettings": [17924, 18224, 18345.3, 17927.1, 17972.4], "withSettings": [24146.3, 23679, 23701.6, 23598.5, 24032.1], "checksumOnly": [6230.4, 5981.7, 5564.1, 5688.5, 5710.8]}
+ },
+ "after_limb_checksum": "see after.json (raw output of the same command on the optimized source)",
+ "decision": "The whole-bundle checksum added 5.7 s (32%) to a near-limit restore, and the same per-session checksum dominated import time. Replaced per-byte BigInt arithmetic with an exact 16-bit-limb FNV-1a-64; digests are bit-identical (differential test against the original BigInt definition, plus the published vector b2d37e22157ec9e8). Integrity validation is unchanged."
+}

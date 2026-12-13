@@ -50,17 +50,31 @@ function canonical(value) {
   return `{${keys.map(k => `${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`;
 }
 
-/** FNV-1a 64-bit over the canonical JSON form. Corruption check, not a MAC. */
+/**
+ * FNV-1a 64-bit over the canonical JSON form, feeding each UTF-16 code unit low byte then high byte.
+ * Corruption check, not a MAC. The 64-bit state is kept in four 16-bit limbs (h0 lowest) so no BigInt is
+ * allocated per byte; the digest is bit-identical to the v1 BigInt definition.
+ * Multiplying by the FNV prime 2^40 + 0x1b3 is hash * 0x1b3 + (hash << 40) mod 2^64.
+ */
 export function checksum(value) {
   const text = typeof value === 'string' ? value : canonical(value);
-  let hash = 0xcbf29ce484222325n;
+  let h0 = 0x2325, h1 = 0x8422, h2 = 0x9ce4, h3 = 0xcbf2; // offset basis 0xcbf29ce484222325
   for (let i = 0; i < text.length; i++) {
-    hash ^= BigInt(text.charCodeAt(i) & 0xff);
-    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
-    hash ^= BigInt(text.charCodeAt(i) >> 8);
-    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
+    const unit = text.charCodeAt(i);
+    for (let k = 0; k < 2; k++) {
+      h0 ^= k === 0 ? unit & 0xff : unit >>> 8;
+      let t0 = h0 * 0x1b3;
+      let t1 = h1 * 0x1b3;
+      let t2 = h2 * 0x1b3 + (h0 << 8);
+      let t3 = h3 * 0x1b3 + (h1 << 8);
+      t1 += t0 >>> 16; h0 = t0 & 0xffff;
+      t2 += t1 >>> 16; h1 = t1 & 0xffff;
+      t3 += t2 >>> 16; h2 = t2 & 0xffff;
+      h3 = t3 & 0xffff;
+    }
   }
-  return hash.toString(16).padStart(16, '0');
+  const hex = limb => limb.toString(16).padStart(4, '0');
+  return hex(h3) + hex(h2) + hex(h1) + hex(h0);
 }
 
 function videoExtension(mimeType) {

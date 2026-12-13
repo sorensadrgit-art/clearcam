@@ -1,0 +1,39 @@
+{
+ "node": "v24.23.0",
+ "platform": "win32-x64",
+ "runs": 5,
+ "bundleJsonBytes": 47240207,
+ "limitBytes": 52428800,
+ "percentOfLimit": 90.1,
+ "sessions": 15,
+ "framesPerSession": 1800,
+ "medianMs": {
+  "withoutSettings": 6209,
+  "withSettings": 7971.6,
+  "checksumOnly": 1821.4,
+  "settingsOverhead": 1762.6
+ },
+ "samplesMs": {
+  "withoutSettings": [
+   6209,
+   6262.2,
+   6229.5,
+   6200.1,
+   6144.9
+  ],
+  "withSettings": [
+   8074,
+   7971.6,
+   7906.1,
+   8054.1,
+   7971.4
+  ],
+  "checksumOnly": [
+   1767.9,
+   1844,
+   1818.5,
+   1849,
+   1821.4
+  ]
+ }
+}
