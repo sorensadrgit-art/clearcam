@@ -351,7 +351,7 @@ function queueModeRestart() {
     if (!appState.active) return;
     announce(`Measurement mode changed to ${precision.profile.label}. Restarting camera…`);
     stopCamera();
-    startCamera();
+    void startCamera(); // reports its own failures
   });
 }
 
@@ -1475,7 +1475,7 @@ async function startCamera() {
     // Not awaited: startup keeps the same suspension points as before, and tuning a track
     // that has since been stopped is harmless (tuneTrack never rejects).
     const track = stream.getVideoTracks()[0];
-    tuneTrack(track, precision.mode);
+    void tuneTrack(track, precision.mode);
     nodes.video.srcObject = stream;
 
     const isMirrored = cfg.camera.mirroring === 'on' ||
