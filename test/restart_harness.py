@@ -39,6 +39,9 @@ class FakeProc:
   def wait(self, timeout=None):
     self.waits.append(timeout)
     if self._raise_on_wait: raise self._raise_on_wait
+    # A successful wait reaps the process, so poll() must stop reporting it alive. Without this a
+    # restart test could assert "the old writer exited" against a fake that was still running.
+    if self._rc is None: self._rc = 0
     return self._rc
 
 
@@ -50,6 +53,29 @@ class _Guarded:
   def __call__(self, *a, **k):
     raise AssertionError(f"restart path called {self._name}; the harness namespace needs it")
 
+
+
+def add_capture(vc, cam, src, stream_dir, width=640, height=480):
+  """Register a second camera on an existing instance.
+
+  Two cameras only contend for anything if they share one VideoCapture: separate instances each get
+  their own ffmpeg_lock dict, so a cross-camera test built that way can never observe queueing.
+  _get_new_stream_dir is wrapped in a resolver so each camera keeps its own playlist directory.
+  """
+  if not hasattr(vc, "_stream_dirs"):
+    dirs = {}
+    base = vc._get_new_stream_dir
+    vc._get_new_stream_dir = lambda cam_name, _d=dirs, _b=base: _d[cam_name] if cam_name in _d else _b(cam_name)
+    vc._stream_dirs = dirs
+  vc._stream_dirs[cam] = stream_dir
+  for attr in CAPTURE_ATTRS:
+    if attr == "ffmpeg_lock":
+      vc.ffmpeg_lock.setdefault(cam, threading.RLock())
+    else:
+      vc.__dict__[attr].setdefault(cam, None)
+  vc.src[cam], vc.vod[cam], vc.start_time[cam] = src, False, None
+  vc.width[cam], vc.height[cam], vc.frame_num[cam] = width, height, 0
+  return vc
 
 def load_capture(tmp, subprocess_stub=None, ffmpeg="ffmpeg", printer=None):
   """(VideoCapture, namespace, captured_print_buffer) with BASE_DIR pointed at a temp directory.

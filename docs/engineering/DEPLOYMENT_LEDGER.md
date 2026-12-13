@@ -381,9 +381,10 @@ See [Unified KineLab deployment contract](UNIFIED_KINELAB_DEPLOYMENT.md). D1 is 
 ## ClearCam NVR stream-restart reconciliation (2026-12-13, source only)
 
 **No deployment, promotion or rollback.** This records engineering work that reached GitHub as
-[PR #92](https://github.com/sorensadrgit-art/clearcam/pull/92) (`fix/clearcam-hermes-vps-reconciliation`,
-head `7d86bd7`, branched from `main` and merged back up to `main` `5fa6a8b`). Nothing was published to any
-hosted target and no camera, NVR process or real recording was touched.
+[PR #92](https://github.com/sorensadrgit-art/clearcam/pull/92) (`fix/clearcam-hermes-vps-reconciliation`).
+The branch was cut from `main` at `d0fae6c`; merge commit `7d86bd7` brought `origin/main` **into** the
+branch (PRs #89, #90, #91 integrated), not the reverse — `main` is untouched and the PR is open. Nothing
+was published to any hosted target and no camera, NVR process or real recording was touched.
 
 | commit | content |
 | --- | --- |
@@ -393,18 +394,24 @@ hosted target and no camera, NVR process or real recording was touched.
 | `4aa2616` | `test/test_privacy_boundaries.py` plus `.env` ignore rules |
 | `d2e0ee4` | three new steps in the `python-tests` CI job |
 | `a5d2bb1` | anchor stream freshness on playlist size and inode as well as `mtime` |
+| `7d86bd7` | merge `main` `5fa6a8b` into the branch (PR #89, #90, #91 integrated) |
+| `2a1bdd2` | CI installs ffmpeg so the real-process cases run instead of skipping |
+| `e3012c0` | the HLS suite closes the reader pipes it leaks |
+| _(review fixes)_ | PR #92 review findings: single in-lock publish at every call site, no reader on a dead source, bounded runtime camera add, harness/AST/privacy test repairs |
 
 Measured at head (`python3` 3.14.9, system interpreter, no venv): stream-restart stub suite **Ran 15 tests,
 OK** in 7.0 s; synthetic FFmpeg/HLS suite **Ran 3 tests, OK** in 35.8 s against `/opt/clearcam/bin/ffmpeg`
-with `libx264` (the binary is host-local and ignored by `.gitignore`); privacy-boundary suite **Ran 3 tests,
-OK**; Motion suite **1418 pass / 0 fail**; the 31-case VPS structural harness **31/31**. Coverage was checked
+with `libx264` (the binary is host-local and ignored by `.gitignore`); privacy-boundary suite **Ran 4 tests,
+OK**; Motion suite **1418 pass / 0 fail**; the 31-case VPS structural harness **31/31** (re-run after the
+review fixes, with R13 restated to the single-publish contract). Coverage was checked
 by mutation, not by assertion count: deleting the in-lock publish fails exactly
 `test_the_restart_publishes_before_it_releases_the_lock`, and deleting the size/inode clause fails exactly
 the two clock-tick cases while the suite slows from 7.0 s to 187.1 s.
 
 **Deployment-trigger reading for this branch.** `render.yaml` line 17 declares `autoDeployTrigger: 'off'`,
-but the PR #89 (03:19:50 UTC) and PR #90 (03:59:54 UTC) merges both auto-deployed, so the live dashboard
-toggle is still on (O-R). This branch is not docs-only: it modifies
+but the PR #89 (03:19:50 UTC) and PR #90 (03:59:54 UTC) merges both published without a manual deploy.
+The dashboard setting itself has not been read; what is established is the observed behaviour, which is
+what a merge would repeat. This branch is not docs-only: it modifies
 `apps/kinelab-motion/src/tracking/auto-frame.mjs`, which is served. A merge would therefore republish
 `cam-tracker.onrender.com` with changed application bytes, not an identical publish. Either flip the
 dashboard toggle to Off first, or treat the merge as a deploy decision and authorize it against the exact

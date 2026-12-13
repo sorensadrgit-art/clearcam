@@ -55,10 +55,14 @@ class RecordingSubprocess:
     self.procs = procs
     self.PIPE, self.DEVNULL, self.TimeoutExpired = subprocess.PIPE, subprocess.DEVNULL, subprocess.TimeoutExpired
   def Popen(self, args, **kwargs):
+    # Sampled BEFORE the spawn: "was an earlier writer still alive when this one started" is only
+    # answerable at this instant. Checking poll() after the test asserted everything exited is
+    # vacuously true, which is how the first version of this case passed without measuring overlap.
+    alive_before = [e["proc"].pid for e in self.procs if e["role"] == "writer" and e["proc"].poll() is None]
     proc = subprocess.Popen(args, **kwargs)
     writer = kwargs.get("stdout") is subprocess.DEVNULL
     self.procs.append({"proc": proc, "role": "writer" if writer else "reader",
-                       "spawned": time.time(), "args": args})
+                       "spawned": time.time(), "args": args, "alive_before": alive_before})
     return proc
 
 
@@ -185,106 +189,98 @@ def retire(entry):
         pass
 
 
-def case_muxes_real_segments_into_the_days_playlist(tmp, ffmpeg, codec):
-  """The freshness rule waits for a segment; that only means something if ffmpeg really muxes one."""
-  procs, stream_dir = [], tmp / CAM / "streams" / "today"
+def run_case(tmp, ffmpeg, codec, body):
+  """Shared scaffolding: a recorded capture over a synthetic source, reaped even when body() fails.
+
+  Builds the temp layout, the fifo and the recorded VideoCapture, then runs
+  body(vc, stream_dir, fifo, procs) inside the feeder. The teardown used to sit after with_feeder, so
+  the first failing assertion in any case leaked its ffmpeg children into the runner's process table.
+  """
+  procs = []
+  stream_dir = tmp / CAM / "streams" / "today"
   stream_dir.mkdir(parents=True)
   fifo = tmp / "src.h264"
   os.mkfifo(fifo)
   VC, ns, _ = load_capture(tmp, subprocess_stub=RecordingSubprocess(procs), ffmpeg=ffmpeg,
                             printer=lambda *a, **k: LOG.append(" ".join(str(x) for x in a)))
   vc = new_capture(VC, CAM, str(fifo), stream_dir)
+  try:
+    with_feeder(ffmpeg, codec, fifo, lambda: body(vc, stream_dir, fifo, procs))
+  finally:
+    for entry in procs:
+      retire(entry)
 
-  def run():
+
+def case_muxes_real_segments_into_the_days_playlist(tmp, ffmpeg, codec):
+  """The freshness rule waits for a segment; that only means something if ffmpeg really muxes one."""
+
+  def body(vc, stream_dir, fifo, procs):
     started = time.time()
-    # Publish exactly like init_cam / frame_loop / _restart_async do: _open_ffmpeg only returns the
-    # pair, and a later restart can only reap what the dicts hold.
-    vc.hls_proc[CAM], vc.proc[CAM] = vc._open_ffmpeg(CAM, 30)
+    # No assignment here: _open_ffmpeg publishes the pair under the camera lock before returning, and
+    # that is the behaviour under test. The dicts are the only place a later restart looks for procs.
+    vc._open_ffmpeg(CAM, 30)
     hls, proc = vc.hls_proc[CAM], vc.proc[CAM]
-    drained = threading.Thread(target=drain, args=(proc.stdout,), daemon=True)
-    drained.start()
+    threading.Thread(target=drain, args=(proc.stdout,), daemon=True).start()
     elapsed = time.time() - started
     assert not any("not ready" in line for line in LOG), f"writer muxed nothing: {LOG}"
     assert elapsed < 30, f"restart took {elapsed:.1f}s, the freshness rule never saw a segment"
     uris = check_integrity(stream_dir, "first restart")
-    return hls, proc, uris
-
-  def body():
-    hls, proc, uris = run()
     assert len(uris) >= 1, f"no segments after restart: {uris}"
     assert hls.poll() is None and proc.poll() is None, "published pair died immediately"
-    return hls, proc, uris
 
-  with_feeder(ffmpeg, codec, fifo, body)
-  for entry in procs:
-    retire(entry)
+  run_case(tmp, ffmpeg, codec, body)
 
 
 def case_waits_for_this_runs_segment(tmp, ffmpeg, codec):
   """A restart must not trust the day's existing playlist; it must see its own writer mux."""
-  procs, stream_dir = [], tmp / CAM / "streams" / "today"
-  stream_dir.mkdir(parents=True)
-  fifo = tmp / "src.h264"
-  os.mkfifo(fifo)
-  VC, ns, _ = load_capture(tmp, subprocess_stub=RecordingSubprocess(procs), ffmpeg=ffmpeg,
-                            printer=lambda *a, **k: LOG.append(" ".join(str(x) for x in a)))
-  vc = new_capture(VC, CAM, str(fifo), stream_dir)
-  keep = []
 
-  def body():
-    vc.hls_proc[CAM], vc.proc[CAM] = vc._open_ffmpeg(CAM, 30)
-    hls, proc = vc.hls_proc[CAM], vc.proc[CAM]
-    keep.extend([hls, proc])
-    threading.Thread(target=drain, args=(proc.stdout,), daemon=True).start()
+  def body(vc, stream_dir, fifo, procs):
+    vc._open_ffmpeg(CAM, 30)
+    hls = vc.hls_proc[CAM]
+    threading.Thread(target=drain, args=(vc.proc[CAM].stdout,), daemon=True).start()
     first = check_integrity(stream_dir, "before the second restart")
-    anchor = (stream_dir / "stream.m3u8").stat().st_mtime_ns
+    anchor = (stream_dir / "stream.m3u8").stat()
     start_time = vc.start_time[CAM]
     del LOG[:]
 
     started = time.time()
-    vc.hls_proc[CAM], vc.proc[CAM] = vc._open_ffmpeg(CAM, 30)
+    vc._open_ffmpeg(CAM, 30)
     hls2, proc2 = vc.hls_proc[CAM], vc.proc[CAM]
-    keep.extend([hls2, proc2])
     threading.Thread(target=drain, args=(proc2.stdout,), daemon=True).start()
     elapsed = time.time() - started
 
     assert not any("not ready" in line for line in LOG), f"second restart reported: {LOG}"
     assert elapsed < 30, f"second restart waited {elapsed:.1f}s"
     second = check_integrity(stream_dir, "after the second restart")
-    assert (stream_dir / "stream.m3u8").stat().st_mtime_ns != anchor, \
-        "the playlist never changed after the restart: the freshness anchor could not have held"
+    after = (stream_dir / "stream.m3u8").stat()
+    # Proof is content, not timestamp. On a coarse clock a real update may legitimately leave
+    # st_mtime_ns alone -- that is why the anchor accepts size and inode too -- so asserting on the
+    # timestamp here would fail the suite for a valid restart.
+    assert (after.st_size != anchor.st_size or after.st_ino != anchor.st_ino
+            or after.st_mtime_ns != anchor.st_mtime_ns), \
+        "the playlist changed in no way: the freshness anchor could not have held"
+    assert len(second) > len(first), f"this run's writer appended nothing: {len(first)} -> {len(second)}"
     assert hls.poll() is not None, "the superseded HLS writer is still alive: two appenders on one playlist"
     assert vc.hls_proc[CAM] is hls2 and vc.proc[CAM] is proc2, "the published pair is not the newest one"
     assert vc.start_time[CAM] == start_time, "restart reset start_time; clip offsets derive from it"
-    assert len(second) >= len(first), f"playlist shrank: {len(first)} -> {len(second)} entries"
 
-  with_feeder(ffmpeg, codec, fifo, body)
-  for entry in procs:
-    retire(entry)
+  run_case(tmp, ffmpeg, codec, body)
 
 
 def case_leaves_exactly_one_live_writer_pair(tmp, ffmpeg, codec):
   """Regression for the concurrency concern: overlapping restarts must not stack up ffmpeg pairs.
 
   Threads race on one camera; the per-camera lock serialises them, so every writer but the last is
-  reaped. Measured on real process state, not stubs: after each writer spawns, the earlier ones must
-  all be gone within the grace period, and the playlist must still be valid at the end.
+  reaped. Overlap is sampled at spawn time -- the only instant the answer exists -- and the end state
+  must show exactly one live writer and one live reader.
   """
-  procs, stream_dir = [], tmp / CAM / "streams" / "today"
-  stream_dir.mkdir(parents=True)
-  fifo = tmp / "src.h264"
-  os.mkfifo(fifo)
-  VC, ns, _ = load_capture(tmp, subprocess_stub=RecordingSubprocess(procs), ffmpeg=ffmpeg,
-                            printer=lambda *a, **k: LOG.append(" ".join(str(x) for x in a)))
-  vc = new_capture(VC, CAM, str(fifo), stream_dir)
   errors = []
 
-  def body():
+  def body(vc, stream_dir, fifo, procs):
     def worker():
       try:
-        vc.hls_proc[CAM], vc.proc[CAM] = vc._open_ffmpeg(CAM, 30)
-        proc = vc.proc[CAM]
-        threading.Thread(target=drain, args=(proc.stdout,), daemon=True).start()
+        vc._open_ffmpeg(CAM, 30)  # publishes under the lock; nothing re-assigns it here
+        threading.Thread(target=drain, args=(vc.proc[CAM].stdout,), daemon=True).start()
       except Exception as e:  # noqa: BLE001 - a thread failure must fail the case, not vanish
         errors.append(repr(e))
 
@@ -297,24 +293,33 @@ def case_leaves_exactly_one_live_writer_pair(tmp, ffmpeg, codec):
     assert not errors, f"restarts raised: {errors}"
 
     writers = [e for e in procs if e["role"] == "writer"]
+    readers = [e for e in procs if e["role"] == "reader"]
     assert len(writers) == 3, f"expected one writer per restart, saw {len(writers)}"
+    # The serialising lock means a writer must never spawn while an earlier one still runs. Checking
+    # poll() after the assertions below would be vacuous: by then every superseded writer is reaped.
+    overlapping = [(e["proc"].pid, e["alive_before"]) for e in writers if e["alive_before"]]
+    assert not overlapping, f"writers spawned while an earlier writer was alive: {overlapping}"
+
     deadline = time.time() + GRACE
     while time.time() < deadline:
-        if all(e["proc"].poll() is not None for e in writers[:-1]):
-          break
-        time.sleep(0.2)
+      if all(e["proc"].poll() is not None for e in writers[:-1]):
+        break
+      time.sleep(0.2)
     still_alive = [e["proc"].pid for e in writers[:-1] if e["proc"].poll() is None]
     assert not still_alive, (f"{len(still_alive)} superseded HLS writer(s) still appending "
                              f"({still_alive}); the playlist now has concurrent appenders")
     assert writers[-1]["proc"].poll() is None, "the surviving writer died"
-    check_integrity(stream_dir, "after concurrent restarts")
-    overlaps = [(a["spawned"], b["spawned"]) for a, b in zip(writers, writers[1:])
-                if a["proc"].poll() is None and b["spawned"] - a["spawned"] < 0.05]
-    assert not overlaps, f"writers spawned while the previous one was still running: {overlaps}"
 
-  with_feeder(ffmpeg, codec, fifo, body)
-  for entry in procs:
-    retire(entry)
+    # The reader half matters just as much: a leaked rawvideo reader keeps the fifo open and keeps
+    # delivering frames nobody owns, which a writer-only check passed straight through.
+    assert len(readers) == 3, f"expected one reader per restart, saw {len(readers)}"
+    leaked = [e["proc"].pid for e in readers[:-1] if e["proc"].poll() is None]
+    assert not leaked, f"{len(leaked)} superseded reader(s) still running: {leaked}"
+    assert readers[-1]["proc"].poll() is None, "the newest reader died"
+    assert vc.proc[CAM] is readers[-1]["proc"], "the published reader is not the newest one"
+    check_integrity(stream_dir, "after concurrent restarts")
+
+  run_case(tmp, ffmpeg, codec, body)
 
 
 CASES = [case_muxes_real_segments_into_the_days_playlist,

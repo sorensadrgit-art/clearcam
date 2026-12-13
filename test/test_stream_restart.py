@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from restart_harness import FakeProc, Timeout, load_capture, new_capture  # noqa: E402
+from restart_harness import FakeProc, Timeout, add_capture, load_capture, new_capture  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "clearcam.py"
@@ -102,14 +102,13 @@ class StreamRestartTests(TestCase):
     def test_stale_same_day_playlist_is_not_accepted(self):
       """The bug this path exists for: an old non-empty playlist is not proof of a live stream."""
       with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
-        tmp = Path(td)
-        stream_dir = tmp / "data" / "cameras" / "cam" / "streams" / "2026-12-12"
-        stream_dir.mkdir(parents=True)
-        pl = stream_dir / "stream.m3u8"
+        # Seed at the path build() derives. Deriving a second copy here (as an earlier revision did)
+        # lets the case pass by accident: the product would find no playlist at all and still wait.
+        vc, stub, pl, printed = build(Path(td), "cam", ready="delayed", writer_delay=1.0)
+        pl.parent.mkdir(parents=True, exist_ok=True)
         pl.write_text("#EXTM3U\n#EXTINF:2,\nold.m4s\n")
         old = time.time() - 3600
         os.utime(pl, (old, old))
-        vc, stub, pl, printed = build(tmp, "cam", ready="delayed", writer_delay=1.0)
         t0 = time.time(); vc._open_ffmpeg("cam"); waited = time.time() - t0
         out = printed.getvalue()
         assert waited >= 0.9, f"accepted a stale playlist after only {waited:.2f}s"
@@ -132,10 +131,18 @@ class StreamRestartTests(TestCase):
     def test_dead_writer_stops_the_wait_early(self):
       with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
         vc, stub, pl, printed = build(Path(td), "cam", ready="never", rc=1)
-        t0 = time.time(); vc._open_ffmpeg("cam"); elapsed = time.time() - t0
+        before = (vc.proc.get("cam"), vc.hls_proc.get("cam"))
+        t0 = time.time(); result = vc._open_ffmpeg("cam"); elapsed = time.time() - t0
         out = printed.getvalue()
         assert elapsed < 3.0, f"waited {elapsed:.1f}s on an exited writer"
         assert "HLS writer exited (rc=1)" in out, out
+        # An exited writer means the source is unreachable, and -live_start_index -1 would start from
+        # the newest segment already in the day's playlist: yesterday's footage decoded as live frames,
+        # detections stamped at times the camera never saw. So no reader, and no published pair.
+        assert "not starting a reader on a stale playlist" in out, out
+        assert roles(stub) == ["writer"], f"a reader was started on a dead source: {roles(stub)}"
+        assert result is None, f"expected no pair from a dead writer, got {result}"
+        assert (vc.proc.get("cam"), vc.hls_proc.get("cam")) == before, "a dead writer published a pair"
 
 
 
@@ -195,16 +202,22 @@ class StreamRestartTests(TestCase):
 
 
     def test_another_camera_is_not_queued_behind_a_restart(self):
+      # One instance, two cameras. Separate VideoCapture objects each own an ffmpeg_lock dict, so a
+      # test built that way cannot observe queueing even if the lock were global -- which is exactly
+      # the claim this case has to make.
       with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
         tmp = Path(td)
         slow, s1, pl1, p1 = build(tmp, "slow", ready="now")
-        fast, s2, pl2, p2 = build(tmp, "fast", ready="now")
-        slow._get_new_stream_dir = lambda c: (time.sleep(1.0), pl1.parent)[1]
+        add_capture(slow, "fast", "https://example.test/fast.m3u8",
+                    tmp / "data" / "cameras" / "fast" / "streams" / "2026-12-12")
+        base = slow._get_new_stream_dir
+        slow._get_new_stream_dir = lambda c: (time.sleep(1.0), base(c))[1] if c == "slow" else base(c)
         th = threading.Thread(target=slow._open_ffmpeg, args=("slow", 0)); th.start()
         time.sleep(0.2)
-        t0 = time.time(); fast._open_ffmpeg("fast"); waited = time.time() - t0
+        t0 = time.time(); slow._open_ffmpeg("fast", 0.3); waited = time.time() - t0
         th.join()
-        assert waited < 1.0, f"second camera queued {waited:.2f}s behind the first"
+        assert waited < 0.9, f"second camera queued {waited:.2f}s behind the first"
+        assert isinstance(slow.proc.get("fast"), FakeProc), "the other camera never published"
 
 
 
@@ -215,9 +228,28 @@ class StreamRestartTests(TestCase):
       synchronous full-budget call; init_cam waits but with the short budget.
       """
       text = SOURCE.read_text()
+      tree = ast.parse(text)
+      spans = {n.name: (n.lineno, n.end_lineno) for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+      lo, hi = spans["_open_ffmpeg"]
+      # The publish belongs inside the lock. Any caller that re-assigns the returned pair writes it a
+      # second time after the lock is free, which is how a killed worker's dead handles came back to
+      # life over a newer restart. The only assignment allowed is _open_ffmpeg's own.
+      outside = []
+      for n in ast.walk(tree):
+        if not isinstance(n, ast.Assign):
+          continue
+        if isinstance(n.value, ast.Call) and getattr(n.value.func, "attr", None) == "_open_ffmpeg":
+          outside.append(n.lineno)  # a caller re-publishing the returned pair
+        for target in n.targets:    # a bare write to the published dicts
+          if isinstance(target, ast.Subscript) and getattr(target.value, "attr", None) in ("hls_proc", "proc"):
+            if not lo <= n.lineno <= hi:
+              outside.append(n.lineno)
+      assert not outside, (f"pairs are published outside _open_ffmpeg at lines {sorted(set(outside))}; "
+                           "the in-lock publish is the contract")
       assert text.count("self._restart_async(cam_name)") == 2, "source change and live-link change"
-      assert text.count("= self._open_ffmpeg(cam_name)") == 1, "only frame_loop waits on the full budget"
-      assert "_open_ffmpeg(cam_name, MAIN_LOOP_FRESH_WAIT)" in text, "init_cam must use the short budget"
+      assert "def init_cam(self, cam_name, src, fresh_wait=MAIN_LOOP_FRESH_WAIT):" in text, \
+          "init_cam's main-thread segment budget was changed away from MAIN_LOOP_FRESH_WAIT"
+      assert "RUNTIME_ADD_FRESH_WAIT" in text, "a runtime camera add lost its short budget"
 
 
 

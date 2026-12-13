@@ -37,13 +37,18 @@ CASES = [
     ("docs/engineering/DEPLOYMENT_LEDGER.md", False, "the ledger"),
 ]
 
-SECRET_PATTERNS = (r"(^|/)\.env", r"(^|/)data/", r"\.db$", r"(^|/)(secrets?|credentials?)(/|$)",
-                   r"\.pem$", r"id_rsa")
-
+# These mirror the ignore rules in .gitignore, and have to stay as narrow as those rules are.
+#   \.env  — a committed template (.env.example / .sample / .template) is documentation, not a secret
+#   ^data/  — recordings live at the repository root; an unanchored /data/ would flag a legitimate
+#             source directory such as apps/kinelab-motion/src/data and make this guard fail the build
+#             for a file that should be committed.
+SECRET_PATTERNS = (r"(^|/)\.env", r"^data/", r"\.db$",
+                   r"(^|/)(secrets?|credentials?)(/|$)", r"\.pem$", r"id_rsa")
+# A committed template is documentation, not a secret; .gitignore negates it with !.env.example.
+TEMPLATE_SUFFIXES = (".example", ".sample", ".template")
 
 def git(*args):
   return subprocess.run(("git", "-C", str(ROOT), *args), capture_output=True, text=True)
-
 
 # Discoverable by `python -m unittest discover -s test -p "test_privacy*"`, and runnable directly.
 class PrivacyBoundaryTests(TestCase):
@@ -52,17 +57,17 @@ class PrivacyBoundaryTests(TestCase):
       paths = [p for p, _, _ in CASES]
       probe = subprocess.run(("git", "-C", str(ROOT), "check-ignore", "--stdin"),
                              input="\n".join(paths) + "\n", capture_output=True, text=True)
-      if probe.returncode not in (0, 1):
-        raise AssertionError(f"git check-ignore failed ({probe.returncode}): {probe.stderr.strip()}")
+      self.assertIn(probe.returncode, (0, 1),
+                    f"git check-ignore failed ({probe.returncode}): {probe.stderr.strip()}")
       ignored = set(probe.stdout.split())
       for path, should_ignore, why in CASES:
         actual = path in ignored
         if actual != should_ignore:
           (missing if should_ignore else leaked).append(f"{path} ({why})")
-      assert not missing, f"private paths NOT ignored, one commit away from leaking: {missing}"
-      assert not leaked, f"source paths wrongly ignored by an over-broad rule: {leaked}"
-
-
+      # assertX rather than bare assert: this is a privacy guard, and `python -O` strips bare
+      # asserts, which would turn the whole file into a no-op that still reports success.
+      self.assertFalse(missing, f"private paths NOT ignored, one commit away from leaking: {missing}")
+      self.assertFalse(leaked, f"source paths wrongly ignored by an over-broad rule: {leaked}")
 
     def test_no_private_artifact_is_tracked(self):
       """The rules are new; the tree must also be clean of anything already committed."""
@@ -70,22 +75,36 @@ class PrivacyBoundaryTests(TestCase):
       assert files, "git ls-files returned nothing; is this a checkout?"
       import re
       pattern = re.compile("|".join(SECRET_PATTERNS))
-      offenders = [f for f in files if pattern.search(f)]
-      assert not offenders, f"tracked files that look private: {offenders[:10]}"
+      offenders = [f for f in files if pattern.search(f)
+                   and not f.endswith(TEMPLATE_SUFFIXES)]
+      self.assertFalse(offenders, f"tracked files that look private: {offenders[:10]}")
 
+    def test_the_patterns_stay_narrower_than_they_look(self):
+      """A false positive blocks a legitimate commit; a false negative leaks a recording.
 
+      Both directions are asserted because every case above shares these patterns. An earlier revision
+      used an unanchored data/ and matched .env.example, so the guard failed on exactly the files the
+      repository is supposed to keep.
+      """
+      import re
+      pattern = re.compile("|".join(SECRET_PATTERNS))
+      flagged = lambda path: bool(pattern.search(path)) and not path.endswith(TEMPLATE_SUFFIXES)
+      for allowed in (".env.example", "services/.env.example", "services/.env.template",
+                      "apps/kinelab-motion/src/data/pose-frames.mjs", "src/data/model.mjs"):
+        self.assertFalse(flagged(allowed), f"{allowed} must not look like a secret")
+      for secret in (".env", "services/.env.production", "data/cc_cache.db",
+                     "data/cameras/my_camera/streams/2026-11-26/stream.m3u8",
+                     "secrets/api", "credentials/aws", "id_rsa", "certs/server.pem"):
+        self.assertTrue(flagged(secret), f"{secret} should look like a secret")
 
     def test_the_anchoring_is_explicit(self):
       """Unanchored data//bin/ patterns are the failure mode this file exists to catch."""
       rules = {line.strip() for line in (ROOT / ".gitignore").read_text().splitlines()
                if line.strip() and not line.startswith("#")}
-      assert "/data/" in rules and "/bin/" in rules, \
-          f"recording/binary rules lost their root anchor: {sorted(rules)}"
-      assert "data/" not in rules and "bin/" not in rules, \
-          "an unanchored data/ or bin/ rule would hide real source directories repo-wide"
-
-
-
+      self.assertIn("/data/", rules, f"recording rule lost its root anchor: {sorted(rules)}")
+      self.assertIn("/bin/", rules, f"binary rule lost its root anchor: {sorted(rules)}")
+      self.assertNotIn("data/", rules, "an unanchored data/ rule would hide real source directories repo-wide")
+      self.assertNotIn("bin/", rules, "an unanchored bin/ rule would hide real source directories repo-wide")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
