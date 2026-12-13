@@ -178,6 +178,43 @@ function alternateRest(rest, depth, side) {
   return angle;
 }
 
+// Independent model agreement is a diagnostic, never a replacement for
+// ground truth. Ignore incomplete checks. A complete contradiction vetoes
+// the recovered span even if its two endpoint errors cancel out.
+function checkRecovery(pair, side, restAngle, depthAngle) {
+  const family = pair[0].check?.family;
+  const known = name => typeof name === 'string' && name.trim().length > 0;
+  const distinct = name => known(name) && name.trim().toLowerCase() !== family.trim().toLowerCase();
+  if (!known(family) || !distinct(pair[0].alternate.family)) return null;
+  const ids = JOINT_POINTS.Knee[side];
+  const angles = [];
+  let conflict = false;
+  for (const [i, sample] of pair.entries()) {
+    const { check, width, height } = sample;
+    if (!distinct(sample.family) || check?.family !== family || check.rejected ||
+        check.camera !== sample.camera || check.frame !== sample.frame) return null;
+    const points = ids.map(id => check.landmarks?.[id]);
+    const reference = ids.map(id => (i ? sample : sample.alternate).landmarks?.[id]);
+    const inside = p => Number.isFinite(p?.x) && Number.isFinite(p.y) &&
+      p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
+    // SimCC peak scores are model-specific, not visibility probabilities.
+    if (!points.every(p => inside(p) && Number.isFinite(p.score) && p.score >= .3) ||
+        !reference.every(inside)) return null;
+    const angle = angleAt(...points, width, height);
+    if (!Number.isFinite(angle)) return null;
+    angles.push(angle);
+    const tolerance = Math.min(width, height) * .05;
+    if (points.some((p, j) => Math.hypot((p.x - reference[j].x) * width,
+        (p.y - reference[j].y) * height) > tolerance)) conflict = true;
+  }
+  const span = angles[0] - angles[1];
+  const delta = Math.abs(span - (restAngle - depthAngle));
+  if (conflict || span < 0 || delta > REST_TOLERANCE_DEG ||
+      Math.abs(angles[0] - restAngle) > REST_TOLERANCE_DEG ||
+      Math.abs(angles[1] - depthAngle) > REST_TOLERANCE_DEG) return { conflict: true };
+  return { family, spanDeg: round1(span), differenceDeg: round1(delta) };
+}
+
 /**
  * Estimate an explicitly marked rest-to-depth span in synchronized lunge footage.
  * Both cameras supply [rest, depth] using the same aligned frame IDs and
@@ -185,6 +222,9 @@ function alternateRest(rest, depth, side) {
  * Optional side rest alternate = {frame, camera, landmarks} uses the same
  * normalized canvas. Provide camera on both side samples plus rest landmarks,
  * width and height. Recovered estimates stay out of trusted averages.
+ * For a cross-check, specify family on both samples and the alternate. Supply
+ * check {family, camera, frame, landmarks} on each side sample, using normalized
+ * coordinates with SimCC peak scores and the same joint indexing and canvas.
  * This is a projected or monocular estimate, not a calibrated stereo result.
  */
 export function pairedLungeSpan(front, sideView, side) {
@@ -206,7 +246,9 @@ export function pairedLungeSpan(front, sideView, side) {
   if (!sagittal && projected(sideView[1])) {
     const recovered = alternateRest(sideView[0], sideView[1], side);
     if (recovered !== null && recovered >= sideView[1].angles[key]) {
-      return {
+      const crossCheck = checkRecovery(sideView, side, recovered, sideView[1].angles[key]);
+      if (!crossCheck?.conflict) return {
+        ...(crossCheck ? { crossCheck } : {}),
         romDeg: round1(recovered - sideView[1].angles[key]),
         source: 'side-2d-recovered',
         quality: 'low-confidence',

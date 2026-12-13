@@ -207,3 +207,65 @@ test('portrait camera uses pixel dimensions for the alternate angle', () => {
   const span = 180 - Math.atan2(.06 * 720, .15 * 1280) * 180 / Math.PI - 82;
   assert.equal(measure().romDeg, Math.round(span * 10) / 10);
 });
+
+function checkedPair(side = 'left') {
+  const pair = occludedPair(side);
+  const ids = [23,25,27].map(i => i + Number(side === 'right'));
+  const coords = [[.4,.4],[.4,.55],[.4,.7]];
+  for (const sample of [pair.rest, pair.depth]) {
+    if (sample === pair.depth) {
+      coords[2] = [.6,.53];
+      sample.width = 720;
+      sample.height = 1280;
+      sample.landmarks = [];
+      ids.forEach((id,i) => {
+        sample.landmarks[id] = {x:coords[i][0], y:coords[i][1], visibility:.9, presence:.95};
+      });
+    }
+    const landmarks = [];
+    ids.forEach((id,i) => { landmarks[id] = {x:coords[i][0], y:coords[i][1], score:.8}; });
+    sample.check = {frame:sample.frame, camera:sample.camera, landmarks, family:'rtmpose'};
+    sample.family = 'mediapipe';
+  }
+  pair.rest.alternate.family = 'mediapipe';
+  return pair;
+}
+
+test('both endpoints must agree with a distinct estimator before corroboration', () => {
+  for (const side of ['left','right']) {
+    const result = checkedPair(side).measure();
+    assert.equal(result.quality, 'low-confidence');
+    assert.equal(result.romDeg, 98);
+    assert.equal(result.crossCheck?.family, 'rtmpose');
+    assert.equal(result.crossCheck?.spanDeg, 100.1);
+  }
+});
+
+test('conflicting independent depth or rest evidence vetoes recovery', () => {
+  for (const change of [
+    p => { p.depth.check.landmarks[27].y += .1; },
+    p => { p.rest.check.landmarks[23].x += .2; },
+    p => { p.rest.check.landmarks[25].x += .03; },
+  ]) {
+    const pair = checkedPair();
+    change(pair);
+    assert.equal(pair.measure().source, 'front-3d');
+  }
+});
+
+test('an invalid check cannot corroborate a recovery or override it', () => {
+  for (const change of [
+    p => { p.depth.check.frame++; },
+    p => { p.rest.check.camera = 'other'; },
+    p => { p.depth.check.rejected = true; },
+    p => { p.rest.check.family = p.depth.check.family = 'mediapipe'; },
+    p => { p.rest.check.family = 'another'; },
+    p => { p.depth.check.landmarks[25].score = .1; },
+    p => { p.depth.check.landmarks[25].x = NaN; },
+    p => { delete p.depth.check; },
+  ]) {
+    const pair = checkedPair();
+    change(pair);
+    assert.deepEqual(pair.measure(), {romDeg:98, source:'side-2d-recovered', quality:'low-confidence'});
+  }
+});
