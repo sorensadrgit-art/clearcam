@@ -75,3 +75,13 @@ test('a rejected depth on the counted leg makes the span provisional even for a 
     assert.equal(analyzeReps(frames,'lunge')[0].quality,'ok');
   }
 });
+
+test('an unassigned lunge cannot borrow the support knee during a rejection', () => {
+  const frames = series(null);
+  frames[7].repSide = null;
+  frames[3].rejectedAngles = ['leftKnee'];
+  frames[3].angles.rightKnee = 25;
+  const [rep] = analyzeReps(frames,'lunge');
+  assert.equal(rep.quality,'low-confidence');
+  assert.equal(rep.extremeAngle,84);
+});

@@ -1319,6 +1319,7 @@ function processFrame(video, callNow, metadata) {
 
     // Keep the counter continuous, but exclude unresolved foreshortening
     // from both live ROM endpoints and the recorded replay.
+    const rejectedAngles = [...guarded.rejectedKeys, ...(view.projectionRisks ?? [])];
     const summaryAngles = view.projectionRisks?.length ? { ...angles } : angles;
     for (const key of view.projectionRisks ?? []) summaryAngles[key] = null;
     appState.lastAngles = summaryAngles;
@@ -1334,7 +1335,7 @@ function processFrame(video, callNow, metadata) {
     }
     const dispatch = precision.dispatch(verdict, { timed });
     handleExerciseFrame(smoothedLandmarks, angles, video.videoWidth, video.videoHeight, now,
-      dispatch.lost ? 'lost' : quality, dispatch.held, dispatch.rejected, angleFrame.kneeEstimates, summaryAngles, view.projectionRisks);
+      dispatch.lost ? 'lost' : quality, dispatch.held, dispatch.rejected, angleFrame.kneeEstimates, summaryAngles, rejectedAngles);
     if (appState.uiDue) safeUi(() => guidedRom.update({
       live: true, starting: false, recording: recorder.isRecording, exerciseId: activeExerciseId,
       angles, landmarks: rawResult.landmarks, view, usable: verdict.usable,
@@ -1356,7 +1357,7 @@ function processFrame(video, callNow, metadata) {
         landmarks: smoothedLandmarks,
         angles,
         rawAngles: rawJointAngles(rawResult, video, cfg, view, now),
-        rejectedAngles: [...guarded.rejectedKeys, ...(view.projectionRisks ?? [])],
+        rejectedAngles,
         timestampMs: now,
         phase: appState.exerciseState?.phase ?? 'tracking',
         status: appState.exerciseState?.status ?? 'active',

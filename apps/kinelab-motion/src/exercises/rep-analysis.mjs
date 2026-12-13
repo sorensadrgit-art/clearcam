@@ -135,7 +135,10 @@ export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampM
     t: timestampMs,
     // A rejected frame contributes no angle at all: zero confidence alone would still let a
     // wrong value set the repetition's depth, range of motion and tempo.
-    angle: !rejected && Number.isFinite(angle) ? angle : null,
+    // Without a counted side a rejected knee makes the minimum ambiguous.
+    // _samplesForCount replaces both fields when the counter identifies a side.
+    blocked: leftBlocked || rightBlocked,
+    angle: !rejected && !leftBlocked && !rightBlocked && Number.isFinite(angle) ? angle : null,
     conf,
     reps,
     lost: status === 'tracking-lost',
