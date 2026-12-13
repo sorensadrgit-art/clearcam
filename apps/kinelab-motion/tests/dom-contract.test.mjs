@@ -75,5 +75,5 @@ test('privacy copy never denies the local recordings the Record button creates',
   // Reviewed finding UX-10/A4: Record stores camera video locally, so the footer must not say otherwise.
   const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
   assert.doesNotMatch(html, /No recording/i);
-  assert.match(html, /Recordings are stored on this device and can be exported\. KineLab does not upload video\./);
+  assert.match(html, /Recordings are stored locally and can be exported\. KineLab does not upload recordings\./);
 });

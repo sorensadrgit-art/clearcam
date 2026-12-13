@@ -47,8 +47,8 @@ No P0 was found.
 | A2 | P1 | Reps count without an observed start posture (held through a loss or a stall) | **Fixed** (§4) |
 | A3 | P1 | Single-leg hold credits unobserved time; starts without a two-foot start | **Fixed** (§4) |
 | A4 | P1→P2 | Record stores camera video locally by default; footer said "No recording" | **Copy fixed** (§4). Default-off video opt-in changes a core workflow → **owner decision** |
-| A5 / KL-DI-02 | P2 | IndexedDB save failures reported as success | Open, P2 |
-| KL-PRIV-02 | P3 | IndexedDB deletion failure may be reported as success | Open, P3 |
+| A5, KL-DI-02 | P2 | IndexedDB save failures reported as success | Open, P2 |
+| KL-PRIV-02 | P3 | IndexedDB delete/clear failures reported as success | Open, P3 |
 | KL-DI-01, A12 | P2 | `hasVideo` committed before the video; reload mid-recording loses it | Open, P2 |
 | KL-PRIV-01 | P2 | Clear All leaves orphaned `kinelab_session_data_*` keys when the index is unreadable | Open, P2 |
 | A6 | P2 | Offline smoothing interpolates recorded gaps ≤300 ms | Open, P2 |
@@ -62,7 +62,7 @@ No P0 was found.
 | UX-04 | P2 | Two Tracker Model controls disagree while live | Open, P2 |
 | UX-05 | P2 | "Stable"/"BALANCED"/"PARALLEL" shown with no data | Open, P2 |
 | A11Y-R01–R07 | P2 | Focus lost to `<body>`; drawer state; tabs pattern; toggle state; contrast (4.25:1, 3.66:1, export 3.71:1); live regions | Open, P2 — feeds the human AT pass |
-| UX-06–09, UX-11–12, A11Y-R09–R12, KL-DI-03 | P3 | Polish, reflow at 320 px, decompression memory pressure on import (no data written) | Open, P3 |
+| UX-06, UX-07, UX-08, UX-09, UX-11, UX-12, A11Y-R09–R12, KL-DI-03 | P3 | Polish, reflow at 320 px, decompression memory pressure on import (no data written) | Open, P3 |
 
 Each open finding keeps the reviewer's reproduction and acceptance criterion in
 [`review-findings.md`](review-findings.md).
@@ -76,7 +76,7 @@ The behavior changes were test-first. The original defects failed against `main`
 | A2 — repetition counters (squat, lunge, shoulder abduction/flexion) arm only after their start posture is observed (squat: knee meets the preset standing threshold; hip height still helps finish an armed rep); more than `MAX_REP_TRACKING_GAP_MS` (1000 ms) without a valid frame, from a loss or a stalled feed, restarts the repetition disarmed. Brief dropouts keep the existing counted-and-flagged behavior (`rep-analysis.test.mjs`). Sit-to-stand already required a confirmed seated start. | `src/exercises/{exercise-base,squat-exercise,lunge-exercise,shoulder-abduction-exercise}.mjs` | 4 new tests failed on `main`, pass now |
 | A3 — single-leg hold starts only after both feet are observed down since the last loss, gap or leg switch; a gap over `MAX_UNOBSERVED_GAP_MS` (400 ms) ends the hold, crediting only the observed part. `partial` overall quality does not end a hold (the hold already requires both hips and ankles; outstretched arms leaving frame are normal). | `src/exercises/balance-exercise.mjs` | 3 new tests failed on `main`, pass now; the existing hold test now feeds observed frames every 100 ms instead of one 3 s jump |
 | A1 — every page, not only the Anatomy preview, stops on camera track `ended` with the ordinary teardown and announces "Camera disconnected". | `src/app.mjs` | New browser test failed on `main` (stayed LIVE), passes now |
-| Copy — footer now reads "Recordings are stored on this device and can be exported. KineLab does not upload video." | `index.html` | New DOM-contract test failed on `main`, passes now |
+| Copy — footer now reads "Recordings are stored locally and can be exported. KineLab does not upload recordings." | `index.html` | New DOM-contract test failed on `main`, passes now |
 | T34 witness fixture — the VM camera-lifecycle witness's fake stream gains `getVideoTracks()` and listener methods, like a real camera `MediaStream`. `watchCamera` reports only a camera that ended during setup, so it is not a second generation fence. | `tools/kinelab-anatomy-offline/L09-browser/camera-lifecycle-witness.test.mjs`, `src/app.mjs` | Assertions unchanged; each of the 6 negative controls fails exactly as on `main` (2, 2, 1, 1, 1, 1 failures) |
 
 The frozen accuracy benchmark is unchanged (`145cb604…`, 9,165 bytes): its synthetic squats start standing and

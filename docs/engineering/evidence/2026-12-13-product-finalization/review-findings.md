@@ -42,7 +42,7 @@ Severity scale: P0 = broken core workflow or data loss; P1 = major defect; P2 = 
 | UX-11 | P3 | `index.html:29`; `app.mjs:1839-1844`; `dev-study-panel.mjs:238` | Anatomy variant only: lock icon on an enabled nav, two Study close buttons, stale "Tracker ready". | No lock when enabled; one exit; announce "Camera stopped". |
 | UX-12 | P3 | `index.html:337-362` | Compare/Backup rows use native control styling. | Use the app's select and checkbox styles. |
 
-## Accessibility (WCAG 2.2 AA unless marked otherwise)
+## Accessibility (WCAG 2.2 AA)
 
 | ID | Sev | WCAG | Source | Acceptance criterion |
 | --- | --- | --- | --- | --- |
@@ -54,5 +54,10 @@ Severity scale: P0 = broken core workflow or data loss; P1 = major defect; P2 = 
 | A11Y-R06 | P2 | 1.4.3 | `export.html:25` | Export button text ≥4.5:1 (3.71:1 today). |
 | A11Y-R07 | P2 | 4.1.3 | `index.html:65,111`; `app.mjs:465,1013` | Framing guidance announced politely and throttled. |
 | A11Y-R09 | P3 | 2.5.3 | `index.html:20` | Brand accessible name starts with the visible text. |
-| A11Y-R11 | P3 | 2.3.3 (AAA) | `app.mjs:746-760,1531,1681,1844` | JS-drawn trails and smooth scrolling honor `prefers-reduced-motion`. |
 | A11Y-R12 | P3 | 2.4.6 | `app.mjs:1362` | "Load & Inspect" names include the session. |
+
+## Accessibility (WCAG 2.2 AAA — beyond the AA baseline)
+
+| ID | Sev | WCAG | Source | Acceptance criterion |
+| --- | --- | --- | --- | --- |
+| A11Y-R11 | P3 | 2.3.3 | `app.mjs:746-760,1531,1681,1844` | JS-drawn trails and smooth scrolling honor `prefers-reduced-motion`. |

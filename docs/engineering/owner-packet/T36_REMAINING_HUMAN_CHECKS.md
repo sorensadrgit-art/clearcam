@@ -7,7 +7,7 @@ Automated evidence is recorded below. Candidate evidence and exact-head checks a
 
 The remaining owner and human checks need a person, a device, an account or a signature. Each row gives the action, why it is
 needed, the evidence that closes it, and what it unlocks. Do not attach recordings, patient data or credentials to
-any of it. B1 (storage-discovery deadline) is already decided and is not reopened.
+any of it. T30’s storage-discovery deadline (option B1) is already decided and is not reopened.
 
 **Artifacts.**
 
@@ -36,7 +36,7 @@ browser version, artifact digest, and PASS/FAIL per row.
 
 | # | Action | Why | Evidence | Unlocks |
 | --- | --- | --- | --- | --- |
-| B1 | Desktop Chrome, Edge, Firefox, Safari with a real camera: Start → LIVE; a body in frame shows pose and angles; do a squat and a 5 s single-leg hold; unplug the camera or revoke permission while live → "Camera disconnected", OFFLINE; Stop releases the camera light. ([checklist](DEVICE_TESTING_CHECKLIST.md)) | A historical preview opened a physical webcam without a participant in frame. Real pose, rep counting, and device loss remain unverified on this candidate. | Filled checklist rows. | T03/T21 device acceptance. |
+| B1 | Desktop Chrome, Edge, Firefox, Safari with a real camera: Start → LIVE; a body in frame shows pose and angles; do a squat and a 5 s single-leg hold; unplug the camera or revoke permission while live → "Camera disconnected", OFFLINE; Stop releases the camera light. ([checklist](DEVICE_TESTING_CHECKLIST.md)) | The [Dec. 11 preview check](../DEPLOYMENT_LEDGER.md) records a live webcam stream but no detected pose. Pose, rep counting, and disconnect handling still need real-camera verification. | Filled checklist rows. | T03/T21 device acceptance. |
 | B2 | Android Chrome and iOS Safari, portrait and landscape: the same rows, plus camera denied → app stays usable and says why. | Mobile permission and layout behavior differ. | Filled checklist rows. | Mobile scope in the release decision. |
 | B3 | Screen reader (NVDA or VoiceOver) and keyboard-only pass of Motion, Sessions, Export and Study. Include the open accessibility findings A11Y-R01–R07 ([list](../evidence/2026-12-13-product-finalization/review-findings.md#accessibility-wcag-22-aa)). ([plan](ACCESSIBILITY_QUALIFICATION.md)) | Automated axe and keyboard checks found focus, state and contrast issues; only a human pass decides their impact. | AT tool and version, PASS/FAIL per workflow, and severity per finding. | T27/T34 acceptance; prioritizes the P2 backlog. |
 
@@ -52,7 +52,7 @@ browser version, artifact digest, and PASS/FAIL per row.
 | # | Action | Why | Evidence | Unlocks |
 | --- | --- | --- | --- | --- |
 | D1 | Privacy/security review of the exact release artifact, including A2 and the open data-integrity findings ([packet](PRIVACY_REVIEW_PACKET.md)). | Agent reviews are not a privacy sign-off. | A signed review naming the digest. | T36 privacy gate. |
-| D2 | T30 formal acceptance (enumeration availability; B1 already decided) and T35 independent whole-branch review (spec, correctness, security, privacy, accessibility, performance; no open P0/P1). | Software verification does not replace formal acceptance. | Reviewer, date and verdict per item. | T30/T35 rows. |
+| D2 | T30 formal acceptance (enumeration availability; storage-discovery option B1 already decided) and T35 independent whole-branch review (spec, correctness, security, privacy, accessibility, performance; no open P0/P1). | Software verification does not replace formal acceptance. | Reviewer, date and verdict per item. | T30/T35 rows. |
 | D3 | Formal acceptance of applicable T01–T35 rows (0 accepted today), recorded separately from tests. | Required by the release gates (G10–G12). | An acceptance table with reviewer and date. | T36. |
 | D4 | License reviewer and qualified educator for each anatomy asset and educational item. Until then all **23 assets** and unreviewed content stay quarantined ([inventory](ASSET_LICENSING_INVENTORY.md), [educator packet](EDUCATOR_REVIEW_PACKET.md)). T31/T32 stay dormant. | No asset has an approved license or educational review. | Per-asset license record and educator sign-off. | Any asset admission. Without it, the release excludes Anatomy assets. |
 | D5 | Release-scope exclusion decision: held assets, unreviewed content, T31/T32, untested platforms, open P2/P3 findings. | The release must name what it excludes. | A written scope. | T36. |
