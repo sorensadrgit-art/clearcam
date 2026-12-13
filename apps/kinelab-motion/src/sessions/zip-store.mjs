@@ -20,6 +20,12 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
+// Import limits. Export checks the same values so it never produces a backup
+// that this reader would refuse.
+export const MAX_IMPORT_ENTRIES = 64;
+export const MAX_IMPORT_ENTRY_BYTES = 512 * 1024 * 1024;
+export const MAX_IMPORT_TOTAL_BYTES = 1024 * 1024 * 1024;
+
 export function crc32(bytes) {
   let crc = 0xffffffff;
   for (let i = 0; i < bytes.length; i++) {
@@ -109,7 +115,8 @@ async function inflateRaw(bytes) {
  * Throws on structural corruption, unsafe/duplicate names, unsupported
  * compression, CRC mismatch, or entries exceeding the size caps.
  */
-export async function readZip(bytes, { maxEntries = 64, maxEntryBytes = 512 * 1024 * 1024, maxTotalBytes = 1024 * 1024 * 1024 } = {}) {
+export async function readZip(bytes, { maxEntries = MAX_IMPORT_ENTRIES, maxEntryBytes = MAX_IMPORT_ENTRY_BYTES,
+  maxTotalBytes = MAX_IMPORT_TOTAL_BYTES } = {}) {
   if (!(bytes instanceof Uint8Array) || bytes.length < 22) throw new Error('Not a zip file (too small).');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   // Locate End Of Central Directory (scan the trailing comment window).

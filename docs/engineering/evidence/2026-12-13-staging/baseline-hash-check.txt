@@ -1,0 +1,111 @@
+{
+ "base": "https://77bd675e.kinelab-qualification-staging.pages.dev",
+ "label": "baseline-hash",
+ "expect": "baseline",
+ "raw headers": {
+  "/": {
+   "status": 200,
+   "location": null,
+   "permissions-policy": [
+    "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)"
+   ],
+   "content-security-policy": null,
+   "x-frame-options": null,
+   "x-robots-tag": [
+    "noindex"
+   ]
+  },
+  "/index.html": {
+   "status": 308,
+   "location": "/",
+   "permissions-policy": [
+    "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)"
+   ],
+   "content-security-policy": null,
+   "x-frame-options": null,
+   "x-robots-tag": [
+    "noindex"
+   ]
+  },
+  "/export": {
+   "status": 200,
+   "location": null,
+   "permissions-policy": [
+    "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)"
+   ],
+   "content-security-policy": null,
+   "x-frame-options": null,
+   "x-robots-tag": [
+    "noindex"
+   ]
+  },
+  "/export.html": {
+   "status": 308,
+   "location": "/export",
+   "permissions-policy": [
+    "camera=(self), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self)"
+   ],
+   "content-security-policy": null,
+   "x-frame-options": null,
+   "x-robots-tag": [
+    "noindex"
+   ]
+  }
+ },
+ "raw / 200 keeps camera=(self)": true,
+ "raw /export.html redirects to /export on the same origin": true,
+ "raw /export 200": true,
+ "staging alias carries noindex": true,
+ "/export baseline keeps the site-wide policy (no hardening yet)": true,
+ "chrome158 app 200": true,
+ "chrome158 app state": {
+  "marker": "cloud-preview-v1",
+  "anatomyNavDisabled": true,
+  "cameraPolicy": true
+ },
+ "chrome158 unmodified artifact keeps Anatomy gated off on this host": true,
+ "chrome158 app origin camera policy allows self": true,
+ "chrome158 synthetic camera opens on the app origin": true,
+ "chrome158 export 200": true,
+ "chrome158 baseline export allows camera": true,
+ "chrome158 baseline export allows accelerometer": true,
+ "chrome158 JSON export holds the 2 telemetry-only sessions": true,
+ "chrome158 source storage unchanged by export": true,
+ "chrome158 restore-settings unchecked before import": true,
+ "chrome158 import messages": [
+  "Import complete: 2 imported; 0 already present (skipped); 0 invalid (skipped); 0 videos restored.",
+  "Import complete: 0 imported; 2 already present (skipped); 0 invalid (skipped); 0 videos restored."
+ ],
+ "chrome158 first import 2 imported": true,
+ "chrome158 duplicate import adds nothing": true,
+ "chrome158 imported telemetry readable": true,
+ "chrome158 settings unchanged with opt-out": true,
+ "chrome158 no outbound requests": true,
+ "chrome158 no page errors": true,
+ "edge159 app 200": true,
+ "edge159 app state": {
+  "marker": "cloud-preview-v1",
+  "anatomyNavDisabled": true,
+  "cameraPolicy": true
+ },
+ "edge159 unmodified artifact keeps Anatomy gated off on this host": true,
+ "edge159 app origin camera policy allows self": true,
+ "edge159 synthetic camera opens on the app origin": true,
+ "edge159 export 200": true,
+ "edge159 baseline export allows camera": true,
+ "edge159 baseline export allows accelerometer": true,
+ "edge159 JSON export holds the 2 telemetry-only sessions": true,
+ "edge159 source storage unchanged by export": true,
+ "edge159 restore-settings unchecked before import": true,
+ "edge159 import messages": [
+  "Import complete: 2 imported; 0 already present (skipped); 0 invalid (skipped); 0 videos restored.",
+  "Import complete: 0 imported; 2 already present (skipped); 0 invalid (skipped); 0 videos restored."
+ ],
+ "edge159 first import 2 imported": true,
+ "edge159 duplicate import adds nothing": true,
+ "edge159 imported telemetry readable": true,
+ "edge159 settings unchanged with opt-out": true,
+ "edge159 no outbound requests": true,
+ "edge159 no page errors": true
+}
+FAILURES: none
