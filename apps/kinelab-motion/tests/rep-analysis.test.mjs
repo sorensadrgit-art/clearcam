@@ -4,6 +4,9 @@ import { generateSquatSequence } from '../bench/synthetic-pose.mjs';
 import { PoseFilter } from '../src/filters/pose-filter.mjs';
 import { getJointAngles } from '../src/biomechanics/angle-calculations.mjs';
 import { SquatExercise } from '../src/exercises/squat-exercise.mjs';
+import { ShoulderAbductionExercise } from '../src/exercises/shoulder-abduction-exercise.mjs';
+import { ShoulderFlexionExercise } from '../src/exercises/shoulder-flexion-exercise.mjs';
+import { SessionRecorder } from '../src/sessions/session-recorder.mjs';
 import { analyzeReps, summarizeSession, RepTracker, summarizeRep, REP_PROFILES } from '../src/exercises/rep-analysis.mjs';
 
 function squatFrames({ seed = 1, lowVisReps = [] } = {}) {
@@ -21,6 +24,32 @@ function squatFrames({ seed = 1, lowVisReps = [] } = {}) {
     return { timeMs: f.timeMs, angles, landmarks: smooth, reps: state.reps };
   });
 }
+
+test('live and recorded shoulder reps measure the arm that earned the count', async () => {
+  const pairs = [[20, 20], [20, 95], [20, 150], [175, 150], [20, 150], [20, 100], [20, 20], [20, 20], [20, 20], [20, 20]];
+  for (const exercise of [new ShoulderAbductionExercise(), new ShoulderFlexionExercise()]) {
+    let state = exercise.createState();
+    const recorder = new SessionRecorder();
+    recorder.start({ exerciseId: exercise.id });
+    const tracker = new RepTracker();
+    tracker.reset(exercise.id);
+    for (const [i, [leftShoulder, rightShoulder]] of pairs.entries()) {
+      const timestampMs = recorder.startTimeMs + 100 * i;
+      const angles = { leftShoulder, rightShoulder };
+      state = exercise.update(state, { angles, timestampMs, trackingQuality: 'good' });
+      const frame = { timestampMs, angles, landmarks: Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5 })),
+        reps: state.reps, status: state.status, repSide: state.completedSide };
+      tracker.update(frame);
+      recorder.recordFrame(frame);
+    }
+    tracker.flush();
+    assert.equal(state.reps, 1);
+    assert.deepEqual(tracker.reps.map(r => [r.extremeAngle, r.romDeg, r.quality]), [[150, 130, 'ok']]);
+    const recorded = await recorder.stop();
+    assert.deepEqual(recorded.frames.filter(f => 'repSide' in f).map(f => f.repSide), ['right']);
+    assert.deepEqual(analyzeReps(recorded.frames, exercise.id).map(r => [r.extremeAngle, r.romDeg, r.quality]), [[150, 130, 'ok']]);
+  }
+});
 
 test('analyzeReps measures ROM and tempo of synthetic squats', () => {
   const reps = analyzeReps(squatFrames(), 'squat');

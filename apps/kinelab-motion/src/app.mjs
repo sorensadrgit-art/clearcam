@@ -689,7 +689,9 @@ function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trac
   });
   appState.exerciseState = nextState;
 
-  const finishedRep = repTracker.update({ angles, landmarks, timestampMs, reps: nextState.reps, status: nextState.status });
+  const finishedRep = repTracker.update({
+    angles, landmarks, timestampMs, reps: nextState.reps, status: nextState.status, repSide: nextState.completedSide,
+  });
   if (finishedRep) renderRepLog(finishedRep);
 
   // Sound cues on rep completion, depth target, or milestone
@@ -944,6 +946,7 @@ function processFrame(video, callNow, metadata) {
         timestampMs: now,
         phase: appState.exerciseState?.phase ?? 'tracking',
         status: appState.exerciseState?.status ?? 'active',
+        repSide: appState.exerciseState?.completedSide,
         reps: appState.exerciseState?.reps ?? 0,
       });
     }

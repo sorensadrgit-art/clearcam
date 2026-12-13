@@ -83,6 +83,7 @@ export class SessionRecorder {
     phase = 'tracking',
     status = 'active',
     reps = 0,
+    repSide = null,
   }) {
     if (!this.isRecording) return;
 
@@ -124,6 +125,7 @@ export class SessionRecorder {
       phase,
       status,
       reps,
+      ...(repSide === 'left' || repSide === 'right' ? { repSide } : {}),
     });
   }
 

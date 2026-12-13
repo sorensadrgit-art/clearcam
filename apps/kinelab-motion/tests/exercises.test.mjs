@@ -5,6 +5,7 @@ import { SquatExercise } from '../src/exercises/squat-exercise.mjs';
 import { SitToStandExercise } from '../src/exercises/sit-to-stand-exercise.mjs';
 import { LungeExercise } from '../src/exercises/lunge-exercise.mjs';
 import { ShoulderAbductionExercise } from '../src/exercises/shoulder-abduction-exercise.mjs';
+import { ShoulderFlexionExercise } from '../src/exercises/shoulder-flexion-exercise.mjs';
 import { SingleLegBalanceExercise } from '../src/exercises/balance-exercise.mjs';
 import { getJointAngles } from '../src/biomechanics/angle-calculations.mjs';
 
@@ -476,6 +477,33 @@ test('ShoulderAbductionExercise does not complete a legacy cycle without a recor
   });
   assert.equal(state.reps, 2);
 });
+
+for (const Exercise of [ShoulderAbductionExercise, ShoulderFlexionExercise]) {
+  test(`${Exercise.name} bridges a brief missing peak sample regardless of the other arm`, () => {
+    for (const missing of [{}, { leftShoulder: 20 }]) {
+      const state = feed(new Exercise(), [
+        [0, { leftShoulder: 20, rightShoulder: 20 }],
+        [100, { leftShoulder: 20, rightShoulder: 95 }],
+        [200, { leftShoulder: 20, rightShoulder: 160 }],
+        [300, missing],
+        [400, { leftShoulder: 20, rightShoulder: 160 }],
+        ...series(500, 7, { leftShoulder: 20, rightShoulder: 20 }),
+      ]);
+      assert.equal(state.reps, 1, JSON.stringify(missing));
+    }
+  });
+
+  test(`${Exercise.name} requires fresh peak evidence after full tracking loss`, () => {
+    const frames = peakFrameCount => [
+      [0, { rightShoulder: 20 }], [100, { rightShoulder: 95 }],
+      [200, { rightShoulder: 160 }], [300, {}, 'lost'],
+      ...series(400, peakFrameCount, { rightShoulder: 160 }),
+      ...series(800, 8, { rightShoulder: 20 }),
+    ];
+    assert.equal(feed(new Exercise({ sensitivity: 'strict' }), frames(2)).reps, 0);
+    assert.equal(feed(new Exercise({ sensitivity: 'strict' }), frames(3)).reps, 1);
+  });
+}
 
 // Reviewed finding A3: a single-leg hold credits only observed time after an observed two-foot start.
 function balancePose(leftAnkleY, rightAnkleY = 0.8) {
