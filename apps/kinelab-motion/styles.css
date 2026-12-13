@@ -574,7 +574,7 @@ a { color: inherit; text-decoration: none; }
 .movement-field { gap: 9px; }
 .movement-field select { min-height: 44px; background: #0b1622; font-size: 13px; color: #e8f8f3; }
 .workspace { grid-template-columns: minmax(0, 1fr) 342px; }
-.telemetry-panel { padding: 0; overflow: hidden; }
+.telemetry-panel { display: block; padding: 0; overflow: hidden; }
 .stage-controls { padding-top: 0; border-bottom: 0; }
 .stage-controls .btn { min-height: 44px; }
 .stage-controls .btn-primary { font-size: 13px; padding-inline: 18px; }
