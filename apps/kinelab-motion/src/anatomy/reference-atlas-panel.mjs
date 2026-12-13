@@ -156,9 +156,12 @@ export function mountReferenceAtlasPanel({ host, release, signal, origin, fetch,
   function selectField(label, id, choices) {
     const field = text(doc, 'label', null, 'reference-atlas__field');
     const select = text(doc, 'select');
+    const name = text(doc, 'span', label);
     select.id = `${prefix}-${id}`;
+    name.id = `${select.id}-label`;
     field.setAttribute('for', select.id);
-    field.append(text(doc, 'span', label), select);
+    select.setAttribute('aria-labelledby', name.id);
+    field.append(name, select);
     for (const [value, name] of choices) {
       const option = text(doc, 'option', name);
       option.value = value; select.append(option);

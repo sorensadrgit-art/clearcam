@@ -724,7 +724,7 @@ const candidate = {
           "assetId": "bp3d-left-humerus",
           "kind": "bone",
           "label": "Left humerus",
-          "description": "Left humerus in the left elbow reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA23131 / BP9191 / FJ3262.",
+          "description": "Left humerus. Use Show only selected to see this bone clearly, or turn on Muscles to explore nearby structures.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -732,7 +732,7 @@ const candidate = {
           "assetId": "bp3d-left-radius",
           "kind": "bone",
           "label": "Left radius",
-          "description": "Left radius in the left elbow reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA23465 / BP9059 / FJ3277.",
+          "description": "Left radius. Use Show only selected to see this bone clearly, or turn on Muscles to explore nearby structures.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -740,7 +740,7 @@ const candidate = {
           "assetId": "bp3d-left-ulna",
           "kind": "bone",
           "label": "Left ulna",
-          "description": "Left ulna in the left elbow reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA23468 / BP9070 / FJ3286.",
+          "description": "Left ulna. Use Show only selected to see this bone clearly, or turn on Muscles to explore nearby structures.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -748,7 +748,7 @@ const candidate = {
           "assetId": "bp3d-left-biceps-short-head",
           "kind": "muscle",
           "label": "Short head of left biceps brachii",
-          "description": "Short head of left biceps brachii in the left elbow reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA37685 / BP9153 / FJ1512M.",
+          "description": "Short head of left biceps brachii. Use the Bones layer to see its position in the elbow reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -756,7 +756,7 @@ const candidate = {
           "assetId": "bp3d-left-biceps-long-head",
           "kind": "muscle",
           "label": "Long head of left biceps brachii",
-          "description": "Long head of left biceps brachii in the left elbow reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA37687 / BP8816 / FJ1478M.",
+          "description": "Long head of left biceps brachii. Use the Bones layer to see its position in the elbow reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -764,7 +764,7 @@ const candidate = {
           "assetId": "bp3d-left-triceps-long-head",
           "kind": "muscle",
           "label": "Long head of left triceps brachii",
-          "description": "Long head of left triceps brachii in the left elbow reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA37700 / BP8344 / FJ1479M.",
+          "description": "Long head of left triceps brachii. Use the Bones layer to see its position in the elbow reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -772,7 +772,7 @@ const candidate = {
           "assetId": "bp3d-left-triceps-medial-head",
           "kind": "muscle",
           "label": "Medial head of left triceps brachii",
-          "description": "Medial head of left triceps brachii in the left elbow reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA37696 / BP8257 / FJ1480M.",
+          "description": "Medial head of left triceps brachii. Use the Bones layer to see its position in the elbow reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -780,7 +780,7 @@ const candidate = {
           "assetId": "bp3d-left-triceps-lateral-head",
           "kind": "muscle",
           "label": "Lateral head of left triceps brachii",
-          "description": "Lateral head of left triceps brachii in the left elbow reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA37698 / BP8525 / FJ1477M.",
+          "description": "Lateral head of left triceps brachii. Use the Bones layer to see its position in the elbow reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         }
       ]
@@ -818,7 +818,7 @@ const candidate = {
           "assetId": "bp3d-right-humerus",
           "kind": "bone",
           "label": "Right humerus",
-          "description": "Right humerus in the right elbow reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA23130 / BP9206 / FJ3368.",
+          "description": "Right humerus. Use Show only selected to see this bone clearly, or turn on Muscles to explore nearby structures.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -826,7 +826,7 @@ const candidate = {
           "assetId": "bp3d-right-radius",
           "kind": "bone",
           "label": "Right radius",
-          "description": "Right radius in the right elbow reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA23464 / BP8464 / FJ3349.",
+          "description": "Right radius. Use Show only selected to see this bone clearly, or turn on Muscles to explore nearby structures.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -834,7 +834,7 @@ const candidate = {
           "assetId": "bp3d-right-ulna",
           "kind": "bone",
           "label": "Right ulna",
-          "description": "Right ulna in the right elbow reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA23467 / BP8233 / FJ3391.",
+          "description": "Right ulna. Use Show only selected to see this bone clearly, or turn on Muscles to explore nearby structures.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -842,7 +842,7 @@ const candidate = {
           "assetId": "bp3d-right-biceps-short-head",
           "kind": "muscle",
           "label": "Short head of right biceps brachii",
-          "description": "Short head of right biceps brachii in the right elbow reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA37684 / BP5558 / FJ1512.",
+          "description": "Short head of right biceps brachii. Use the Bones layer to see its position in the elbow reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -850,7 +850,7 @@ const candidate = {
           "assetId": "bp3d-right-biceps-long-head",
           "kind": "muscle",
           "label": "Long head of right biceps brachii",
-          "description": "Long head of right biceps brachii in the right elbow reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA37686 / BP5566 / FJ1478.",
+          "description": "Long head of right biceps brachii. Use the Bones layer to see its position in the elbow reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -858,7 +858,7 @@ const candidate = {
           "assetId": "bp3d-right-triceps-long-head",
           "kind": "muscle",
           "label": "Long head of right triceps brachii",
-          "description": "Long head of right triceps brachii in the right elbow reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA37699 / BP5564 / FJ1479.",
+          "description": "Long head of right triceps brachii. Use the Bones layer to see its position in the elbow reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -866,7 +866,7 @@ const candidate = {
           "assetId": "bp3d-right-triceps-medial-head",
           "kind": "muscle",
           "label": "Medial head of right triceps brachii",
-          "description": "Medial head of right triceps brachii in the right elbow reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA37695 / BP5562 / FJ1480.",
+          "description": "Medial head of right triceps brachii. Use the Bones layer to see its position in the elbow reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -874,7 +874,7 @@ const candidate = {
           "assetId": "bp3d-right-triceps-lateral-head",
           "kind": "muscle",
           "label": "Lateral head of right triceps brachii",
-          "description": "Lateral head of right triceps brachii in the right elbow reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA37697 / BP5550 / FJ1477.",
+          "description": "Lateral head of right triceps brachii. Use the Bones layer to see its position in the elbow reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         }
       ]
@@ -912,7 +912,7 @@ const candidate = {
           "assetId": "bp3d-left-femur",
           "kind": "bone",
           "label": "Left femur",
-          "description": "Left femur in the left knee reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA24475 / BP9042 / FJ3259.",
+          "description": "Left femur. Use Show only selected to see this bone clearly, or turn on Muscles to explore nearby structures.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -920,7 +920,7 @@ const candidate = {
           "assetId": "bp3d-left-tibia",
           "kind": "bone",
           "label": "Left tibia",
-          "description": "Left tibia in the left knee reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA24478 / BP9202 / FJ3282.",
+          "description": "Left tibia. Use Show only selected to see this bone clearly, or turn on Muscles to explore nearby structures.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -928,7 +928,7 @@ const candidate = {
           "assetId": "bp3d-left-fibula",
           "kind": "bone",
           "label": "Left fibula",
-          "description": "Left fibula in the left knee reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA24481 / BP8251 / FJ3260.",
+          "description": "Left fibula. Use Show only selected to see this bone clearly, or turn on Muscles to explore nearby structures.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -936,7 +936,7 @@ const candidate = {
           "assetId": "bp3d-left-patella",
           "kind": "bone",
           "label": "Left patella",
-          "description": "Left patella in the left knee reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA24487 / BP8378 / FJ3275.",
+          "description": "Left patella. Use Show only selected to see this bone clearly, or turn on Muscles to explore nearby structures.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -944,7 +944,7 @@ const candidate = {
           "assetId": "bp3d-left-rectus-femoris",
           "kind": "muscle",
           "label": "Left rectus femoris",
-          "description": "Left rectus femoris in the left knee reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA38929 / BP8094 / FJ1433M.",
+          "description": "Left rectus femoris. Use the Bones layer to see its position in the knee reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -952,7 +952,7 @@ const candidate = {
           "assetId": "bp3d-left-vastus-lateralis",
           "kind": "muscle",
           "label": "Left vastus lateralis",
-          "description": "Left vastus lateralis in the left knee reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA38931 / BP8754 / FJ1442M.",
+          "description": "Left vastus lateralis. Use the Bones layer to see its position in the knee reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -960,7 +960,7 @@ const candidate = {
           "assetId": "bp3d-left-semitendinosus",
           "kind": "muscle",
           "label": "Left semitendinosus",
-          "description": "Left semitendinosus in the left knee reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA22359 / BP9066 / FJ1436M.",
+          "description": "Left semitendinosus. Use the Bones layer to see its position in the knee reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -968,7 +968,7 @@ const candidate = {
           "assetId": "bp3d-left-biceps-femoris-long-head",
           "kind": "muscle",
           "label": "Long head of left biceps femoris",
-          "description": "Long head of left biceps femoris in the left knee reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA45889 / BP8331 / FJ1395M.",
+          "description": "Long head of left biceps femoris. Use the Bones layer to see its position in the knee reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         }
       ]
@@ -1006,7 +1006,7 @@ const candidate = {
           "assetId": "bp3d-right-femur",
           "kind": "bone",
           "label": "Right femur",
-          "description": "Right femur in the right knee reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA24474 / BP8920 / FJ3365.",
+          "description": "Right femur. Use Show only selected to see this bone clearly, or turn on Muscles to explore nearby structures.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -1014,7 +1014,7 @@ const candidate = {
           "assetId": "bp3d-right-tibia",
           "kind": "bone",
           "label": "Right tibia",
-          "description": "Right tibia in the right knee reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA24477 / BP8031 / FJ3387.",
+          "description": "Right tibia. Use Show only selected to see this bone clearly, or turn on Muscles to explore nearby structures.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -1022,7 +1022,7 @@ const candidate = {
           "assetId": "bp3d-right-fibula",
           "kind": "bone",
           "label": "Right fibula",
-          "description": "Right fibula in the right knee reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA24480 / BP8009 / FJ3366.",
+          "description": "Right fibula. Use Show only selected to see this bone clearly, or turn on Muscles to explore nearby structures.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -1030,7 +1030,7 @@ const candidate = {
           "assetId": "bp3d-right-patella",
           "kind": "bone",
           "label": "Right patella",
-          "description": "Right patella in the right knee reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA24486 / BP8390 / FJ3381.",
+          "description": "Right patella. Use Show only selected to see this bone clearly, or turn on Muscles to explore nearby structures.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -1038,7 +1038,7 @@ const candidate = {
           "assetId": "bp3d-right-rectus-femoris",
           "kind": "muscle",
           "label": "Right rectus femoris",
-          "description": "Right rectus femoris in the right knee reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA38928 / BP5598 / FJ1433.",
+          "description": "Right rectus femoris. Use the Bones layer to see its position in the knee reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -1046,7 +1046,7 @@ const candidate = {
           "assetId": "bp3d-right-vastus-lateralis",
           "kind": "muscle",
           "label": "Right vastus lateralis",
-          "description": "Right vastus lateralis in the right knee reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA38930 / BP5602 / FJ1442.",
+          "description": "Right vastus lateralis. Use the Bones layer to see its position in the knee reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -1054,7 +1054,7 @@ const candidate = {
           "assetId": "bp3d-right-semitendinosus",
           "kind": "muscle",
           "label": "Right semitendinosus",
-          "description": "Right semitendinosus in the right knee reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA22358 / BP4991 / FJ1436.",
+          "description": "Right semitendinosus. Use the Bones layer to see its position in the knee reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         },
         {
@@ -1062,7 +1062,7 @@ const candidate = {
           "assetId": "bp3d-right-biceps-femoris-long-head",
           "kind": "muscle",
           "label": "Long head of right biceps femoris",
-          "description": "Long head of right biceps femoris in the right knee reference. Its shape and location are generic source anatomy; muscle display does not measure activation. Source identifiers: FMA45888 / BP5575 / FJ1395.",
+          "description": "Long head of right biceps femoris. Use the Bones layer to see its position in the knee reference. This static view does not measure muscle activity.",
           "sourceUrl": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html"
         }
       ]

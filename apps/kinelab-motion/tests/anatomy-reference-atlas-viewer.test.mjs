@@ -215,6 +215,33 @@ test('region changes dispose the old scene and stale selection handlers cannot a
   panel.dispose();
 });
 
+test('joint and side selectors have unique short label targets that remain stable when choices change', async () => {
+  const fx = panelFixture();
+  const panel = mountReferenceAtlasPanel({ host: fx.host, release: release(), createScene: fx.createScene });
+  await panel.ready;
+  const controls = new Map();
+  const labels = new Set();
+  for (const select of all(fx.host).filter(node => node.localName === 'select')) {
+    const labelId = select.getAttribute('aria-labelledby');
+    const targets = all(fx.host).filter(node => node.id === labelId);
+    assert.equal(targets.length, 1, 'each select must name exactly one visible label');
+    const label = targets[0];
+    assert.equal(label.localName, 'span');
+    assert.equal(label.children.length, 0, 'option text must not enter the accessible name');
+    assert.equal(select.parentNode.getAttribute('for'), select.id);
+    assert.ok(!labels.has(labelId), 'the joint and side labels must have distinct identities');
+    labels.add(labelId); controls.set(label.textContent, select);
+  }
+  assert.deepEqual([...controls.keys()], ['Joint', 'Side']);
+  controls.get('Joint').value = 'knee'; event(controls.get('Joint'), 'change'); await turn();
+  controls.get('Side').value = 'right'; event(controls.get('Side'), 'change'); await turn();
+  assert.equal(fx.instances.at(-1).options.region.id, 'right-knee');
+  for (const [name, select] of controls) {
+    assert.equal(all(fx.host).find(node => node.id === select.getAttribute('aria-labelledby')).textContent, name);
+  }
+  panel.dispose();
+});
+
 test('download/render failure keeps readable references and abort during acquisition disposes late resources', async () => {
   const fx = panelFixture();
   const failed = mountReferenceAtlasPanel({ host: fx.host, release: release(), createScene: async () => null });
