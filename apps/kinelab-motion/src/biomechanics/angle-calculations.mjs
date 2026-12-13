@@ -87,7 +87,8 @@ export function reliable3D(point, minVisibility = 0.55) {
     point &&
     Number.isFinite(point.x) &&
     Number.isFinite(point.y) &&
-    Number.isFinite(point.z ?? 0) &&
+    // Depth must be observed: a missing z is not zero depth, so no 3D measurement is made from it.
+    Number.isFinite(point.z) &&
     (point.visibility === undefined || point.visibility >= minVisibility) &&
     (point.presence === undefined || point.presence >= minVisibility)
   );
@@ -104,11 +105,11 @@ export function angle3DAt(a, b, c, minVisibility = 0.55) {
 
   const ux = a.x - b.x;
   const uy = a.y - b.y;
-  const uz = (a.z ?? 0) - (b.z ?? 0);
+  const uz = a.z - b.z;
 
   const vx = c.x - b.x;
   const vy = c.y - b.y;
-  const vz = (c.z ?? 0) - (b.z ?? 0);
+  const vz = c.z - b.z;
 
   const magU = Math.hypot(ux, uy, uz);
   const magV = Math.hypot(vx, vy, vz);
@@ -180,11 +181,11 @@ export function calculateTrunkAngle3D(worldLandmarks, threshold = 0.55) {
 
   const midShoulderX = (ls.x + rs.x) / 2;
   const midShoulderY = (ls.y + rs.y) / 2;
-  const midShoulderZ = ((ls.z ?? 0) + (rs.z ?? 0)) / 2;
+  const midShoulderZ = (ls.z + rs.z) / 2;
 
   const midHipX = (lh.x + rh.x) / 2;
   const midHipY = (lh.y + rh.y) / 2;
-  const midHipZ = ((lh.z ?? 0) + (rh.z ?? 0)) / 2;
+  const midHipZ = (lh.z + rh.z) / 2;
 
   const dx = midShoulderX - midHipX;
   const dy = midShoulderY - midHipY; // pointing up is negative y in metric coordinates
@@ -236,7 +237,7 @@ export function calculateShankAngle3D(worldLandmarks, side = 'left', threshold =
 
   const dx = ankle.x - knee.x;
   const dy = ankle.y - knee.y; // downward is +Y in metric landmarks
-  const dz = (ankle.z ?? 0) - (knee.z ?? 0);
+  const dz = ankle.z - knee.z;
   const len = Math.hypot(dx, dy, dz);
   if (len < 1e-4) return null;
 

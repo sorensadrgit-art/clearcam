@@ -86,6 +86,7 @@ export class SessionRecorder {
     reps = 0,
     repSide = null,
     repStartMs,
+    rejected = false,
   }) {
     if (!this.isRecording) return;
 
@@ -97,7 +98,8 @@ export class SessionRecorder {
         return [
           Math.round(p.x * 10000) / 10000,
           Math.round(p.y * 10000) / 10000,
-          Math.round((p.z ?? 0) * 10000) / 10000,
+          // Depth the model did not report stays null; it is never recorded as zero.
+          Number.isFinite(p.z) ? Math.round(p.z * 10000) / 10000 : null,
           // Same quantized min(visibility, presence) the live gate uses.
           landmarkConfidence(p),
         ];
@@ -131,6 +133,8 @@ export class SessionRecorder {
       phase,
       status,
       reps,
+      // Present only on frames the measurement gate held out of rep counts and summaries.
+      ...(rejected ? { rejected: 1 } : {}),
       ...(repSide === 'left' || repSide === 'right' ? {
         repSide,
         ...(repStartMs !== undefined ? { repStartFrame: startFrame >= 0 ? startFrame : null } : {}),

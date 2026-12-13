@@ -10,9 +10,10 @@
 import { JOINTS } from './landmark-indices.mjs';
 
 function lateralYaw(a, b) {
-  if (!a || !b) return null;
+  // Without observed depth the view cannot be estimated; zero depth would read as frontal.
+  if (!a || !b || !Number.isFinite(a.z) || !Number.isFinite(b.z)) return null;
   const dx = b.x - a.x;
-  const dz = (b.z ?? 0) - (a.z ?? 0);
+  const dz = b.z - a.z;
   const len = Math.hypot(dx, dz);
   if (len < 0.05) return null;
   // Lateral axis along depth (dz) => side view (yaw 0); along x => frontal (yaw 90).

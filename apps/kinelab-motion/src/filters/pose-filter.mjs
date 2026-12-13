@@ -116,7 +116,7 @@ export class PoseFilter {
       filtered[i] = {
         x: smoothed.x,
         y: smoothed.y,
-        z: raw.z ?? 0,
+        z: Number.isFinite(raw.z) ? raw.z : null, // unavailable depth stays unavailable
         visibility: vis,
         presence: pres,
         isFiltered: true,

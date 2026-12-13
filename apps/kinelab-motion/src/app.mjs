@@ -53,6 +53,13 @@ import { compareSessions } from './sessions/session-compare.mjs';
 import { defaultAudioSynthesizer } from './integrations/audio-cues.mjs';
 import { defaultVideoStore } from './sessions/video-store.mjs';
 import { readAnatomySurfaceAuthorization } from './anatomy/preview-gate.mjs';
+import { anatomyLockReason, isAnatomyCapabilityAvailable, resolveAnatomyCapabilities, ANATOMY_CAPABILITIES } from './anatomy/capability-gate.mjs';
+import { PrecisionEngine } from './precision/precision-engine.mjs';
+import { assessImageQuality } from './precision/image-quality.mjs';
+import { enhanceFrame } from './precision/image-enhance.mjs';
+import { CalibrationCheck } from './precision/calibration-check.mjs';
+import { measurementKind } from './precision/measurement-gate.mjs';
+import { buildConstraintLadder, acquireCamera, tuneTrack, describeCapture, CadenceMeter } from './tracking/camera-acquisition.mjs';
 
 const el = id => document.getElementById(id);
 
@@ -192,6 +199,26 @@ const nodes = {
   importBundleFile: el('import-bundle-file'),
   importBundleSettings: el('import-bundle-settings'),
   continuityStatus: el('continuity-status'),
+
+  // Measurement quality & setup check
+  precisionMode: el('precision-mode'),
+  precisionModeNote: el('precision-mode-note'),
+  qualityLevel: el('quality-level'),
+  qualityLighting: el('quality-lighting'),
+  qualityCamera: el('quality-camera'),
+  qualityModel: el('quality-model'),
+  qualityKind: el('quality-kind'),
+  qualityFrames: el('quality-frames'),
+  qualityNote: el('quality-note'),
+  calibrationBtn: el('calibration-button'),
+  calibrationDialog: el('calibration-dialog'),
+  calibrationClose: el('calibration-close'),
+  calibrationRetry: el('calibration-retry'),
+  calibrationTitle: el('calibration-title'),
+  calibrationCountdown: el('calibration-countdown'),
+  calibrationStatus: el('calibration-status'),
+  calibrationList: el('calibration-list'),
+  anatomyLockNote: el('anatomy-lock-note'),
 };
 
 // Subsystem Instances
@@ -208,6 +235,9 @@ const perf = new PerformanceMonitor();
 const adaptive = new AdaptiveController();
 const runner = new MediaPipeRunner();
 const deviceLevel = new DeviceLevel();
+// Decides per frame whether the pose counts as a measurement (precision/precision-engine.mjs).
+const precision = new PrecisionEngine(settings.get().tracking.precisionMode);
+const cadence = new CadenceMeter();
 // A/B switch for the inference input: ?input=direct feeds the <video> straight to the GPU
 // delegate (no 2D-canvas downscale); compare the E2E figure in the HUD against the default.
 {
@@ -253,6 +283,15 @@ const appState = {
   frameSampler: null, // FrameSampler: inference cap on camera cadence (set in startCamera)
   lastFrameTime: -Infinity, // MediaPipe VIDEO timestamps must strictly increase, across sessions too
   pendingOverlay: null, // { timeMs, clock } of the newest landmarks not yet drawn
+  capture: null, // describeCapture(): what the camera actually delivers
+  captureFellBack: false, // the camera refused the requested size outright
+  modelNote: '', // why the running model differs from the one asked for
+  enhancerArm: 'none', // enhancement currently installed on the runner
+  lastQualityAt: -Infinity,
+  lastBounds: null,
+  calibration: null, // { check, startedAt } while a setup check is running
+  lastNoteAt: -Infinity,
+  lastHeldAt: -Infinity,
 };
 
 /** Overlay extrapolation cap; prediction is reliable only over short horizons. */
@@ -264,6 +303,199 @@ const normalizeExerciseId = id => String(id || '').replace(/-/g, '_');
 const UI_INTERVAL_MS = 80; // ~12 Hz is plenty for numbers; avoids rebuilding DOM at inference rate
 
 let lastSubjectAt = -Infinity;
+
+const QUALITY_SAMPLE_MS = 500;
+const QUALITY_SAMPLE_WIDTH = 320;
+let qualityCanvas = null;
+let qualityCtx = null;
+
+/** Judges lighting on a small private copy of the frame. The copy is never shown, recorded or sent. */
+function sampleImageQuality(video, bounds) {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh) return;
+  const w = Math.min(QUALITY_SAMPLE_WIDTH, vw);
+  const h = Math.max(8, Math.round(w * vh / vw));
+  try {
+    if (!qualityCanvas) {
+      qualityCanvas = document.createElement('canvas');
+      qualityCtx = qualityCanvas.getContext('2d', { willReadFrequently: true });
+    }
+    if (qualityCanvas.width !== w || qualityCanvas.height !== h) {
+      qualityCanvas.width = w;
+      qualityCanvas.height = h;
+    }
+    qualityCtx.drawImage(video, 0, 0, w, h);
+    precision.noteImageQuality(assessImageQuality(qualityCtx.getImageData(0, 0, w, h).data, w, h, { subjectBox: bounds }));
+  } catch {
+    // Lighting stays "not checked"; tracking does not depend on it.
+  }
+}
+
+/** Installs the enhancement the engine asks for on the inference copy (Low Light mode only). */
+function syncEnhancer() {
+  const arm = precision.enhancementArm;
+  if (arm === appState.enhancerArm) return;
+  appState.enhancerArm = arm;
+  runner.setEnhancer(arm === 'none' ? null : (image) => {
+    enhanceFrame(image.data, image.width, image.height, arm, precision.imageQuality?.meanLuma ?? 128);
+  });
+}
+
+/** The starting model depends on the mode, so a live session restarts once per mode change. */
+function queueModeRestart() {
+  if (!appState.active || appState.modeRestartQueued) return;
+  appState.modeRestartQueued = true;
+  queueMicrotask(() => {
+    appState.modeRestartQueued = false;
+    if (!appState.active) return;
+    announce(`Measurement mode changed to ${precision.profile.label}. Restarting camera…`);
+    stopCamera();
+    startCamera();
+  });
+}
+
+/** Applies the saved measurement mode to the engine, the runner and the performance controller. */
+function applyPrecisionMode() {
+  const profile = precision.setMode(settings.get().tracking.precisionMode);
+  precision.setMovement({ upperBody: SHOULDER_EXERCISES.has(normalizeExerciseId(settings.get().exercise.activeExercise)) });
+  runner.setMinSubjectPx(profile.minSubjectPx);
+  adaptive.configure(profile.controller);
+  appState.enhancerArm = 'none';
+  runner.setEnhancer(null);
+  if (nodes.precisionMode) nodes.precisionMode.value = precision.mode;
+  if (nodes.precisionModeNote) nodes.precisionModeNote.textContent = `${profile.label}: ${profile.description} Changing the mode restarts the camera.`;
+}
+
+const setText = (node, text) => {
+  if (node && node.textContent !== text) node.textContent = text;
+};
+const LIGHTING_TEXT = { good: 'Good', fair: 'Usable', poor: 'Poor', unknown: 'Not checked' };
+const ENHANCEMENT_TEXT = {
+  off: '', waiting: '', testing: ' · testing enhancement',
+  on: ' · enhancement on (model confidence improved)', 'not-helpful': ' · enhancement tested, no gain, off',
+};
+
+/** What kind of quantity the displayed angles are: planar, estimated 3D, or a blend of both. */
+function angleKindLabel(mode, view) {
+  // Only knee and hip angles are ever taken from the image plane in auto mode; shoulder and
+  // elbow angles always come from estimated depth (biomechanics/view-orientation.mjs).
+  const planarCapable = ['Knee', 'Hip'].includes(repTracker.profile?.joint ?? 'Knee');
+  const w = mode === 'auto' && !planarCapable ? 0 : view?.sagittal2DWeight;
+  const source = mode === 'auto' ? (!Number.isFinite(w) ? null : w >= 0.99 ? '2d' : w <= 0.01 ? '3d' : 'blend') : mode;
+  return measurementKind(source)?.label ?? '—';
+}
+
+/** Panel and setup-check rendering must never stop the camera: a failure here is not an inference failure. */
+function safeUi(fn) {
+  try { fn(); } catch (error) { console.warn('Quality UI update failed:', error); }
+}
+
+/** Compact live panel: categories and reasons in words. Nothing here is an accuracy figure. */
+function renderQualityPanel(mode = settings.get().tracking.angleDimension, view = appState.lastView) {
+  if (!nodes.qualityLevel) return;
+  if (!appState.active) {
+    nodes.qualityLevel.dataset.level = 'waiting';
+    setText(nodes.qualityLevel, 'Camera off');
+    setText(nodes.qualityLighting, 'Not checked');
+    setText(nodes.qualityCamera, 'Not started');
+    setText(nodes.qualityModel, 'Not loaded');
+    setText(nodes.qualityKind, '—');
+    setText(nodes.qualityFrames, '—');
+    setText(nodes.qualityNote, '');
+    appState.lastNoteAt = -Infinity;
+    nodes.angleList.classList.remove('not-measuring');
+    return;
+  }
+  const s = precision.status();
+  nodes.qualityLevel.dataset.level = s.level;
+  setText(nodes.qualityLevel, s.levelText);
+  setText(nodes.qualityLighting, LIGHTING_TEXT[s.lighting] + ENHANCEMENT_TEXT[s.enhancement]);
+  const fps = cadence.fps ?? appState.capture?.reportedFrameRate;
+  setText(nodes.qualityCamera, `${appState.capture?.note ?? 'Camera size unknown'}${fps ? ` · ${Math.round(fps)} fps` : ''}` +
+    (appState.captureFellBack ? ' · camera refused the requested size' : ''));
+  setText(nodes.qualityModel, `${(runner.activeModel ?? '—').toUpperCase()}${appState.modelNote ? ` · ${appState.modelNote}` : ''}`);
+  setText(nodes.qualityKind, s.level === 'waiting' ? '—' : angleKindLabel(mode, view));
+  const used = s.framesMeasured === null ? null : Math.round(s.framesMeasured * s.frames);
+  setText(nodes.qualityFrames, used === null ? '—' : `${used.toLocaleString()} of ${s.frames.toLocaleString()}`);
+  const note = s.level === 'good' && !s.reason
+    ? (s.lighting === 'good' ? '' : s.lightingGuidance ?? '')
+    : [s.reason ? `Not counted right now: ${s.reason.toLowerCase()}.` : '', s.lightingGuidance ?? ''].filter(Boolean).join(' ');
+  // A reason can flip frame to frame; hold each one long enough to read and to be announced once.
+  const nowMs = performance.now();
+  if (note !== nodes.qualityNote.textContent && nowMs - appState.lastNoteAt >= NOTE_HOLD_MS) {
+    appState.lastNoteAt = nowMs;
+    setText(nodes.qualityNote, note);
+  }
+}
+const NOTE_HOLD_MS = 2000;
+
+const CALIBRATION_LEAD_MS = 5000;
+const CALIBRATION_SAMPLE_MS = 3000;
+const CALIBRATION_STATE_TEXT = { pass: 'OK', adjust: 'Adjust', unknown: 'Not checked' };
+
+function startCalibration() {
+  if (!nodes.calibrationDialog) return;
+  if (!appState.active) { announce('Start the camera to check your setup.'); return; }
+  appState.calibration = {
+    startedAt: performance.now(),
+    check: new CalibrationCheck({
+      recommendedView: appState.activeExerciseInstance?.recommendedCamera ?? 'any',
+      minSubjectPx: precision.profile.minSubjectPx,
+      threshold: settings.get().tracking.confidenceThreshold,
+    }),
+  };
+  // The camera view stays visible while the person walks into position: the countdown is drawn
+  // over the video and the results dialog opens only once the check has finished.
+  if (nodes.calibrationDialog.open) nodes.calibrationDialog.close();
+  announce(`Setup check: get into your starting position and stand still. Checking in ${CALIBRATION_LEAD_MS / 1000} seconds.`);
+}
+
+function showCalibrationCountdown(text) {
+  if (!nodes.calibrationCountdown) return;
+  nodes.calibrationCountdown.hidden = !text;
+  setText(nodes.calibrationCountdown, text);
+}
+
+function renderCalibration(result) {
+  nodes.calibrationList.replaceChildren(...result.items.map((item) => {
+    const li = document.createElement('li');
+    li.dataset.status = item.status;
+    const state = document.createElement('span');
+    state.className = 'cal-state';
+    state.textContent = CALIBRATION_STATE_TEXT[item.status] ?? item.status;
+    const body = document.createElement('span');
+    const label = document.createElement('strong');
+    label.textContent = item.label;
+    body.append(label, item.guidance);
+    li.append(state, body);
+    return li;
+  }));
+  const adjust = result.items.filter(i => i.status === 'adjust').map(i => i.label);
+  setText(nodes.calibrationStatus, result.ready
+    ? 'No setup problems found. Items marked "Not checked" could not be assessed on this device.'
+    : `Change the items marked "Adjust" (${adjust.join(', ')}), then check again.`);
+  showCalibrationCountdown('');
+  nodes.calibrationDialog.showModal();
+  nodes.calibrationTitle?.focus();
+}
+
+/** Advances a running setup check with this frame; a no-op otherwise. */
+function feedCalibration(sample, callNow) {
+  const cal = appState.calibration;
+  if (!cal) return;
+  const elapsed = callNow - cal.startedAt;
+  if (elapsed < CALIBRATION_LEAD_MS) {
+    showCalibrationCountdown(String(Math.ceil((CALIBRATION_LEAD_MS - elapsed) / 1000)));
+  } else if (elapsed < CALIBRATION_LEAD_MS + CALIBRATION_SAMPLE_MS) {
+    if (!cal.sampling) { cal.sampling = true; announce('Checking. Hold still.'); }
+    showCalibrationCountdown('Hold still');
+    cal.check.add(sample);
+  } else {
+    appState.calibration = null;
+    renderCalibration(cal.check.result());
+  }
+}
 
 function updateAutoFrame(bounds, now, video) {
   const mirrored = video.style.transform === 'scaleX(-1)';
@@ -647,6 +879,7 @@ function renderRepLog(rep) {
 function switchExercise(exerciseId) {
   const cfg = settings.update({ exercise: { activeExercise: exerciseId } });
   resetRepLog(exerciseId);
+  precision.setMovement({ upperBody: SHOULDER_EXERCISES.has(normalizeExerciseId(exerciseId)), free: normalizeExerciseId(exerciseId) === 'free' });
   if (nodes.analysisMode.value !== exerciseId) nodes.analysisMode.value = exerciseId;
 
   if (exerciseId === 'free') {
@@ -675,10 +908,20 @@ function switchExercise(exerciseId) {
   }
 }
 
-function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trackingQuality) {
+function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trackingQuality, held = false, rejected = false) {
   if (!appState.activeExerciseInstance) return;
 
   const prevState = appState.exerciseState;
+  if (held) {
+    // Not a measurement (precision gate): the movement in progress is neither advanced nor
+    // ended by this frame, and the frame is marked so rep depth, ROM and tempo leave it out.
+    const settled = repTracker.update({
+      angles, landmarks, timestampMs, reps: prevState?.reps ?? 0, status: prevState?.status,
+      repSide: prevState?.completedSide, repStartMs: prevState?.completedStartMs, rejected: true,
+    });
+    if (settled) renderRepLog(settled);
+    return;
+  }
   const nextState = appState.activeExerciseInstance.update(prevState, {
     landmarks,
     angles,
@@ -691,7 +934,7 @@ function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trac
 
   const finishedRep = repTracker.update({
     angles, landmarks, timestampMs, reps: nextState.reps, status: nextState.status, repSide: nextState.completedSide,
-    repStartMs: nextState.completedStartMs,
+    repStartMs: nextState.completedStartMs, rejected,
   });
   if (finishedRep) renderRepLog(finishedRep);
 
@@ -802,6 +1045,7 @@ function onVideoFrame(token, metadata) {
   perf.recordDroppedFrame(missedFrames(appState.lastPresentedFrames, metadata?.presentedFrames));
   appState.lastPresentedFrames = metadata?.presentedFrames ?? null;
   const now = performance.now();
+  cadence.sample(metadata?.presentedFrames, now);
   // Cap on the camera's own cadence (60 fps cameras: every other frame), not callback spacing.
   if (!appState.frameSampler.due(metadata, selectFrameTime(now, metadata).timeMs)) return;
   processFrame(video, now, metadata);
@@ -830,11 +1074,19 @@ function processFrame(video, callNow, metadata) {
     attempt = { attemptId: ++tap.attemptId, clock: frame.clock, detectMs: null, landmarksMs: null,
       poseDetected: false, coreFrame: false, usableCore: false, tracking: null };
   }
+  if (callNow - appState.lastQualityAt >= QUALITY_SAMPLE_MS) {
+    appState.lastQualityAt = callNow;
+    sampleImageQuality(video, appState.lastBounds);
+  }
+  syncEnhancer();
+  const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 1;
   const tStart = perf.startInference();
   let smoothedLandmarks, constrainedWorldLandmarks, quality;
   try {
     const rawResult = runner.detectForVideo(video, now);
     perf.endInference(tStart);
+    // Integrity checks run on the raw model output; smoothing would hide swaps and jumps.
+    precision.validate(rawResult.landmarks, now, cfg.tracking.confidenceThreshold, aspect, perf.lastLatencyMs);
     const landmarksMs = performance.now() - now;
     perf.recordPipelineLatency('landmarks', landmarksMs, frame.clock);
     if (attempt) {
@@ -862,10 +1114,14 @@ function processFrame(video, callNow, metadata) {
     // Adaptive Performance Check
     adaptive.autoFallbackEnabled = cfg.tracking.autoFallback;
     // Don't let evaluate() consume its one-shot fallback while this session's switch is loading.
-    if (appState.fallbackSessionToken !== appState.sessionToken) {
-      const adaptEval = adaptive.evaluate(metrics);
+    // While enhancement arms are being compared their CPU cost is part of the measured latency;
+    // that must not be read as the model being too slow for the device.
+    if (appState.fallbackSessionToken !== appState.sessionToken && precision.enhancementState !== 'testing') {
+      const adaptEval = adaptive.evaluate(metrics, callNow);
       if (adaptEval.shouldFallback) {
         switchToFallbackModel(adaptEval.reason, adaptEval.nextModel);
+      } else if (adaptEval.shouldUpgrade) {
+        switchToFallbackModel(adaptEval.reason, adaptEval.nextModel, 'up');
       }
     }
 
@@ -875,6 +1131,7 @@ function processFrame(video, callNow, metadata) {
 
     const bounds = subjectBounds(smoothedLandmarks, cfg.tracking.confidenceThreshold);
     runner.setSubjectExtent(bounds ? bounds.bottom - bounds.top : null);
+    appState.lastBounds = bounds;
     updateAutoFrame(rawResult.landmarks ? bounds : null, now, video);
 
     // 3D world landmarks: temporal smoothing (depth is the noisiest axis), then
@@ -899,7 +1156,7 @@ function processFrame(video, callNow, metadata) {
       recommendedView: appState.activeExerciseInstance?.recommendedCamera,
       tilt: cfg.tracking.levelGuidance ? tilt : null,
       setupGuidance: cfg.tracking.levelGuidance,
-      aspect: video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 1,
+      aspect,
     });
     appState.lastFraming = framing;
 
@@ -919,6 +1176,23 @@ function processFrame(video, callNow, metadata) {
     });
     const use3DSegments = mode === '3d' || (mode === 'auto' && view.sagittal2DWeight < 0.5);
 
+    // Is this frame a measurement? A brief failure is held out of counting; a sustained one
+    // (or no person) ends the movement in progress, exactly like tracking loss.
+    const primary = repTracker.profile?.joint;
+    // Brief failures are skipped (held). A failure that outlasts the hold, and every failure
+    // during a timed balance hold, goes to the exercise exactly as it did before this gate
+    // existed, so the exercise's own partial-tracking rules decide; the frame is still marked
+    // rejected. Only a missing person is reported as tracking loss.
+    const timed = normalizeExerciseId(cfg.exercise.activeExercise) === 'single_leg_balance';
+    const verdict = precision.judge({
+      timeMs: now,
+      measurementAvailable: !primary || Number.isFinite(angles[`left${primary}`]) || Number.isFinite(angles[`right${primary}`]),
+    });
+    safeUi(() => feedCalibration({
+      landmarks: rawResult.landmarks, timeMs: now, width: video.videoWidth, height: video.videoHeight,
+      yawDeg: view.yawDeg, tilt, imageQuality: precision.imageQuality,
+    }, callNow));
+
     // Supply target pose to 60/120 FPS interpolator (null clears it when the person leaves frame)
     interpolator.setTarget(smoothedLandmarks, now);
     appState.pendingOverlay = smoothedLandmarks ? { timeMs: now, clock: frame.clock } : null;
@@ -930,8 +1204,13 @@ function processFrame(video, callNow, metadata) {
       renderSymmetry(angles);
       updateTrackingHUD(quality, framing);
       if (mode === 'auto') updateAngleDimUI('auto', view);
+      safeUi(() => renderQualityPanel(mode, view));
+      // Dim at once when a frame is held out; undim only after a steady second, so it cannot flicker.
+      if (!verdict.usable) appState.lastHeldAt = callNow;
+      nodes.angleList.classList.toggle('not-measuring', callNow - appState.lastHeldAt < 1000);
     }
-    handleExerciseFrame(smoothedLandmarks, angles, video.videoWidth, video.videoHeight, now, quality);
+    handleExerciseFrame(smoothedLandmarks, angles, video.videoWidth, video.videoHeight, now,
+      verdict.lost ? 'lost' : quality, !verdict.usable && !verdict.sustained && !verdict.lost && !timed, !verdict.usable);
     if (attempt) {
       attempt.coreFrame = true;
       // This development diagnostic is not the T01 same-side coverage gate.
@@ -950,6 +1229,7 @@ function processFrame(video, callNow, metadata) {
         repSide: appState.exerciseState?.completedSide,
         repStartMs: appState.exerciseState?.completedStartMs,
         reps: appState.exerciseState?.reps ?? 0,
+        rejected: !verdict.usable,
       });
     }
   } catch (error) {
@@ -979,24 +1259,40 @@ function processFrame(video, callNow, metadata) {
   }
 }
 
-function switchToFallbackModel(reason, nextModel = 'full') {
+/** Live model switch: 'down' to a faster model, or 'up' back to the one this session stepped down from. */
+function switchToFallbackModel(reason, nextModel = 'full', direction = 'down') {
   const token = appState.sessionToken;
   if (appState.fallbackSessionToken === token) return;
   appState.fallbackSessionToken = token;
+  precision.restartEnhancementTrial();
   const label = nextModel.charAt(0).toUpperCase() + nextModel.slice(1);
-  announce(`Performance notice: ${reason} Switching to ${label} model for responsiveness.`);
+  const from = runner.activeModel;
+  announce(direction === 'up'
+    ? `Performance notice: ${reason} Returning to ${label} model for accuracy.`
+    : `Performance notice: ${reason} Switching to ${label} model for responsiveness.`);
   // The current landmarker keeps running until the faster model is ready, then is replaced.
   runner.initialize(nextModel, () => {})
     .then(result => {
       // The runner discards a stale load itself; also ignore results from an older camera session.
       if (result?.stale || token !== appState.sessionToken) return;
-      adaptive.setCurrentModel(runner.activeModel);
+      adaptive.noteSwitch(runner.activeModel, performance.now());
       perf.resetInferenceStats(); // measure the new model on its own samples
+      nodes.modelName.textContent = runner.activeModel.toUpperCase();
+      if (direction === 'up' && runner.activeModel === from) {
+        adaptive.pin(); // the heavier model did not load; do not keep trying this session
+        return;
+      }
+      if (direction === 'up') {
+        // The saved preference is left alone: this is a per-session recovery, not a new choice.
+        appState.modelNote = `returned from ${String(from).toUpperCase()} (device has headroom)`;
+        announce(`Returned to ${runner.activeModel.toUpperCase()} model for accuracy.`);
+        return;
+      }
       // An Auto preference stays Auto; the HUD shows the model actually running.
       const saved = modelPreferenceAfterFallback(settings.get().tracking.model, runner.activeModel);
       settings.update({ tracking: { model: saved } });
       nodes.modelChoice.value = saved;
-      nodes.modelName.textContent = runner.activeModel.toUpperCase();
+      appState.modelNote = `stepped down from ${String(from).toUpperCase()} (device too slow for it)`;
       announce(`Switched to ${runner.activeModel.toUpperCase()} model for responsiveness.`);
     })
     .catch(error => {
@@ -1014,6 +1310,7 @@ function setLiveUI(isLive) {
   nodes.flipBtn.disabled = !isLive;
   nodes.recordBtn.disabled = !isLive;
   nodes.modelChoice.disabled = isLive || appState.starting;
+  nodes.calibrationBtn?.setAttribute('aria-disabled', String(!isLive));
   nodes.captureLabel.classList.toggle('is-live', isLive);
   nodes.captureLabel.lastElementChild.textContent = isLive ? 'LIVE' : (appState.starting ? 'STARTING' : 'OFFLINE');
   nodes.empty.hidden = isLive;
@@ -1107,9 +1404,26 @@ function stopCamera() {
   appState.lastVideoTime = -1;
   appState.lastInferenceAt = -Infinity;
   appState.fallbackSessionToken = null;
+  precision.reset();
+  cadence.reset();
+  runner.setEnhancer(null);
+  appState.enhancerArm = 'none';
+  appState.capture = null;
+  appState.captureFellBack = false;
+  appState.modelNote = '';
+  appState.lastQualityAt = -Infinity;
+  appState.lastBounds = null;
+  if (appState.calibration) {
+    appState.calibration = null;
+    setText(nodes.calibrationStatus, 'Camera stopped before the check finished.');
+  }
+  showCalibrationCountdown('');
+  if (nodes.calibrationDialog?.open) nodes.calibrationDialog.close();
+  if (qualityCanvas) qualityCanvas.width = 0; // drop the last sampled frame
 
   clearMetricsUI();
   setLiveUI(false);
+  renderQualityPanel();
 }
 
 async function startCamera() {
@@ -1135,30 +1449,21 @@ async function startCamera() {
   announce('Requesting camera permission…');
 
   const cfg = settings.get();
-  const resolutionMap = {
-    '480p': { width: { ideal: 640 }, height: { ideal: 480 } },
-    '720p': { width: { ideal: 1280 }, height: { ideal: 720 } },
-    '1080p': { width: { ideal: 1920 }, height: { ideal: 1080 } },
-  };
-  const res = resolutionMap[cfg.camera.resolution] || resolutionMap['720p'];
+  if (precision.mode !== cfg.tracking.precisionMode) applyPrecisionMode();
+  // Most to least demanding; a later rung is used only if the camera rejects the request outright.
+  const ladder = buildConstraintLadder({
+    facingMode: cfg.camera.facingMode, resolution: cfg.camera.resolution,
+  });
 
   try {
-    const constraints = {
-      audio: false,
-      video: {
-        facingMode: { ideal: cfg.camera.facingMode },
-        ...res,
-        frameRate: { ideal: 30, max: 60 },
-      },
-    };
-
-    let stream;
+    let acquired;
     if (anatomyDevPage) anatomyDevPendingPermissions++;
     try {
-      stream = await navigator.mediaDevices.getUserMedia(constraints);
+      acquired = await acquireCamera(navigator.mediaDevices, ladder);
     } finally {
       if (anatomyDevPage) anatomyDevPendingPermissions--;
     }
+    const stream = acquired.stream;
     if (appState.sessionToken !== currentToken) {
       stream.getTracks().forEach(t => t.stop());
       return;
@@ -1166,6 +1471,10 @@ async function startCamera() {
 
     appState.stream = stream;
     if (!watchCamera(stream, currentToken)) return;
+    // Continuous focus/exposure/white balance where the camera offers them; never required.
+    const track = stream.getVideoTracks()[0];
+    await tuneTrack(track, precision.mode);
+    if (appState.sessionToken !== currentToken) return;
     nodes.video.srcObject = stream;
 
     const isMirrored = cfg.camera.mirroring === 'on' ||
@@ -1181,11 +1490,22 @@ async function startCamera() {
 
     filter.setPreset(cfg.tracking.smoothing);
     filter.setVisibilityThreshold(cfg.tracking.confidenceThreshold);
-    await runner.initialize(resolveModelChoice(cfg.tracking.model, { mobile: isLikelyMobile() }), statusStr => announce(statusStr));
+    const requested = acquired.constraints.video;
+    appState.capture = describeCapture(track,
+      requested.width ? { width: requested.width.ideal, height: requested.height.ideal } : null, nodes.video);
+    appState.captureFellBack = acquired.fellBack;
+
+    // An explicit model choice is always honored; with Auto, Precision mode asks for Heavy
+    // and the performance controller steps down if the device cannot sustain it.
+    const wantedModel = cfg.tracking.model === 'auto' && precision.profile.preferredModel
+      ? precision.profile.preferredModel
+      : resolveModelChoice(cfg.tracking.model, { mobile: isLikelyMobile() });
+    await runner.initialize(wantedModel, statusStr => announce(statusStr));
     if (appState.sessionToken !== currentToken) return;
     // initialize() may itself fall back from Heavy to Full if Heavy fails to load.
     adaptive.setCurrentModel(runner.activeModel);
     adaptive.autoFallbackEnabled = cfg.tracking.autoFallback;
+    appState.modelNote = runner.activeModel === wantedModel ? '' : `${wantedModel.toUpperCase()} could not be loaded`;
 
     nodes.modelName.textContent = runner.activeModel.toUpperCase();
     appState.starting = false;
@@ -1672,6 +1992,20 @@ nodes.modelChoice.addEventListener('change', () => {
   }
 });
 
+nodes.precisionMode?.addEventListener('change', () => {
+  if (appState.starting) { // the camera being opened was requested under the previous mode
+    nodes.precisionMode.value = precision.mode;
+    return;
+  }
+  settings.update({ tracking: { precisionMode: nodes.precisionMode.value } });
+  if (precision.mode !== nodes.precisionMode.value) applyPrecisionMode();
+  queueModeRestart();
+});
+
+nodes.calibrationBtn?.addEventListener('click', startCalibration);
+nodes.calibrationRetry?.addEventListener('click', startCalibration);
+nodes.calibrationClose?.addEventListener('click', () => nodes.calibrationDialog.close());
+
 nodes.showAngles.addEventListener('change', () => {
   settings.update({ overlays: { showDegreeLabels: nodes.showAngles.checked } });
 });
@@ -1843,10 +2177,20 @@ nodes.importBundleFile?.addEventListener('change', async () => {
 });
 
 // Shared module navigation: Anatomy unlocks only where the preview gate
-// already authorizes the surface; the nav itself grants nothing.
+// already authorizes the surface; the nav itself grants nothing. Per-capability
+// decisions (anatomy/capability-gate.mjs) can only narrow what that surface offers.
+const anatomyCapabilities = resolveAnatomyCapabilities({ surfaceAuthorized: anatomyDevPage });
+if (nodes.moduleNavAnatomy) {
+  const names = available => Object.entries(anatomyCapabilities)
+    .filter(([, c]) => c.available === available).map(([id]) => ANATOMY_CAPABILITIES[id].label).join('; ');
+  const note = anatomyDevPage
+    ? `Anatomy preview (gated) on this address. Available: ${names(true)}. Held back: ${names(false)}.`
+    : anatomyLockReason(false);
+  nodes.moduleNavAnatomy.title = note;
+  if (nodes.anatomyLockNote) nodes.anatomyLockNote.textContent = note;
+}
 if (anatomyDevPage && nodes.moduleNavAnatomy) {
   nodes.moduleNavAnatomy.disabled = false;
-  nodes.moduleNavAnatomy.title = 'Anatomy preview (gated) on this address';
   nodes.moduleNavAnatomy.addEventListener('click', () => {
     nodes.stage?.scrollIntoView({ behavior: 'smooth' });
   });
@@ -1958,6 +2302,12 @@ function applySettingsToUI() {
   if (filter.presetName !== cfg.tracking.smoothing) filter.setPreset(cfg.tracking.smoothing);
   if (worldFilter.presetName !== cfg.tracking.smoothing) worldFilter.setPreset(cfg.tracking.smoothing);
   adaptive.autoFallbackEnabled = cfg.tracking.autoFallback;
+  // Only on a real change (reset to defaults, import): applying a mode restarts its checks,
+  // and a live camera restarts so its model matches the mode shown.
+  if (precision.mode !== cfg.tracking.precisionMode) {
+    applyPrecisionMode();
+    queueModeRestart();
+  }
   audio.setEnabled(cfg.exercise.audioCues);
   audio.setVoiceCoachEnabled(cfg.exercise.voiceCoach);
   appState.activeExerciseInstance?.setSensitivity(cfg.exercise.sensitivity);
@@ -2064,9 +2414,15 @@ clearMetricsUI();
 setLiveUI(false);
 updateSessionsList();
 applySettingsToUI();
+applyPrecisionMode();
 switchExercise(settings.get().exercise.activeExercise);
+renderQualityPanel();
 
-if (anatomyDevPage && nodes.stage && nodes.anatomyCanvas && nodes.video) {
+// The development preview offers the body reference, the illustrative guides and Study together,
+// so it mounts only while all three are available; holding any one of them holds the preview.
+const ANATOMY_PREVIEW_CAPABILITIES = ['bodyReference', 'educationalOverlays', 'studyPractice'];
+if (ANATOMY_PREVIEW_CAPABILITIES.every(id => isAnatomyCapabilityAvailable(id, { surfaceAuthorized: anatomyDevPage })) &&
+    nodes.stage && nodes.anatomyCanvas && nodes.video) {
   void import('./anatomy/dev-preview.mjs').then(({ mountDevelopmentPreview }) => {
     anatomyDevPreview = mountDevelopmentPreview({
       anchor: nodes.stage, canvas: nodes.anatomyCanvas, video: nodes.video,

@@ -35,7 +35,8 @@ test('v4_defaults_off: all validated Motion choices survive and V4 cannot opt in
   const legacy = { version: 4, ...v4Motion, anatomy: { enabled: true, mode: 'anatomy', replayConsent: true } };
   const { version, anatomy, ...motion } = validateSettings(legacy);
   assert.equal(version, 5);
-  assert.deepEqual(motion, v4Motion);
+  // precisionMode did not exist in v4: every stored choice survives and the new key takes its default.
+  assert.deepEqual(motion, { ...v4Motion, tracking: { ...v4Motion.tracking, precisionMode: 'adaptive' } });
   assert.deepEqual(anatomy, off);
 });
 
@@ -94,7 +95,7 @@ test('settings manager uses the existing storage key and retains sibling layer p
   manager.update({ anatomy: { opacity: 0.8, layers: { skull: false } } });
   const reopened = new SettingsManager({ storage });
   assert.deepEqual(reopened.get().camera, v4Motion.camera);
-  assert.deepEqual(reopened.get().tracking, v4Motion.tracking);
+  assert.deepEqual(reopened.get().tracking, { ...v4Motion.tracking, precisionMode: 'adaptive' });
   assert.deepEqual(reopened.get().anatomy, {
     ...off, enabled: true, mode: 'anatomy', opacity: 0.8, replayConsent: true,
     layers: { ...off.layers, jaw: true, skull: false },

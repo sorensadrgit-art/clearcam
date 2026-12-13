@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS = deepFreeze({
     angleDimension: 'auto', // 'auto' (view-aware 2D/3D blend) | '3d' | '2d'
     levelGuidance: true, // phone-tilt / distance / hip-height setup prompts (gravity sensor)
     tiltCorrection: false, // beta: undo phone roll in trunk/shank angles (not yet device-verified)
+    precisionMode: 'adaptive', // 'adaptive' | 'precision' | 'lowLight' (precision/precision-modes.mjs)
   },
   overlays: {
     showSkeleton: true,
@@ -133,6 +134,10 @@ export function validateSettings(raw) {
         ? raw.tracking.angleDimension
         : DEFAULT_SETTINGS.tracking.angleDimension,
     levelGuidance: Boolean(raw.tracking?.levelGuidance ?? DEFAULT_SETTINGS.tracking.levelGuidance),
+    // Added without a version bump: settings saved before it existed simply get the default.
+    precisionMode: ['adaptive', 'precision', 'lowLight'].includes(raw.tracking?.precisionMode)
+      ? raw.tracking.precisionMode
+      : DEFAULT_SETTINGS.tracking.precisionMode,
     tiltCorrection: Boolean(raw.tracking?.tiltCorrection ?? DEFAULT_SETTINGS.tracking.tiltCorrection),
   };
 
