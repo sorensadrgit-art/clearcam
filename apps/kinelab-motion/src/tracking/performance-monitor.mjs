@@ -104,8 +104,8 @@ export class PerformanceMonitor {
     if (Number.isFinite(count) && count > 0) this.droppedFrames += count;
   }
 
-  getMetrics() {
-    return {
+  getMetrics(includePipeline = true) {
+    const metrics = {
       inferenceFps: this.currentInferenceFps,
       renderFps: this.currentRenderFps,
       lastLatencyMs: Math.round(this.lastLatencyMs * 10) / 10,
@@ -113,10 +113,16 @@ export class PerformanceMonitor {
       latencySamples: this.inferenceTimes.length,
       latencyWindow: this.maxLatencySamples,
       droppedFrames: this.droppedFrames,
-      captureToLandmarksP50: percentile(this.pipeline.landmarks, 50),
-      captureToLandmarksP95: percentile(this.pipeline.landmarks, 95),
-      captureToOverlayP50: percentile(this.pipeline.overlay, 50),
-      captureToOverlayP95: percentile(this.pipeline.overlay, 95),
+    };
+    if (!includePipeline) return metrics;
+    const landmarks = [...this.pipeline.landmarks].sort((a, b) => a - b);
+    const overlay = [...this.pipeline.overlay].sort((a, b) => a - b);
+    return {
+      ...metrics,
+      captureToLandmarksP50: ranked(landmarks, 50),
+      captureToLandmarksP95: ranked(landmarks, 95),
+      captureToOverlayP50: ranked(overlay, 50),
+      captureToOverlayP95: ranked(overlay, 95),
       latencyClock: this.pipelineClock.landmarks,
       overlayLatencyClock: this.pipelineClock.overlay,
     };
@@ -156,7 +162,11 @@ export class PerformanceMonitor {
 /** Nearest-rank percentile, rounded to 0.1 ms; null when there are no samples. */
 export function percentile(samples, p) {
   if (!samples?.length) return null;
-  const sorted = [...samples].sort((a, b) => a - b);
+  return ranked([...samples].sort((a, b) => a - b), p);
+}
+
+function ranked(sorted, p) {
+  if (!sorted.length) return null;
   const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
   return Math.round(sorted[idx] * 10) / 10;
 }

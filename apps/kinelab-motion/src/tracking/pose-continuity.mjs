@@ -29,7 +29,7 @@ function finitePoint(point) {
 function measured(point, threshold) {
   return finitePoint(point) && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1 &&
     (Number.isFinite(point.visibility) || Number.isFinite(point.presence)) &&
-    point.isReliable !== false && !point.isStale && !point.displayOnly && confidence(point) >= threshold;
+    point.isReliable !== false && !point.wasOutlier && !point.isInterpolated && !point.isStale && !point.displayOnly && confidence(point) >= threshold;
 }
 
 function emptySample() {
@@ -52,6 +52,7 @@ export class PoseContinuity {
     if (!Number.isFinite(timestampMs)) { this.reset(); return; }
     if (this.lastObservationAt !== null && timestampMs < this.lastObservationAt) this.reset();
     if (timestampMs === this.lastObservationAt) return;
+    const previousObservationAt = this.lastObservationAt;
     this.lastObservationAt = timestampMs;
     const input = Array.isArray(landmarks) ? landmarks : null;
     const count = Math.min(33, Math.max(this.records.length, input?.length ?? 0));
@@ -62,7 +63,7 @@ export class PoseContinuity {
       const previous = this.records[i];
       const dt = previous ? timestampMs - previous.seenAt : Infinity;
       let velocity = { x: 0, y: 0, z: 0 };
-      if (previous && dt > 0 && dt <= VELOCITY_WINDOW_MS) {
+      if (previous && previous.seenAt === previousObservationAt && dt > 0 && dt <= VELOCITY_WINDOW_MS) {
         const delta = { x: point.x - previous.point.x, y: point.y - previous.point.y,
           z: (point.z ?? 0) - (previous.point.z ?? 0) };
         const distance = Math.hypot(delta.x, delta.y, delta.z);

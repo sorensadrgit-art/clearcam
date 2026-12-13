@@ -329,3 +329,12 @@ test('a recovered endpoint cannot be borrowed across tracked subjects', () => {
   rest.alternate.subjectId = 'B';
   assert.equal(measure().source, 'front-3d');
 });
+
+test('stereo never triangulates a held, predicted or rejected ankle', () => {
+  for (const flags of [{isStale:true}, {held:true}, {displayOnly:true}, {predicted:true},
+    {wasOutlier:true}, {isInterpolated:true}, {isReliable:false}, {observed:false}]) {
+    const result = stereoAngle(3.7, flags);
+    assert.equal(result.angles.leftKnee, null);
+    assert.equal(result.sources.leftKnee, null);
+  }
+});

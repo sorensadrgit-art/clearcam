@@ -213,3 +213,36 @@ export class FramingAssistant {
 }
 
 export const defaultFramingAssistant = new FramingAssistant();
+
+// Optional speech only. A brief occlusion or a suspended tab is not a sustained warning.
+export class FramingCoach {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.last = this.since = this.spokenAt = -Infinity;
+    this.current = null;
+    this.warned = false;
+  }
+
+  update(framing, now) {
+    if (!Number.isFinite(now) || !framing) { this.reset(); return null; }
+    if (now < this.last || now - this.last > 600) this.reset();
+    this.last = now;
+    const message = framing.status === 'optimal' ? '' : framing.guidance;
+    if (message !== this.current) {
+      this.current = message;
+      this.since = now;
+    }
+    if (this.last - this.since < (message ? 1000 : 800)) return null;
+    if (message && now - this.spokenAt >= 8000) {
+      this.spokenAt = now;
+      this.warned = true;
+      return message;
+    }
+    if (!message && this.warned && now - this.spokenAt >= 3000) {
+      this.warned = false;
+      return 'Camera framing restored.';
+    }
+    return null;
+  }
+}

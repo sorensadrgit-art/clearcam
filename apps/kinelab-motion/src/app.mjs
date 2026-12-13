@@ -26,7 +26,7 @@ import {
 import { ViewOrientationEstimator, blendAnglesByView } from './biomechanics/view-orientation.mjs';
 import { computeFrameAngles } from './biomechanics/frame-angles.mjs';
 import { WorldPoseFilter } from './filters/world-pose-filter.mjs';
-import { defaultFramingAssistant } from './tracking/framing-assistant.mjs';
+import { defaultFramingAssistant, FramingCoach } from './tracking/framing-assistant.mjs';
 import { analyzeSymmetry } from './biomechanics/symmetry-analyzer.mjs';
 import { PoseFilter } from './filters/pose-filter.mjs';
 import { KinematicBoneFilter } from './filters/kinematic-filter.mjs';
@@ -261,6 +261,7 @@ const videoStore = defaultVideoStore;
 const player = new TimelinePlayer();
 const chart = new ChartRenderer(nodes.chartCanvas);
 const audio = defaultAudioSynthesizer;
+const framingCoach = new FramingCoach();
 
 // Application State
 const appState = {
@@ -911,6 +912,7 @@ function renderRepLog(rep) {
 }
 
 function switchExercise(exerciseId) {
+  framingCoach.reset();
   angleGuard.reset();
   continuity.reset();
   guidedRom.reset({ exerciseId, live: appState.active, starting: appState.starting });
@@ -1178,8 +1180,8 @@ function processFrame(video, callNow, metadata) {
       attempt.poseDetected = !!rawResult.landmarks;
     }
 
-    const metrics = perf.getMetrics();
     appState.uiDue = callNow - appState.lastUiAt >= UI_INTERVAL_MS;
+    const metrics = perf.getMetrics(appState.uiDue);
     if (appState.uiDue) {
       appState.lastUiAt = callNow;
       nodes.inferenceFps.textContent = String(metrics.inferenceFps);
@@ -1253,6 +1255,12 @@ function processFrame(video, callNow, metadata) {
       aspect,
     });
     appState.lastFraming = framing;
+    if (cfg.exercise.voiceCoach && cfg.exercise.audioCues && !document.hidden) {
+      const prompt = framingCoach.update(framing, callNow);
+      if (prompt) audio.speak(prompt);
+    } else {
+      framingCoach.reset();
+    }
 
     // Angles: 'auto' blends precise 2D image angles (side views) with 3D world angles
     // (oblique views) per joint; '3d' and '2d' force one source. Selection (and the
@@ -1525,6 +1533,7 @@ function stopCamera() {
   adaptive.reset();
   appState.lastAngles = null;
   appState.lastFraming = null;
+  framingCoach.reset();
   appState.lastTilt = null;
   deviceLevel.stop();
   appState.lastVideoTime = -1;

@@ -57,7 +57,11 @@ function stereoKnee(def, left, stereo, width, height, threshold) {
   const reconstruct = i => {
     const a = left?.[i];
     const b = right?.[i];
-    if (!reliable(a, threshold) || !reliable(b, threshold)) return null;
+    for (const point of [a, b]) {
+      if (!reliable(point, threshold) || point.isReliable === false || point.observed === false ||
+          point.held || point.isHeld || point.predicted || point.isPredicted || point.isStale ||
+          point.isInterpolated || point.wasOutlier || point.displayOnly) return null;
+    }
     // The pose model can extrapolate points beyond the image boundary.
     // Triangulate only directly observable rays from both cameras.
     if (a.x < 0 || a.x > 1 || a.y < 0 || a.y > 1 ||
