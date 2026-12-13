@@ -105,5 +105,5 @@ test('held anatomy modules are outside the import closure of the app and the dev
   // Additional vision processing and recording/replay remain unreachable.
   const held = [...seen].filter(f => /face-tracker|hand-tracker|dev-recording-authority|dev-replay-|dev-privacy-controls/.test(f));
   assert.deepEqual(held, []);
-  assert.ok([...seen].some(f => f.endsWith('/anatomy/asset-loader.mjs')));
+  assert.ok([...seen].some(f => f === resolve(src, 'anatomy/asset-loader.mjs')));
 });
