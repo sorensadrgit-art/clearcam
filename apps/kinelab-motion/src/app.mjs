@@ -1244,6 +1244,8 @@ function processFrame(video, callNow, metadata) {
     const tilt = deviceLevel.tilt();
     appState.lastTilt = tilt;
     const framing = defaultFramingAssistant.evaluate(smoothedLandmarks, activeExerciseId, {
+      joint: el('guided-joint')?.value,
+      side: el('guided-side')?.value,
       yawDeg: view.yawDeg,
       recommendedView: appState.activeExerciseInstance?.recommendedCamera,
       tilt: cfg.tracking.levelGuidance ? tilt : null,

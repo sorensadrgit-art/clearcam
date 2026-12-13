@@ -375,3 +375,15 @@ export function bilateralSide(angles, landmarks, joint = 'Knee', margin = 0.12) 
   if (vl !== null && vr !== null && Math.abs(vl - vr) >= margin) return vl > vr ? 'left' : 'right';
   return 'both';
 }
+
+/** All three endpoints must be genuinely visible; a mean confidence is insufficient. */
+export function observedChain(def, landmarks) {
+  return [def.from, def.joint, def.to].every(index => {
+    const point = landmarks?.[index];
+    return point && Number.isFinite(point.x) && Number.isFinite(point.y) &&
+      point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1 &&
+      Math.min(point.visibility ?? point.presence ?? 0, point.presence ?? point.visibility ?? 0) >= 0.7 &&
+      point.isReliable !== false && !point.held && !point.predicted && !point.isStale &&
+      !point.displayOnly && !point.isHeld && !point.isPredicted && point.observed !== false;
+  });
+}

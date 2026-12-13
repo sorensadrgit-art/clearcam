@@ -1,5 +1,5 @@
 /** Beginner-facing feedback. This module never supplies measurements to analysis. */
-import { ANGLE_DEFINITIONS } from '../biomechanics/angle-calculations.mjs';
+import { ANGLE_DEFINITIONS, observedChain } from '../biomechanics/angle-calculations.mjs';
 import { angleReliability } from '../biomechanics/angle-reliability.mjs';
 import { displayAngle } from '../biomechanics/angle-convention.mjs';
 
@@ -23,17 +23,6 @@ export function practiceTarget(value) {
   if (value === '' || value === null || value === undefined) return null;
   const number = typeof value === 'number' ? value : Number(value);
   return finite(number) && number >= 5 && number <= 180 ? number : null;
-}
-
-/** All three endpoints must be genuinely visible; a mean confidence is insufficient. */
-function observedChain(def, landmarks) {
-  return [def.from, def.joint, def.to].every(index => {
-    const point = landmarks?.[index];
-    return point && finite(point.x) && finite(point.y) &&
-      point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1 &&
-      confidence(point) >= 0.7 && !point.held && !point.predicted && !point.isStale &&
-      !point.displayOnly && !point.isHeld && !point.isPredicted && point.observed !== false;
-  });
 }
 
 /** Pure model used by the live UI and regression tests. Interior exports stay unchanged. */
@@ -170,7 +159,8 @@ export class GuidedRomController {
     text(n['guided-unit'], model.kind === 'balance' ? 'seconds' : 'degrees');
     text(n['guided-camera-angle'], model.value === null ? '—' : model.kind === 'balance' ? `${model.value.toFixed(1)} s` : `${Math.round(model.value)}°`);
     text(n['guided-camera-target'], model.kind === 'balance' ? 'Hold timer' : model.target === null ? 'Optional' : `${model.target}°`);
-    text(n['guided-camera-status'], model.status);
+    text(n['guided-camera-status'], model.state === 'paused' && this.frame.framing?.missingSegments?.includes('selectedJoint')
+      ? model.cue : model.status);
     text(n['guided-cue'], model.cue);
     text(n['guided-setup'], model.setup);
     if (n['guided-target-row']) n['guided-target-row'].hidden = model.kind === 'balance';
