@@ -25,3 +25,48 @@ test('keeps the full frame for a person already filling the view', () => {
   assert.equal(followTransform({ left: 0.1, right: 0.45, top: 0, bottom: 1, torsoPoints: 4 }, 1, 1, false),
     'translate(0.00%, 0.00%) scale(1.000)');
 });
+
+// The box itself was never checked, only its torsoPoints count: the min/max accumulation is
+// the part a landmark-order or threshold change would break silently. Point 23 must sit OUTSIDE
+// 11 and 27 on x: an interior point leaves the box identical whether or not it was dropped, so
+// the assertion would pass even if the threshold were ignored.
+test('boxes the reliable landmarks and drops the ones under threshold', () => {
+  const points = [];
+  points[11] = { x: 0.4, y: 0.3 };
+  points[23] = { x: 0.6, y: 0.6, presence: 0.1 };
+  points[27] = { x: 0.5, y: 0.8 };
+  const bounds = subjectBounds(points, 0.55);
+  // 23 is below the threshold, so the box stops at 27's 0.5 instead of reaching 23's 0.6.
+  assert.deepEqual(
+    { left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom },
+    { left: 0.4, right: 0.5, top: 0.3, bottom: 0.8 });
+  assert.equal(bounds.torsoPoints, 1);
+
+  // Same points with 23 trusted: the box has to grow to it. Without this half, the assertion
+  // above cannot tell "dropped an unreliable point" from "never looked at index 23 at all".
+  points[23] = { x: 0.6, y: 0.6, presence: 0.9 };
+  const trusted = subjectBounds(points, 0.55);
+  assert.equal(trusted.right, 0.6);
+  assert.equal(trusted.bottom, 0.8);
+  assert.equal(trusted.torsoPoints, 2);
+});
+
+// video.videoWidth is 0 until metadata loads, so the first frames would divide by zero and
+// hand the transform NaN.
+test('refuses to frame before the video has dimensions', () => {
+  const bounds = { left: 0.15, right: 0.35, top: 0.35, bottom: 0.65, torsoPoints: 4 };
+  assert.equal(followTransform(bounds, 0, 1, false), null);
+  assert.equal(followTransform(bounds, 1, 0, false), null);
+  assert.equal(followTransform(bounds, NaN, 1, false), null);
+});
+
+// Every case above centres the subject at y 0.5, which makes dy constant zero and leaves the
+// vertical path untested. Mirror is not applied to y: only x flips.
+test('follows vertical movement inside the available travel', () => {
+  // zoom 2 -> halfTravel 0.5. Subject centred at y 0.2 -> y 0.3, y*zoom 0.6 clamps to 0.5.
+  assert.equal(followTransform({ left: 0.3, right: 0.5, top: 0.1, bottom: 0.3, torsoPoints: 4 }, 1, 1, false),
+    'translate(20.00%, 50.00%) scale(2.000)');
+  // A short offset stays unsaturated: y 0.15 -> dy 30, and x is centred so dx stays 0.
+  assert.equal(followTransform({ left: 0.4, right: 0.6, top: 0.25, bottom: 0.45, torsoPoints: 4 }, 1, 1, false),
+    'translate(0.00%, 30.00%) scale(2.000)');
+});

@@ -377,3 +377,70 @@ The only known-good reference for this project is the pre-T36 source anchor `d2b
 ## Unified preview decision (2026-12-11)
 
 See [Unified KineLab deployment contract](UNIFIED_KINELAB_DEPLOYMENT.md). D1 is the single canonical unified Motion + Anatomy preview. D2 is legacy and must not receive new app deployments. Candidate uploads target an isolated branch of D1; stable promotion remains governed by T36 HOLD. The one exception is the owner-authorized 2026-12-12 promotion of the preview-grade `e112c662` and `07eccea9` builds to D1, which is not a release, beta or T36 acceptance. The runtime authorization and existing deployments are unchanged. The historical D2 deployment remains available until data preservation and retirement are verified.
+
+## ClearCam NVR stream-restart reconciliation (2026-12-13, source only)
+
+**No deployment, promotion or rollback.** This records engineering work that reached GitHub as
+[PR #92](https://github.com/sorensadrgit-art/clearcam/pull/92) (`fix/clearcam-hermes-vps-reconciliation`).
+The branch was cut from `main` at `d0fae6c`; merge commit `7d86bd7` brought `origin/main` **into** the
+branch (PRs #89, #90, #91 integrated), not the reverse — `main` is untouched and the PR is open. Nothing
+was published to any hosted target and no camera, NVR process or real recording was touched.
+
+| commit | content |
+| --- | --- |
+| `7fb8994` | same-day restarts made freshness-safe, serialised per camera and budget-bounded (`clearcam.py`) |
+| `ae0e90d` | disposable synthetic FFmpeg/HLS suite plus the shared AST loader `test/restart_harness.py` |
+| `36bf170` | publish the restarted writer/reader pair while holding the camera lock |
+| `4aa2616` | `test/test_privacy_boundaries.py` plus `.env` ignore rules |
+| `d2e0ee4` | three new steps in the `python-tests` CI job |
+| `a5d2bb1` | anchor stream freshness on playlist size and inode as well as `mtime` |
+| `7d86bd7` | merge `main` `5fa6a8b` into the branch (PR #89, #90, #91 integrated) |
+| `2a1bdd2` | CI installs ffmpeg so the real-process cases run instead of skipping |
+| `e3012c0` | the HLS suite closes the reader pipes it leaks |
+| `a466ef3` | PR #92 review findings: single in-lock publish at every call site, no reader on a dead source, bounded runtime camera add, harness/AST/privacy test repairs |
+| `76fd98a` | docs only (this record and checklist row E11) — CI green, run 49071075449: stub `Ran 15 tests in 7.395s`, real ffmpeg `Ran 3 tests in 41.537s`, privacy `Ran 4 tests in 0.006s`, no warnings, no errors |
+| `cf89f2a` | docs only: final CI evidence (run 49071383945, all four jobs success) |
+| `8294c3e` | second review pass: the dotenv-template exemption no longer waives every secret pattern (`secrets/aws.example` is flagged again), ledger rows put in commit order — CI green run 49071762404 (head until the third round) |
+| `d98ab3d` | docs only: checklist row E11 and this table name `8294c3e` as head with its CI evidence |
+| `a239bad` | third review pass (chatgpt-codex-connector, P1): a camera whose writer died before it muxed anything published no reader, so `frame_loop` raised `KeyError` into its own handler and never reached the failed-read counter that re-opens the camera — recovery now treats a missing reader as a failed read, and `start_time` is seeded on the first failed read |
+| `05aca90` | docs only: the three review rounds recorded, stale scratch-harness claim removed |
+| `672b06e` | `test(stream)`: the virtual-clock budget retires `frame_loop` through the loop's own camera-directory exit instead of raising, so the passing path no longer prints a thread traceback into the CI log (seen on run 49073510920) — CI green run 49073915004 (head until the fourth round): stub `Ran 16 tests in 6.957s`, real ffmpeg `Ran 3 tests in 41.544s` with `binary=/usr/bin/ffmpeg codec=libx264`, privacy `Ran 4 tests in 0.007s`, no warnings, no traceback, no errors |
+| `f564276` | `docs(engineering)`: CI evidence for `672b06e` (run 49073915004) recorded in row E11 |
+| `8ccd4ca` | `docs(engineering)`: the local ffmpeg figure replaced by the measured 36.0 s (35.8–36.3 s across runs, 41.5 s on the runner) — the published 36.3 s was carried over from a different run |
+| `5f9094f` | `fix(stream)` + `test`: fourth review round — `frame_loop`'s missing-reader recovery must not fire for VOD sources. `_open_ffmpeg` never spawns a raw reader for a file source, yet `start()` launches `frame_loop` for every camera (upstream `todo non vod only`), so the fallback treated that absence as a dead live stream and terminated a healthy HLS writer roughly every 36 s, replaying the file from its top. Pinned by `test_a_vod_camera_without_a_reader_leaves_its_writer_alone`, which fails alone when the guard is removed |
+| `2cf103f` | `docs(engineering)`: fourth round recorded, and the thread breakdown corrected — it summed to 27 against a stated 28, because the second round answered three threads, not two |
+| `d060aa3` | `docs(engineering)`: fifth review round, three defects in the records themselves — a literal `\u2013` that should have been an en dash, an unbalanced `**` left in the `672b06e` row, and the measurement block still reporting 16 stub cases after the VOD case made it 17. CI: run 49075879655 on `d060aa3` success (stub `Ran 17 tests in 7.066s`, real ffmpeg `Ran 3 tests in 41.572s`, privacy `Ran 4 tests in 0.009s`, node 1418/1418) |
+| `2802191` | `docs(engineering)`: fifth round recorded at 33 threads (docs only) |
+| `fa77c20` | `test(stream)`, code head: the scratch harness's R11 stand-down check became `test_a_restart_already_in_flight_makes_frame_loop_stand_down`. A case thread holds the per-camera RLock, so `frame_loop` must stand down, must not restart, and must recover once the lock is free; replacing the non-blocking acquire with a blocking one fails the `standing down` assertion after **153 restart attempts across 1870 virtual-clock iterations** (measured: `Ran 18 tests in 27.671s FAILED (failures=1)`; the case's own 20 s wall budget ends it, so the mutant keeps restarting a stream whose restart is already running). CI green run 49077159401: stub `Ran 18 tests in 7.081s`, real ffmpeg `Ran 3 tests in 41.549s` (`/usr/bin/ffmpeg`, libx264), privacy `Ran 4 tests in 0.007s`, node 1418/1418 |
+| `4d9714b` | `docs(engineering)`: sixth review round — the ledger's "current head" marker deleted rather than refreshed (a row cannot mark its own commit current), rows for `2802191`/`fa77c20` added, and two stale figures corrected. CI green 49077652267 |
+| `1b0e0f6` | `docs(engineering)`: seventh review round — two of my own claims re-measured rather than re-asserted: the stand-down mutant fails the `standing down` assertion after 153 restart attempts across 1870 virtual-clock iterations (`Ran 18 tests in 27.671s FAILED (failures=1)`, ended by the case's 20 s wall budget), and the harness is "R0 through R17 with R9 absent" = 17 checks. CI green 49078292618, 49078288138 |
+| `bb5ffd5` | `docs(engineering)`: the thread count scoped to a commit (`as of 1b0e0f6`) instead of restated as a live figure, and rows for `4d9714b`/`1b0e0f6` added. CI green 49078703872, 49078700130 |
+| `c4b5de2` | `test(stream)`: eighth review round — the `build(tmp, "cam", ready="never")` + pop-both-dicts setup shared by the three frame_loop cases extracted as `capture_without_a_reader`. Teeth re-verified after the refactor by mutation: disabling the VOD guard still fails exactly `test_a_vod_camera_without_a_reader_leaves_its_writer_alone` (`Ran 18 tests in 8.019s FAILED (failures=1)`), and the unmutated suite is `Ran 18 tests in 7.188s OK`. CI green 49079566411, 49079562359 |
+
+Measured at code head `fa77c20` (`python3` 3.14.9, system interpreter, no venv): stream-restart stub
+suite **Ran 18 tests, OK** in 7.3–7.9 s (also OK under `-O` and under `-W error::ResourceWarning`); synthetic FFmpeg/HLS suite **Ran 3 tests, OK** in 36.0 s against `/opt/clearcam/bin/ffmpeg`
+with `libx264` (the binary is host-local and ignored by `.gitignore`); privacy-boundary suite **Ran 4 tests,
+OK**; Motion suite **1418 pass / 0 fail**. The third-round recovery fix is pinned by
+`test_a_camera_that_never_published_a_reader_still_recovers` (real `frame_loop`, virtual clock; reverting
+the fix fails it after 4001 sleeps with zero restarts). The throwaway structural harness used
+during development (`hermes-verify-clearcam.py`, 17 distinct R-series checks — R0 through R17 with R9 absent, written at 19 `check()` sites; its own counter prints 31 and 25 result lines print, 3 G + 4 J + 18 R) was never committed; every check is now covered
+by the committed suites, the last one standing being R11, converted in `fa77c20`. Coverage was checked
+by mutation, not by assertion count: deleting the in-lock publish fails exactly
+`test_the_restart_publishes_before_it_releases_the_lock`, and deleting the size/inode clause fails exactly
+the two clock-tick cases while the suite slows from 7.0 s to 187.1 s.
+
+**Deployment-trigger reading for this branch.** `render.yaml` line 17 declares `autoDeployTrigger: 'off'`,
+but the PR #89 (03:19:50 UTC) and PR #90 (03:59:54 UTC) merges both published without a manual deploy.
+The dashboard setting itself has not been read; what is established is the observed behaviour, which is
+what a merge would repeat. This branch is not docs-only: it modifies
+`apps/kinelab-motion/src/tracking/auto-frame.mjs`, which is served. A merge would therefore republish
+`cam-tracker.onrender.com` with changed application bytes, not an identical publish. Either flip the
+dashboard toggle to Off first, or treat the merge as a deploy decision and authorize it against the exact
+reviewed SHA. CI on the pushed head is recorded in [the completion checklist](COMPLETION_CHECKLIST.md) row
+E11.
+
+**Still open after this work.** Restart behaviour is proven against a synthetic `lavfi testsrc` source only;
+live-camera timing (encoder warm-up, `hls_time` granularity, network stalls) remains unverified by choice,
+because running the NVR needs separate authorization. The `st_mtime + 1.0 > reclaimed_at` slack still admits
+a late flush from a writer that survived `wait(5)`; the code says so at the anchor. KineLab production
+qualification, T36 and every migration stay on **HOLD**.

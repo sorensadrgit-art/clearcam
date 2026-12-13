@@ -149,6 +149,19 @@ def _get_stream_resolution(src):
   except Exception as e:
     return 1920, 1080
 
+# How long a restart waits for its new HLS writer to mux a first segment before starting the
+# reader anyway (see _restart_stream). Waiting blocks the caller, and on the main loop the caller
+# is every camera's frame processing, so the two budgets differ: background paths (frame_loop
+# recovery, the nightly restart) can afford the full one, main-loop paths take the short one and
+# the hot ones hand the restart to a thread (_restart_async) instead of waiting at all.
+FRESH_SEGMENT_WAIT = 60
+MAIN_LOOP_FRESH_WAIT = 10
+# A camera added while the service is running is opened on the main loop, so its first-segment wait
+# stalls frame processing for every other camera. Two seconds is enough for a healthy source to mux
+# and short enough that a dead one costs a hiccup, not a gap; if it expires, frame_loop restarts the
+# stream on its own thread with the full camera budget.
+RUNTIME_ADD_FRESH_WAIT = 2.0
+
 class VideoCapture:
   def __init__(self):
     self.output_dir_raw = {}
@@ -188,11 +201,12 @@ class VideoCapture:
     self.alert_counters = {}
     self.live_link = {}
     self.live_link_lock = {}
+    self.ffmpeg_lock = {}
 
     #self.last_shapes_time = time.time()
     #self.det_shapes = []
 
-  def init_cam(self, cam_name, src):
+  def init_cam(self, cam_name, src, fresh_wait=MAIN_LOOP_FRESH_WAIT):
     self.counter[cam_name] = RollingClassCounter(cam_name=cam_name, window_seconds=float('inf'))
     self.src[cam_name] = src # todo
     self.last_frames[cam_name] = deque(maxlen=2)
@@ -222,7 +236,12 @@ class VideoCapture:
     self.last_preview_time[cam_name] = None
     self.last_counter_update[cam_name] = time.time()
     self.pred_occs[cam_name] = {}
-    self.hls_proc[cam_name], self.proc[cam_name] = self._open_ffmpeg(cam_name)
+    # Synchronous on purpose: the caller starts frame_loop immediately after and needs the reader
+    # published, so this one waits -- but on the main thread, hence the short segment budget. If it
+    # expires, frame_loop's recovery path retries the wait on its own thread. No assignment here:
+    # _open_ffmpeg publishes the pair under the camera lock, and assigning its return value after
+    # the fact would let a stale pair overwrite a newer restart.
+    self._open_ffmpeg(cam_name, fresh_wait)
     self.tracker[cam_name] = ocsort.OCSort(max_age=100)
     self.count[cam_name] = 0
     self.prev_time[cam_name] = time.time()
@@ -245,13 +264,14 @@ class VideoCapture:
         for cam_name in new_cams.keys():
           if type(new_cams[cam_name]) != str: continue # todo find cause
           if cam_name not in cams:
-            self.init_cam(cam_name=cam_name, src=new_cams[cam_name])
+            self.init_cam(cam_name=cam_name, src=new_cams[cam_name],
+                          fresh_wait=RUNTIME_ADD_FRESH_WAIT)
             if not self.vod[cam_name]: threading.Thread(target=self.frame_loop, args=(cam_name,), daemon=True).start() # todo non vod only
           else:
             if new_cams[cam_name] != cams[cam_name]:
               cams[cam_name] = new_cams[cam_name]
               self.src[cam_name] = new_cams[cam_name]
-              self.hls_proc[cam_name], self.proc[cam_name] = self._open_ffmpeg(cam_name)
+              self._restart_async(cam_name)  # main loop: never wait on one camera here
         cams = new_cams
       for cam_name in cams.keys():
         if self.vod[cam_name] and self.running[cam_name]: self.process_frame_vod(cam_name=cam_name) 
@@ -274,10 +294,80 @@ class VideoCapture:
       stream_dir_raw.mkdir(parents=True, exist_ok=True)
       return stream_dir_raw
 
-  def _open_ffmpeg(self, cam_name):
+  def _open_ffmpeg(self, cam_name, fresh_wait=FRESH_SEGMENT_WAIT):
+    # One restart per camera at a time. The body below kills the running ffmpeg pair, waits up to
+    # fresh_wait for the new writer's first fresh segment, then returns both procs for the caller
+    # to publish. Callers are init_cam, the main loop (source change), process_frame (live-link
+    # change), schedule_daily_restart and frame_loop's own recovery path -- any of them landing
+    # inside that window would kill the writer another call is waiting on and leak the pair whose
+    # self.hls_proc/self.proc assignment loses. Blocking callers queue behind the restart;
+    # frame_loop tries non-blocking so it stands down instead of restarting work already happening.
+    with self.ffmpeg_lock.setdefault(cam_name, threading.RLock()):
+      procs = self._restart_stream(cam_name, fresh_wait)
+      # Publish while still holding the lock. Callers assign the same pair again (harmless: same
+      # objects), but without this the window between returning and their assignment lets the next
+      # queued restart enter _restart_stream while the previous pair is still absent from the dicts,
+      # so it kills nothing and that writer keeps appending to the day's playlist forever.
+      if procs and procs[0] is not None:
+        self.hls_proc[cam_name], self.proc[cam_name] = procs
+      return procs
+
+  def _restart_async(self, cam_name, fresh_wait=MAIN_LOOP_FRESH_WAIT):
+    # Restart without blocking the caller. Used by the main-loop paths (source change in the camera
+    # loop, live-link change in process_frame): a wait there stalls frame processing for every
+    # other camera, and queueing on a restart already in flight costs the same. The worker
+    # _open_ffmpeg publishes both procs under the camera lock before it returns; until then the
+    # reader this restart killed returns EOF, frame_loop fails to take the lock and stands down,
+    # and once the lock is free the queued restart runs with the current self.src[cam_name].
+    def deferred():
+      try:
+        # No re-assignment: publishing happens inside _open_ffmpeg's lock. Writing the returned
+        # pair here would reopen the race this fix closed -- if another restart won the lock while
+        # this worker was waiting, its (now killed) pair would overwrite the newer one and orphan
+        # the live writer.
+        self._open_ffmpeg(cam_name, fresh_wait)
+      except Exception as e:
+        # Loud, because the old reader is already dead here: without a published replacement this
+        # camera shows no frames until frame_loop's own recovery path restarts it.
+        print(f"{cam_name} deferred restart failed: {e}")
+    threading.Thread(target=deferred, daemon=True).start()
+
+  def _restart_stream(self, cam_name, fresh_wait=FRESH_SEGMENT_WAIT):
     path = self._get_new_stream_dir(cam_name)
     if cam_name in self.proc and self.proc[cam_name]: self.proc[cam_name].kill()
     if cam_name in self.hls_proc and self.hls_proc[cam_name]: self.hls_proc[cam_name].kill()
+    # kill() only queues the signal, and a dying writer can still be flushing its playlist.
+    # Reap it first, then take the timestamp the live branch below measures freshness against,
+    # so nothing the previous writer touched can count as this one's first segment.
+    old_hls = self.hls_proc.get(cam_name)
+    if old_hls:
+      try: old_hls.wait(timeout=5)
+      except subprocess.TimeoutExpired:
+        # Still alive, so it can touch the playlist after reclaimed_at and the rule below
+        # would read its write as ours. The wait is bounded rather than extended so a hung
+        # writer cannot stall the caller; say so, because the anchor is then not guaranteed.
+        print(f"{cam_name}: old HLS writer still running after 5s; stream freshness anchor may not hold this restart")
+    reclaimed_at = time.time()
+    # Also anchor on the playlist's own previous timestamp. Wall time alone is not safe: the
+    # kernel records an inode mtime from a coarse clock that can be ~1-2 ms *behind* time.time()
+    # taken just before the write (measured on this host's ext4, and coarser still on FAT/NFS), so
+    # a brand new first segment can look older than reclaimed_at forever and the wait below would
+    # burn its whole budget. "changed since the previous run left it" is the property that actually
+    # says this writer muxed a segment, and it is clock-independent. The reclaimed_at bound is
+    # only that slack window (1 s, generous for coarse filesystems): it rejects a playlist last
+    # touched long before this restart, and it does NOT close the reap-timeout case above -- a
+    # late flush from a writer that survived wait(5) is newer than reclaimed_at and reads as ours.
+    # Anchor on three independent change signals rather than the timestamp alone. st_mtime comes
+    # from a coarse clock (a few ms on ext4, worse on FAT/NFS), so a writer that muxes its first
+    # segment inside the same tick as this read leaves a timestamp that equals the anchor forever.
+    # append_list grows the playlist (st_size) and temp_file renames a newly created file over the
+    # target (st_ino), and neither depends on clock resolution. A leftover playlist with no live
+    # writer changes none of the three, so the stale case stays rejected.
+    try:
+      anchor = (path / "stream.m3u8").stat()
+      stale_mtime_ns, stale_size, stale_ino = anchor.st_mtime_ns, anchor.st_size, anchor.st_ino
+    except OSError:
+      stale_mtime_ns = stale_size = stale_ino = 0  # no playlist yet (first run of the day)
     src = self.src[cam_name]
     if type(src) != str: return # todo, fixes a crash, fix cause
 
@@ -324,7 +414,75 @@ class VideoCapture:
       ]
       hls_proc = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
       if self.start_time[cam_name] is None: self.start_time[cam_name] = time.time()
-      
+
+      # The reader below opens stream.m3u8, which the writer only creates once its
+      # first segment is muxed. Starting the reader before that makes it exit
+      # immediately ("No such file or directory"), which trips the frame-read failure
+      # counter and restarts the stream -- and a restart rewrites init.mp4 while the
+      # playlist still references the old segments, so the reader then fails with
+      # "could not find corresponding track id".
+      #
+      # Waiting alone is not enough. A live stream's folder is named by date and never
+      # cleaned, and -hls_flags append_list keeps whatever playlist is already in it, so
+      # on a same-day restart (the frame_loop restart, a source change) a playlist from
+      # playlist from the previous run is here before the new writer has muxed anything -- and it is
+      # non-empty, so "does the file exist" says ready on the first pass and the reader
+      # opens stale segments, which is the bug this wait was meant to close. Accept only a
+      # playlist this writer has touched: it must differ from the anchor taken above in
+      # timestamp, size or inode (any one is enough; see the anchor), and it must not predate the
+      # reclaim by more than the clock slack noted there.
+      #
+      # Also stop waiting when the writer is gone: an unreachable source exits ffmpeg in
+      # a second or two. The wait still blocks the calling thread for up to fresh_wait, which is
+      # why main-loop paths pass a short budget or hand the restart to _restart_async instead --
+      # the camera loop and process_frame are every camera's frame processing, not just this one.
+      playlist = path / "stream.m3u8"
+      # This wait blocks whichever thread called it, and until it returns self.proc[cam_name]
+      # still points at the reader this call killed -- which is why _open_ffmpeg serialises per
+      # camera rather than this loop advertising a flag. start_time is deliberately not refreshed
+      # to shorten the window: the live clip offsets derive from it, so resetting it here would
+      # shift every clip timestamp.
+      try:
+        deadline = time.time() + fresh_wait
+        ready = False
+        writer_dead = False
+        reason = f"no segment muxed within {fresh_wait}s"
+        while time.time() < deadline:
+          rc = hls_proc.poll()
+          if rc is not None:
+            writer_dead = True
+            reason = f"HLS writer exited (rc={rc}), source may be unreachable"
+            break
+          try:
+            stat = playlist.stat()
+          except OSError:
+            stat = None  # the writer has not created it yet
+          if (stat is not None and stat.st_size > 0 and stat.st_mtime + 1.0 > reclaimed_at
+              and (stat.st_mtime_ns != stale_mtime_ns or stat.st_size != stale_size
+                   or stat.st_ino != stale_ino)):
+            ready = True
+            break
+          time.sleep(0.5)
+        if not ready and writer_dead:
+          # No reader at all here. -live_start_index -1 starts from the newest segment already in
+          # the playlist, and on a same-day restart that playlist is the previous run's -- so an
+          # unreachable source would have its old footage decoded as live frames, writing detections
+          # at times the camera never saw. There is nothing left to wait for, so report it and let
+          # the caller's recovery path retry with a source that is actually up.
+          print(f"{cam_name}: {reason}; not starting a reader on a stale playlist")
+          return None
+        if not ready:
+          # A live-but-slow writer is different: it is still running and will append. Starting the
+          # reader anyway keeps the old behaviour (it fails, the frame-read counter restarts the
+          # stream) but says why, so a timeout is not mistaken for one of the other reader failures.
+          print(f"{cam_name}: stream.m3u8 not ready: {reason}; starting the reader anyway")
+      except BaseException:
+        # Interrupted before the pair was published: self.hls_proc[cam_name] still holds the old
+        # killed writer, so no one else has a reference to stop this one and it would run on
+        # appending to the playlist with no reader. Re-raise -- the caller did not ask for this.
+        if hls_proc.poll() is None: hls_proc.terminate()
+        raise
+
       command = [
           ffmpeg_path,
           "-live_start_index", "-1",
@@ -347,7 +505,14 @@ class VideoCapture:
           "-threads", "1",
           "-"
       ]
-      return hls_proc, subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+      try:
+        read_proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+      except BaseException:
+        # Same orphan guard as the wait above: if the reader cannot start, the writer this call
+        # spawned has no reference anywhere else and would keep appending with nothing reading.
+        if hls_proc.poll() is None: hls_proc.terminate()
+        raise
+      return hls_proc, read_proc
 
   def save_object(self, p, ts=0, cam_name=None):
     p = np.array([p.tlwh[0],p.tlwh[1],(p.tlwh[0]+p.tlwh[2]),(p.tlwh[1]+p.tlwh[3]),p.score,p.class_id,p.track_id])
@@ -382,14 +547,43 @@ class VideoCapture:
     frame_size = self.width[cam_name] * self.height[cam_name] * 3
     while (BASE_DIR / "cameras" / cam_name).exists():
       try:
-        raw_bytes = self.proc[cam_name].stdout.read(frame_size)
+        # A camera whose writer died before it muxed anything has no published reader, because
+        # _open_ffmpeg deliberately publishes nothing in that case. Read it as a failed frame instead
+        # of indexing self.proc: a KeyError drops to the handler at the bottom of this loop, which
+        # only logs and sleeps, so fail_count never reaches the restart below and a camera that was
+        # unreachable at startup stays dark even after its source comes back. start_time is seeded
+        # here for the same reason - it is None until the first frame, and a grace window cannot be
+        # measured against nothing.
+        reader = self.proc.get(cam_name)
+        if reader is None and self.vod.get(cam_name):
+          # A VOD source deliberately has no raw-video reader: its frames come from self.cap via
+          # process_frame_vod in the main loop, yet start() launches this thread for every camera (the
+          # `todo non vod only` marker above). Without this guard the absent reader reads as a dead live
+          # stream and the recovery below terminates a perfectly healthy HLS writer every ~36 seconds,
+          # restarting the file from the top. Skipping keeps the pre-restart behaviour for VOD cameras.
+          time.sleep(1)
+          continue
+        raw_bytes = reader.stdout.read(frame_size) if reader is not None else b""
         if len(raw_bytes) != frame_size:
           time.sleep(0.5)
+          if self.start_time.get(cam_name) is None: self.start_time[cam_name] = time.time()
           if time.time() - self.start_time[cam_name] > 15: # 15 sec grace before restart
             fail_count += 1
             if fail_count > 5:
-              print(f"{cam_name} FFmpeg frame read failed (count={fail_count}), restarting stream...{self.src[cam_name]}")
-              self.hls_proc[cam_name], self.proc[cam_name] = self._open_ffmpeg(cam_name)
+              # Non-blocking on purpose: the restart paths in _open_ffmpeg queue on this lock, but
+              # blocking here would park this thread up to 60s without reading frames and then
+              # restart a stream that the in-flight restart already fixed. Standing down lets the
+              # restart that is already running finish and republish self.proc[cam_name].
+              lock = self.ffmpeg_lock.setdefault(cam_name, threading.RLock())
+              if not lock.acquire(blocking=False):
+                print(f"{cam_name} FFmpeg frame read failed but a restart is already in flight; standing down")
+                fail_count = 0
+                continue
+              try:
+                print(f"{cam_name} FFmpeg frame read failed (count={fail_count}), restarting stream...{self.src[cam_name]}")
+                self._open_ffmpeg(cam_name)  # publishes under the lock; see _restart_async
+              finally:
+                lock.release()
               fail_count = 0
         else:
           fail_count = 0
@@ -483,7 +677,7 @@ class VideoCapture:
         if type(link) == list: link = link[0] # todo, flakey?
         if link != self.src[cam_name]:
           self.src[cam_name] = link
-          self.hls_proc[cam_name], self.proc[cam_name] = self._open_ffmpeg(cam_name)
+          self._restart_async(cam_name)  # process_frame runs on the main loop: no blocking wait
         if global_settings.clearcam_user() and not self.vod[cam_name]: threading.Thread(target=self.check_upload_link, args=(cam_name,), daemon=True).start()
       if (time.time() - self.last_counter_update[cam_name]) >= 5: #update counter every 5 secs
         self.last_counter_update[cam_name] = time.time()
@@ -1183,7 +1377,7 @@ def schedule_daily_restart(cam, restart_time):
       cams = database.run_get("links", None)
       for cam_name in cams.keys():
         cam.start_time[cam_name] = None
-        cam.hls_proc[cam_name], cam.proc[cam_name] = cam._open_ffmpeg(cam_name)
+        cam._open_ffmpeg(cam_name)  # publishes under the lock; see _restart_async
         cam.current_stream_dir_raw[cam_name] = cam._get_new_stream_dir(cam_name)
 
 
