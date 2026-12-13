@@ -84,6 +84,7 @@ export class SessionRecorder {
     status = 'active',
     reps = 0,
     repSide = null,
+    repStartMs,
   }) {
     if (!this.isRecording) return;
 
@@ -125,7 +126,13 @@ export class SessionRecorder {
       phase,
       status,
       reps,
-      ...(repSide === 'left' || repSide === 'right' ? { repSide } : {}),
+      ...(repSide === 'left' || repSide === 'right' ? {
+        repSide,
+        ...(repStartMs !== undefined ? {
+          repStartMs: Number.isFinite(repStartMs) && repStartMs >= this.startTimeMs && repStartMs <= timestampMs
+            ? Math.round(repStartMs - this.startTimeMs) : null,
+        } : {}),
+      } : {}),
     });
   }
 

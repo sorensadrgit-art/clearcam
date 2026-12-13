@@ -691,6 +691,7 @@ function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trac
 
   const finishedRep = repTracker.update({
     angles, landmarks, timestampMs, reps: nextState.reps, status: nextState.status, repSide: nextState.completedSide,
+    repStartMs: nextState.completedStartMs,
   });
   if (finishedRep) renderRepLog(finishedRep);
 
@@ -947,6 +948,7 @@ function processFrame(video, callNow, metadata) {
         phase: appState.exerciseState?.phase ?? 'tracking',
         status: appState.exerciseState?.status ?? 'active',
         repSide: appState.exerciseState?.completedSide,
+        repStartMs: appState.exerciseState?.completedStartMs,
         reps: appState.exerciseState?.reps ?? 0,
       });
     }

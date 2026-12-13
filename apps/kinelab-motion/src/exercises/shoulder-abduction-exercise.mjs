@@ -9,9 +9,11 @@ import { JOINTS } from '../biomechanics/landmark-indices.mjs';
 function observeArm(previous, angle, timestampMs, restThreshold, peakThreshold) {
   const visible = Number.isFinite(angle);
   const stillArmed = previous?.armed === true && !resumedAfterTrackingGap(previous, timestampMs);
+  const atRest = visible && angle <= restThreshold;
   return {
-    armed: stillArmed || (visible && angle <= restThreshold),
+    armed: stillArmed || atRest,
     lastObservedAt: visible ? timestampMs : (previous?.lastObservedAt ?? null),
+    restAt: atRest ? timestampMs : (stillArmed ? previous.restAt ?? null : null),
     // Missing is not a below-threshold observation. Keep, but do not add to,
     // peak evidence until this same arm reappears or its observation expires.
     peakFrames: stillArmed && (!visible || angle >= peakThreshold)
@@ -47,6 +49,7 @@ export class ShoulderAbductionExercise extends BaseExercise {
       status: 'waiting',
       arms: {}, // each shoulder must be seen at rest before it can drive a rep
       activeSide: null,
+      activeStartMs: null,
       leftAngle: null,
       rightAngle: null,
       maxElevationDeg: 0,
@@ -54,19 +57,20 @@ export class ShoulderAbductionExercise extends BaseExercise {
   }
 
   update(state, { angles, timestampMs, trackingQuality }) {
-    const next = { ...state, completedSide: null };
+    const next = { ...state, completedSide: null, completedStartMs: undefined };
 
     if (trackingQuality === 'lost') {
       next.status = 'tracking-lost';
       next.phase = 'rest';
       next.activeSide = null;
+      next.activeStartMs = null;
       next.restFrames = 0;
       next.enteredPeakAt = null;
       next.leftAngle = null;
       next.rightAngle = null;
       next.arms = { ...state.arms };
       for (const side of ['left', 'right']) {
-        if (next.arms[side]) next.arms[side] = { ...next.arms[side], peakFrames: 0 };
+        if (next.arms[side]) next.arms[side] = { ...next.arms[side], peakFrames: 0, restAt: null };
       }
       return next;
     }
@@ -91,7 +95,7 @@ export class ShoulderAbductionExercise extends BaseExercise {
     // and do not let the visible arm keep an occluded arm's repetition alive.
     const afterPeak = next.phase === 'peak' || next.phase === 'lowering';
     if (afterPeak && (!next.activeSide || resumedAfterTrackingGap(state.arms?.[next.activeSide], timestampMs))) {
-      Object.assign(next, { phase: 'rest', activeSide: null, restFrames: 0, enteredPeakAt: null });
+      Object.assign(next, { phase: 'rest', activeSide: null, activeStartMs: null, restFrames: 0, enteredPeakAt: null });
     }
     const observe = previous => ({
       left: observeArm(previous?.left, la, timestampMs, restThreshold, peakThreshold),
@@ -127,6 +131,7 @@ export class ShoulderAbductionExercise extends BaseExercise {
           (!Number.isFinite(ra) && next.arms.right.peakFrames > 0);
         if (leftPeak || rightPeak) {
           next.activeSide = leftPeak && rightPeak ? side : (leftPeak ? 'left' : 'right');
+          next.activeStartMs = next.arms[next.activeSide].restAt;
           next.phase = 'peak';
           next.enteredPeakAt = timestampMs;
           next.status = 'peak-reached';
@@ -158,7 +163,9 @@ export class ShoulderAbductionExercise extends BaseExercise {
             next.lastRepAt = timestampMs;
             next.phase = 'rest';
             next.completedSide = next.activeSide;
+            next.completedStartMs = next.activeStartMs ?? null;
             next.activeSide = null;
+            next.activeStartMs = null;
             next.status = 'completed';
             next.restFrames = 0;
             next.maxElevationDeg = 0;

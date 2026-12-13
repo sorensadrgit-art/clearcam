@@ -91,7 +91,7 @@ function asVisibilityLandmarks(landmarks) {
  * Reduces one frame to the primary angle for the exercise plus its confidence.
  * @returns {{ t: number, angle: number|null, conf: number|null, reps: number }}
  */
-export function sampleFrame(profile, { angles, landmarks, timestampMs, reps = 0, status = null, repSide = null }) {
+export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampMs, reps = 0, status = null, repSide = null, repStartMs }) {
   const lm = asVisibilityLandmarks(landmarks);
   const l = angles?.[`left${profile.joint}`];
   const r = angles?.[`right${profile.joint}`];
@@ -135,7 +135,9 @@ export function sampleFrame(profile, { angles, landmarks, timestampMs, reps = 0,
         left: { angle: Number.isFinite(l) ? l : null, conf: sideConfidence(lm, pts.left) },
         right: { angle: Number.isFinite(r) ? r : null, conf: sideConfidence(lm, pts.right) },
       },
+      liveShoulders: liveAngles ? { left: liveAngles.leftShoulder, right: liveAngles.rightShoulder } : null,
       repSide: repSide === 'left' || repSide === 'right' ? repSide : null,
+      repStartMs,
     } : {}),
   };
 }
@@ -383,8 +385,8 @@ export function analyzeReps(frames, exerciseId, options = {}) {
   tracker.reset(exerciseId);
   for (const f of frames) {
     tracker.update({
-      angles: f.angles, landmarks: f.landmarks, timestampMs: f.timestampMs ?? f.timeMs,
-      reps: f.reps ?? 0, status: f.status, repSide: f.repSide,
+      angles: f.angles, liveAngles: f.liveAngles, landmarks: f.landmarks, timestampMs: f.timestampMs ?? f.timeMs,
+      reps: f.reps ?? 0, status: f.status, repSide: f.repSide, repStartMs: f.repStartMs,
     });
   }
   tracker.flush();
@@ -464,6 +466,31 @@ export class RepTracker {
     return this.samples.map(s => ({ ...s, ...s.bySide[side] }));
   }
 
+  _finalizeShoulder(count) {
+    const { repSide: side, repStartMs: start } = count;
+    const hasStart = Number.isFinite(start) && start >= 0 && start < count.t;
+    const frames = this.samples.filter(s => !hasStart || s.t >= start);
+    const observedStart = hasStart && frames[0]?.t === start;
+    // An explicitly bounded shoulder rep uses the measurements that drove the
+    // counter. Whole-session smoothing could leak an aborted peak across this boundary.
+    const window = frames.map(s => {
+      const { angle, conf } = s.bySide[side];
+      const observed = s.liveShoulders ? s.liveShoulders[side] : angle;
+      return { t: s.t, angle: Number.isFinite(observed) ? observed : null, conf };
+    });
+    const rep = summarizeRep(window, this.profile, { gate: this.gate });
+    if (!rep) return null;
+    const entry = { set: this.set, index: count.reps, ...rep };
+    if (!observedStart || window[0]?.angle === null) {
+      entry.quality = 'low-confidence';
+      entry.partial = true;
+    }
+    this.reps.push(entry);
+    // Do not discard the other arm's already-observed start. The normal buffer
+    // cap still applies and the next explicit boundary selects its own window.
+    return entry;
+  }
+
   _finalize(endIdx) {
     const countIdx = this.pendingCountIdx;
     const samples = this._samplesForCount();
@@ -492,9 +519,11 @@ export class RepTracker {
   }
 
   /** @returns {Object|null} the rep that just finished settling, if any */
-  update({ angles, landmarks, timestampMs, reps, status = null, repSide = null }) {
+  update({ angles, liveAngles, landmarks, timestampMs, reps, status = null, repSide = null, repStartMs }) {
     if (!this.profile) return null;
-    const sample = sampleFrame(this.profile, { angles, landmarks, timestampMs, reps: reps ?? 0, status, repSide });
+    const sample = sampleFrame(this.profile, { angles, liveAngles, landmarks, timestampMs, reps: reps ?? 0, status, repSide, repStartMs });
+    const countedShoulder = sample.repSide && sample.repStartMs !== undefined &&
+      sample.reps > (this.lastReps ?? sample.reps);
     const resetDetected = this.lastReps !== null && sample.reps < this.lastReps;
     this.lastReps = sample.reps;
     let finished = null;
@@ -547,6 +576,14 @@ export class RepTracker {
       if (this.pendingCountIdx !== null) this.pendingCountIdx = Math.max(0, this.pendingCountIdx - 1);
     }
     const i = this.samples.length - 1;
+
+    if (countedShoulder) {
+      // A legacy pending count, if any, ends before the explicitly marked count.
+      if (this.pendingCountIdx !== null) finished = this._finalize(i - 1);
+      this.postLoss = false;
+      this.partialRep = false;
+      return this._finalizeShoulder(sample) ?? finished;
+    }
 
     if (this.pendingCountIdx !== null) {
       const end = settleIndex(this._samplesForCount(), this.pendingCountIdx, i, this.profile);

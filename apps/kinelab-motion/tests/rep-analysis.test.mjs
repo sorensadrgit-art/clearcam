@@ -7,6 +7,7 @@ import { SquatExercise } from '../src/exercises/squat-exercise.mjs';
 import { ShoulderAbductionExercise } from '../src/exercises/shoulder-abduction-exercise.mjs';
 import { ShoulderFlexionExercise } from '../src/exercises/shoulder-flexion-exercise.mjs';
 import { SessionRecorder } from '../src/sessions/session-recorder.mjs';
+import { offlineSessionFrames } from '../src/sessions/offline-analysis.mjs';
 import { analyzeReps, summarizeSession, RepTracker, summarizeRep, REP_PROFILES } from '../src/exercises/rep-analysis.mjs';
 
 function squatFrames({ seed = 1, lowVisReps = [] } = {}) {
@@ -49,6 +50,54 @@ test('live and recorded shoulder reps measure the arm that earned the count', as
     assert.deepEqual(recorded.frames.filter(f => 'repSide' in f).map(f => f.repSide), ['right']);
     assert.deepEqual(analyzeReps(recorded.frames, exercise.id).map(r => [r.extremeAngle, r.romDeg, r.quality]), [[150, 130, 'ok']]);
   }
+});
+
+function shoulderRepSummaries(Exercise, pairs, { recordFrom = 0, maxSamples } = {}) {
+  const exercise = new Exercise();
+  const tracker = new RepTracker({ maxSamples });
+  const recorder = new SessionRecorder();
+  tracker.reset(exercise.id);
+  recorder.start({ exerciseId: exercise.id });
+  let state = exercise.createState();
+  for (const [i, [leftShoulder, rightShoulder]] of pairs.entries()) {
+    const timestampMs = recorder.startTimeMs + 100 * (i - recordFrom);
+    const angles = { leftShoulder, rightShoulder };
+    state = exercise.update(state, { angles, timestampMs, trackingQuality: 'partial' });
+    const frame = {
+      timestampMs, angles, rawAngles: angles,
+      landmarks: Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.96 })),
+      reps: state.reps, status: state.status, repSide: state.completedSide, repStartMs: state.completedStartMs,
+    };
+    tracker.update(frame);
+    if (i >= recordFrom) recorder.recordFrame(frame);
+  }
+  tracker.flush();
+  const { frames } = recorder.stop();
+  return [tracker.reps, analyzeReps(frames, exercise.id), analyzeReps(offlineSessionFrames(frames).frames, exercise.id)];
+}
+
+for (const Exercise of [ShoulderAbductionExercise, ShoulderFlexionExercise]) {
+  test(`${Exercise.name}: an overlapping next arm keeps its full measured range`, () => {
+    const pairs = [[30, 20], [30, 95], [30, 150], [30, 150], [30, 150], [30, 100], [30, 44], [30, 42],
+      [90, 38], [145, 32], [160, 26], [160, 20], [100, 20], [30, 20], [30, 20], [30, 20]];
+    for (const reps of shoulderRepSummaries(Exercise, pairs)) {
+      assert.deepEqual(reps.map(r => [r.extremeAngle, r.romDeg, r.quality]), [[150, 130, 'ok'], [160, 130, 'ok']]);
+    }
+  });
+
+  test(`${Exercise.name}: observed rest excludes the prior aborted raise despite opposite-arm occlusion`, () => {
+    const pairs = [[20, 20], [20, 95], [145, 175], [null, 20], [null, 95], [null, 150],
+      [20, 150], [20, 150], [20, 100], [20, 20], [20, 20], [20, 20]];
+    for (const reps of shoulderRepSummaries(Exercise, pairs)) {
+      assert.deepEqual(reps.map(r => [r.extremeAngle, r.romDeg, r.quality]), [[150, 130, 'ok']]);
+    }
+  });
+}
+
+test('shoulder range is not rated reliable if the recording or buffer misses its observed start', () => {
+  const pairs = [[20, 20], [20, 95], [20, 150], [20, 150], [20, 150], [20, 100], [20, 20], [20, 20], [20, 20]];
+  const [live, saved, offline] = shoulderRepSummaries(ShoulderAbductionExercise, pairs, { recordFrom: 2, maxSamples: 6 });
+  for (const reps of [live, saved, offline]) assert.deepEqual(reps.map(r => [r.quality, r.partial]), [['low-confidence', true]]);
 });
 
 test('analyzeReps measures ROM and tempo of synthetic squats', () => {
