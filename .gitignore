@@ -7,3 +7,10 @@ __pycache__/
 *.pyc
 bench-ci.json
 dist-preview-manifest.json
+
+# NVR host runtime state: recordings, camera credentials, bundled ffmpeg. Anchored to the
+# repo root so a real source directory named "data" elsewhere stays visible to git.
+.venv/
+/data/
+/bin/
+
