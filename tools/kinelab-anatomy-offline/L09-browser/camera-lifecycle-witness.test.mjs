@@ -184,7 +184,7 @@ function cameraHarness({ anatomy = false, negativeControl, heldStart } = {}) {
     // providing the same teardown/startup interface as the full browser bootstrap.
     guidedRom: { update: noop, reset: noop },
     exposure: { attach: noop, reset: noop },
-    angleGuard: resettable, continuity: resettable,
+    angleGuard: resettable, continuity: resettable, framingCoach: resettable,
     applyPrecisionMode: noop, renderQualityPanel: noop, showCalibrationCountdown: noop,
     processFrame(video, now, metadata) { processed.push({ stream: video.srcObject, now, metadata }); },
     filter: { ...resettable, setPreset: noop, setVisibilityThreshold: noop },
