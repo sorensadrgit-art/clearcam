@@ -4,11 +4,11 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-const candidate = process.argv[3] ?? 'kinelab-unified-candidate';
+const candidate = process.argv[2] ?? 'kinelab-unified-candidate';
 assert.match(candidate, /^(kinelab-unified-candidate|[a-f0-9]{8})$/);
-const { files } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+const { files } = JSON.parse(readFileSync(0, 'utf8'));
 const paths = Object.keys(files).filter(path => path !== '_headers');
-assert.ok(paths.includes('src/precision/precision-engine.mjs') && paths.includes('index.html'));
+assert.ok(paths.includes('src/precision/precision-engine.mjs') && paths.includes('index.html'), 'Missing required runtime files');
 test('Pages preview matches every committed runtime asset', async () => {
   const failures = [];
   async function check() {

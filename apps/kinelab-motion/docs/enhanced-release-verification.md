@@ -75,7 +75,7 @@ python -m unittest apps/kinelab-motion/tests/test_anatomy_development_lifecycle_
 python -m unittest apps/kinelab-motion/tests/test_anatomy_study_release_browser.py -v
 node apps/kinelab-motion/bench/enhanced-angle-validation.mjs --json
 bash tools/kinelab-cloud-preview/build.sh /tmp/kinelab-verification-build
-node tools/kinelab-cloud-preview/verify-candidate.mjs /tmp/kinelab-verification-build-manifest.json be3e6443
+node tools/kinelab-cloud-preview/verify-candidate.mjs be3e6443 < /tmp/kinelab-verification-build-manifest.json
 ```
 
 Run the offline/PR0 suites and the pinned Python/Chromium setup as specified in `.github/workflows/ci.yml`. The build output directory must not already exist. Browser interaction tests use isolated local fixtures and never require the supplied private session.
