@@ -400,9 +400,11 @@ was published to any hosted target and no camera, NVR process or real recording 
 | `a466ef3` | PR #92 review findings: single in-lock publish at every call site, no reader on a dead source, bounded runtime camera add, harness/AST/privacy test repairs |
 | `76fd98a` | docs only (this record and checklist row E11) — CI green, run 49071075449: stub `Ran 15 tests in 7.395s`, real ffmpeg `Ran 3 tests in 41.537s`, privacy `Ran 4 tests in 0.006s`, no warnings, no errors |
 | `cf89f2a` | docs only: final CI evidence (run 49071383945, all four jobs success) |
-| `8294c3e` | second review pass: the dotenv-template exemption no longer waives every secret pattern (`secrets/aws.example` is flagged again), ledger rows put in commit order — **current head, CI green run 49071762404** |
+| `8294c3e` | second review pass: the dotenv-template exemption no longer waives every secret pattern (`secrets/aws.example` is flagged again), ledger rows put in commit order — CI green run 49071762404 (head until the third round) |
 | `d98ab3d` | docs only: checklist row E11 and this table name `8294c3e` as head with its CI evidence |
 | `a239bad` | third review pass (chatgpt-codex-connector, P1): a camera whose writer died before it muxed anything published no reader, so `frame_loop` raised `KeyError` into its own handler and never reached the failed-read counter that re-opens the camera — recovery now treats a missing reader as a failed read, and `start_time` is seeded on the first failed read |
+| `05aca90` | docs only: the three review rounds recorded, stale scratch-harness claim removed |
+| `672b06e` | `test(stream)`: the virtual-clock budget retires `frame_loop` through the loop's own camera-directory exit instead of raising, so the passing path no longer prints a thread traceback into the CI log (seen on run 49073510920) — **current head, CI green run 49073915004: stub `Ran 16 tests in 6.957s`, real ffmpeg `Ran 3 tests in 41.544s` with `binary=/usr/bin/ffmpeg codec=libx264`, privacy `Ran 4 tests in 0.007s`, no warnings, no traceback, no errors** |
 
 Measured at head (`python3` 3.14.9, system interpreter, no venv): stream-restart stub suite **Ran 16 tests,
 OK** in 7.1 s; synthetic FFmpeg/HLS suite **Ran 3 tests, OK** in 35.8 s against `/opt/clearcam/bin/ffmpeg`
