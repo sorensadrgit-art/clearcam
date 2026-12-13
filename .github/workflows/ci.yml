@@ -72,6 +72,15 @@ jobs:
         run: python -m unittest discover -s tools/kinelab-anatomy-pr0/tests -p "test_*.py" -v
       - name: Local anatomy development entry
         run: python -m unittest discover -s apps/kinelab-motion/tests -p "test_anatomy_development_serve.py" -v
+      # clearcam.py streams: the restart suite stubs subprocesses and the HLS suite drives a real
+      # disposable ffmpeg over a synthetic lavfi source. Neither touches a camera or the NVR. The
+      # ffmpeg suite prints SKIP and exits 0 where no usable ffmpeg exists.
+      - name: Stream restart regression (stubbed processes)
+        run: python test/test_stream_restart.py
+      - name: Stream restart regression (synthetic ffmpeg HLS)
+        run: python test/test_stream_restart_ffmpeg.py
+      - name: Repository privacy boundaries
+        run: python test/test_privacy_boundaries.py
 
   browser-tests:
     name: Browser suites (Chromium)
