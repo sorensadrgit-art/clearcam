@@ -152,6 +152,21 @@ export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampM
 
 const round1 = v => Math.round(v * 10) / 10;
 
+// A nearly straight neighboring leg can have the same angle and lie
+// inside the position tolerance. Compare both tracks on the same canvas.
+// Missing opposite-side landmarks supply no evidence of a swap.
+function ambiguousLeg(sample, side, candidate) {
+  const { landmarks, width, height } = sample;
+  const other = side === 'left' ? 'right' : 'left';
+  const distance = leg => JOINT_POINTS.Knee[leg].reduce((total, id, i) => {
+    const p = landmarks?.[id];
+    if (!Number.isFinite(p?.x) || !Number.isFinite(p.y) ||
+        p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return NaN;
+    return total + Math.hypot((p.x - candidate[i].x) * width, (p.y - candidate[i].y) * height);
+  }, 0);
+  return distance(other) <= distance(side);
+}
+
 // A separate inference of the same side-camera frame can recover a hidden
 // resting knee. The weak primary observation can veto a mismatch, but never
 // supplies the reported angle. Neither camera may substitute the opposite leg.
@@ -168,6 +183,7 @@ function alternateRest(rest, depth, side) {
   const inFrame = p => confident(p?.presence) && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
   if (!primary.every(inFrame) || !confident(primary[0].visibility) ||
       !backup.every(p => inFrame(p) && confident(p.visibility))) return null;
+  if (ambiguousLeg(rest, side, backup)) return null;
   const angle = angleAt(...backup, width, height, DEFAULT_QUALITY_GATE);
   const check = angleAt(...primary, width, height, 0);
   if (!Number.isFinite(angle) || !Number.isFinite(check) || angle < 150 ||
@@ -202,6 +218,7 @@ function checkRecovery(pair, side, restAngle, depthAngle) {
         !reference.every(inside)) return null;
     const angle = angleAt(...points, width, height);
     if (!Number.isFinite(angle)) return null;
+    if (ambiguousLeg(sample, side, points)) conflict = true;
     angles.push(angle);
     const tolerance = Math.min(width, height) * .05;
     if (points.some((p, j) => Math.hypot((p.x - reference[j].x) * width,

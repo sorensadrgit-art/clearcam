@@ -269,3 +269,44 @@ test('an invalid check cannot corroborate a recovery or override it', () => {
     assert.deepEqual(pair.measure(), {romDeg:98, source:'side-2d-recovered', quality:'low-confidence'});
   }
 });
+
+function nearbyLeg(sample, side, offset) {
+  const step = side === 'left' ? 1 : -1;
+  for (const i of [23,25,27]) {
+    const id = side === 'left' ? i : i + 1;
+    const point = sample.landmarks[id];
+    sample.landmarks[id + step] = {...point, x:point.x + offset, visibility:1};
+  }
+}
+
+test('one camera cannot recover a hidden knee by copying the adjacent leg', () => {
+  for (const side of ['left','right']) {
+    const {rest,measure} = occludedPair(side);
+    nearbyLeg(rest, side, .025);
+    for (const p of rest.alternate.landmarks) if (p) p.x += .025;
+    assert.equal(measure().source, 'front-3d');
+  }
+});
+
+test('a model agreeing on angle while following the other knee vetoes the span', () => {
+  for (const name of ['rest','depth']) {
+    const pair = checkedPair();
+    const sample = pair[name];
+    nearbyLeg(sample, 'left', .03);
+    for (const p of sample.check.landmarks) if (p) p.x += .03;
+    assert.equal(pair.measure().source, 'front-3d');
+  }
+});
+
+test('overlapping legs do not establish identity', () => {
+  const pair = checkedPair();
+  nearbyLeg(pair.rest, 'left', 0);
+  assert.equal(pair.measure().source, 'front-3d');
+});
+
+test('a distinguishable neighboring leg preserves the corroborated span', () => {
+  const pair = checkedPair();
+  nearbyLeg(pair.rest, 'left', .04);
+  nearbyLeg(pair.depth, 'left', -.04);
+  assert.equal(pair.measure().crossCheck.family, 'rtmpose');
+});
