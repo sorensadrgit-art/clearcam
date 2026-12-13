@@ -1024,8 +1024,8 @@ function clearMetricsUI() {
   updateTrackingHUD('waiting');
 }
 
-// Every page observes device loss (unplugged camera, revoked permission) with Motion's
-// ordinary teardown, so stale readings never stay on screen; capture is never restarted.
+// Every page observes device loss (unplugged camera, revoked permission) and runs the same
+// teardown as the Stop button, so the live view does not keep running; capture is never restarted.
 // An already-retired track cannot stop a later camera.
 function watchCamera(stream, token) {
   const tracks = stream.getVideoTracks();

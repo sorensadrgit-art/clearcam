@@ -78,13 +78,17 @@ export class SingleLegBalanceExercise extends BaseExercise {
 
     // A stall ends the hold at the last observed frame; the observed part was already
     // credited, so only the touchdown total needs it.
-    const stalled = state.phase === 'holding' && Number.isFinite(state.lastObservedAt) &&
-      timestampMs - state.lastObservedAt > MAX_UNOBSERVED_GAP_MS;
-    const prev = stalled
-      ? { ...state, phase: 'two_feet', holdStartedAt: null, currentHoldSec: 0, feetDownObserved: false,
-        totalHoldSec: Math.round((state.totalHoldSec + state.currentHoldSec) * 10) / 10 }
-      : state;
-    Object.assign(next, stalled ? prev : {}, { lastObservedAt: timestampMs });
+    // Any gap also requires feet to be seen down again before the next hold.
+    const gap = Number.isFinite(state.lastObservedAt) && timestampMs - state.lastObservedAt > MAX_UNOBSERVED_GAP_MS;
+    const stalled = gap && state.phase === 'holding';
+    let prev = state;
+    if (stalled) {
+      prev = { ...state, phase: 'two_feet', holdStartedAt: null, currentHoldSec: 0, feetDownObserved: false,
+        totalHoldSec: Math.round((state.totalHoldSec + state.currentHoldSec) * 10) / 10 };
+    } else if (gap) {
+      prev = { ...state, feetDownObserved: false };
+    }
+    Object.assign(next, prev, { lastObservedAt: timestampMs });
 
     // In screen coordinates: y is 0 at top, 1 at bottom.
     // Higher foot on screen has smaller y.

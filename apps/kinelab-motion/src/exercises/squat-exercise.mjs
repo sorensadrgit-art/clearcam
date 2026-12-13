@@ -90,7 +90,12 @@ export function advanceSquat(previous, kneeAngle, timestampMs, config = {}) {
     // complete a repetition.
     next.upFrames = 0;
     next.downFrames = 0;
-    if (kneeAngle >= upThreshold || (depthRatio !== null && depthRatio >= upRatio)) {
+    // The hip cue may confirm standing only against a reference set on earlier frames and with
+    // a near-extended knee: a reference taken from this very frame (first sighting, or after a
+    // decayed loss) always reads as standing, even mid-descent.
+    const hipsAtStanding = depthRatio !== null && depthRatio >= upRatio &&
+      Number.isFinite(previous.standSpan) && kneeAngle > upThreshold - 10;
+    if (kneeAngle >= upThreshold || hipsAtStanding) {
       next.armed = true;
       next.status = 'ready';
     } else {

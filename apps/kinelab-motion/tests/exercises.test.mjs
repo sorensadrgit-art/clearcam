@@ -447,3 +447,71 @@ test('SingleLegBalanceExercise does not resume a hold after a loss or a leg swit
   const resumed = feedBalance([[0, down], [100, leftUp], [200, null, 'lost'], [300, down], [400, leftUp], [500, leftUp]]);
   assert.equal(resumed.phase, 'holding');
 });
+
+// Independent review of the A2/A3 fix: real hip/ankle landmarks (the live path), gap restarts after an
+// observed start, and balance partial-tracking and stall accounting.
+function squatPose(hipY, ankleY = 0.9) {
+  const pose = blankPose();
+  pose[23] = point(0.45, hipY);
+  pose[24] = point(0.55, hipY);
+  pose[27] = point(0.45, ankleY);
+  pose[28] = point(0.55, ankleY);
+  return pose;
+}
+function feedSquatPoses(frames) {
+  const squat = new SquatExercise();
+  let state = squat.createState();
+  for (const [timestampMs, knee, hipY, trackingQuality = 'good'] of frames) {
+    const landmarks = trackingQuality === 'lost' ? null : squatPose(hipY);
+    state = squat.update(state, { angles: knees(knee), landmarks, timestampMs, trackingQuality });
+  }
+  return state;
+}
+const poseSeries = (from, count, knee, hipY, quality, step = 100) =>
+  Array.from({ length: count }, (_, i) => [from + i * step, knee, hipY, quality]);
+const descentFromMid = from => [
+  ...poseSeries(from, 2, 130, 0.6), ...poseSeries(from + 200, 5, 95, 0.64), ...poseSeries(from + 700, 5, 170, 0.5),
+];
+const fullSquat = from => [
+  ...poseSeries(from, 3, 170, 0.5), ...poseSeries(from + 300, 5, 95, 0.64), ...poseSeries(from + 800, 5, 170, 0.5),
+];
+
+test('SquatExercise with landmarks does not arm from a depth reference set on a mid-descent first frame', () => {
+  const state = feedSquatPoses(descentFromMid(0));
+  assert.equal(state.reps, 0);
+  assert.equal(feedSquatPoses([...descentFromMid(0), ...fullSquat(1200)]).reps, 1);
+});
+
+test('SquatExercise with landmarks does not re-arm mid-descent after a long loss decays the reference', () => {
+  const state = feedSquatPoses([
+    ...poseSeries(0, 3, 170, 0.5),
+    ...poseSeries(300, 20, null, null, 'lost', 1000),
+    ...descentFromMid(20300),
+  ]);
+  assert.equal(state.reps, 0);
+});
+
+test('ShoulderAbductionExercise restarts disarmed when arms stay raised through a long loss', () => {
+  const arms = deg => ({ leftShoulder: deg, rightShoulder: deg });
+  const state = feed(new ShoulderAbductionExercise(), [
+    ...series(0, 3, arms(20)),
+    ...series(300, 3, arms(160)),
+    ...series(600, 12, arms(160), 'lost'),
+    ...series(1800, 6, arms(160)),
+    ...series(2400, 6, arms(20)),
+  ]);
+  assert.equal(state.reps, 0);
+});
+
+test('SingleLegBalanceExercise needs feet down again after partial tracking, and a stall credits only observed time', () => {
+  const down = balancePose(0.8);
+  const raised = balancePose(0.7);
+  const hidden = balancePose(0.8);
+  hidden[27] = point(0.4, 0.8, 0.1);
+  const afterPartial = feedBalance([[0, down], [100, hidden], [200, raised], [300, raised]]);
+  assert.notEqual(afterPartial.phase, 'holding');
+  const stalled = feedBalance([[0, down], [100, raised], [200, raised], [300, raised], [1300, raised], [1400, down]]);
+  assert.equal(stalled.totalHoldSec, 0.2);
+  const idleGap = feedBalance([[0, down], [1000, raised], [1100, raised]]);
+  assert.notEqual(idleGap.phase, 'holding', 'feet must be seen down again after any gap');
+});

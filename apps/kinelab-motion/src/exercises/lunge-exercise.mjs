@@ -93,7 +93,7 @@ export class LungeExercise extends BaseExercise {
     switch (next.phase) {
       case 'standing':
         if (next.armed === false) {
-          next.armed = leadKnee > 145;
+          next.armed = leadKnee >= uprightThreshold; // the same upright test that completes a lunge
           next.status = next.armed ? 'standing-ready' : 'waiting';
         } else if (leadKnee <= 130) {
           next.phase = 'descending';
