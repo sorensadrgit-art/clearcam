@@ -39,11 +39,12 @@ test('Integration: FramingAssistant and trackingStatus cooperate to guide lower 
     upperBodyOnlyPose[idx] = pt2D(0.5, 0.5, 0.95);
   });
 
-  // For Squats: inadequate framing, guides to step back
+  // For squats: ask for the required chain without prescribing a large room.
   const squatFraming = defaultFramingAssistant.evaluate(upperBodyOnlyPose, 'squat');
   assert.equal(squatFraming.status, 'inadequate');
   assert.ok(squatFraming.missingSegments.includes('lowerBody'));
-  assert.ok(squatFraming.guidance.includes('Step back'));
+  assert.match(squatFraming.guidance, /Reposition the camera/);
+  assert.match(squatFraming.guidance, /hip, knee and foot/);
   assert.equal(trackingStatus(upperBodyOnlyPose, 0.55, 'squat'), 'partial');
 
   // For Shoulder Abduction: optimal framing, does NOT require legs
@@ -51,4 +52,12 @@ test('Integration: FramingAssistant and trackingStatus cooperate to guide lower 
   assert.equal(shoulderFraming.status, 'optimal');
   assert.equal(shoulderFraming.missingSegments.length, 0);
   assert.equal(trackingStatus(upperBodyOnlyPose, 0.55, 'shoulder-abduction'), 'good');
+
+  // Adding both knees still does not supply a knee angle: neither ankle is observed.
+  const kneesWithoutFeet = upperBodyOnlyPose.map(p => ({ ...p }));
+  kneesWithoutFeet[25] = pt2D(.45, .8, .95);
+  kneesWithoutFeet[26] = pt2D(.55, .8, .95);
+  assert.equal(defaultFramingAssistant.evaluate(kneesWithoutFeet, 'squat').status, 'inadequate');
+  assert.equal(getJointAngles(kneesWithoutFeet, 1280, 720, .55).leftKnee, null);
+  assert.equal(getJointAngles(kneesWithoutFeet, 1280, 720, .55).rightKnee, null);
 });

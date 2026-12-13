@@ -5,6 +5,9 @@
  */
 
 import { landmarkConfidence, profileFor } from '../exercises/rep-analysis.mjs';
+import { ANGLE_DEFINITIONS } from '../biomechanics/angle-calculations.mjs';
+
+const ANGLE_KEYS = new Set(ANGLE_DEFINITIONS.map(({ key }) => key));
 
 export class SessionRecorder {
   constructor({ MediaRecorderClass = typeof MediaRecorder !== 'undefined' ? MediaRecorder : null } = {}) {
@@ -87,6 +90,7 @@ export class SessionRecorder {
     repSide = null,
     repStartMs,
     rejected = false,
+    rejectedAngles = null,
   }) {
     if (!this.isRecording) return;
 
@@ -115,6 +119,12 @@ export class SessionRecorder {
       return out;
     };
     const cleanAngles = clean(angles);
+    // Per-joint observation rejection is independent of whole-frame rejection.
+    // Keep raw angles as original evidence, but never let offline smoothing turn
+    // an explicitly rejected joint back into an observed measurement.
+    const rejectedKeys = Array.isArray(rejectedAngles)
+      ? [...new Set(rejectedAngles.filter(key => ANGLE_KEYS.has(key)))] : [];
+    for (const key of rejectedKeys) cleanAngles[key] = null;
     // Angles from unfiltered landmarks, for zero-phase re-analysis (offline-analysis.mjs).
     const cleanRaw = rawAngles ? clean(rawAngles) : null;
 
@@ -135,6 +145,7 @@ export class SessionRecorder {
       reps,
       // Present only on frames the measurement gate held out of rep counts and summaries.
       ...(rejected ? { rejected: 1 } : {}),
+      ...(rejectedKeys.length ? { rejectedAngles: rejectedKeys } : {}),
       ...(repSide === 'left' || repSide === 'right' ? {
         repSide,
         ...(repStartMs !== undefined ? { repStartFrame: startFrame >= 0 ? startFrame : null } : {}),

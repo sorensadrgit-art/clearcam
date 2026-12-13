@@ -198,8 +198,8 @@ test('gate reports availability and rejected-frame rate with per-reason counts',
 
 // --- Precision modes ---------------------------------------------------------------
 
-test('three precision modes exist with the documented differences', () => {
-  assert.deepEqual(Object.keys(PRECISION_MODES), ['adaptive', 'precision', 'lowLight']);
+test('four precision modes exist with the documented differences', () => {
+  assert.deepEqual(Object.keys(PRECISION_MODES), ['maximum', 'adaptive', 'precision', 'lowLight']);
   const a = resolvePrecisionProfile('adaptive'), p = resolvePrecisionProfile('precision'), l = resolvePrecisionProfile('lowLight');
   assert.equal(resolvePrecisionProfile('bogus'), a);
   assert.equal(p.preferredModel, 'heavy');

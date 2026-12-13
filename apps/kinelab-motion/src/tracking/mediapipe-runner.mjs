@@ -59,11 +59,16 @@ export class MediaPipeRunner {
     this.enhancer = null;
     this.enhanceCanvas = null;
     this.enhanceCtx = null;
+    this.enhancementMaxHeight = 480;
   }
 
   /** Source pixels to keep on the person for the landmark crop (precision modes ask for more). */
   setMinSubjectPx(px) {
     this.minSubjectPx = Number.isFinite(px) && px >= 128 ? px : 320;
+  }
+
+  setEnhancementMaxHeight(height) {
+    this.enhancementMaxHeight = Number.isFinite(height) ? Math.max(288, Math.min(720, height)) : 480;
   }
 
   /**
@@ -239,7 +244,7 @@ export class MediaPipeRunner {
     // CPU cost grows with pixel count (bench: ~12-23 ms at 480p on a desktop), so the enhanced
     // copy is capped whatever the camera delivers, and never exceeds a fixed input preset.
     const wanted = this.inferencePreset === 'adaptive' ? this.adaptiveTargetHeight(vh) : Math.round(this.targetWidth * vh / vw);
-    const th = Math.max(1, Math.min(vh, 480, wanted));
+    const th = Math.max(1, Math.min(vh, this.enhancementMaxHeight, wanted));
     const tw = Math.round(th * vw / vh);
     try {
       if (!this.enhanceCanvas) {

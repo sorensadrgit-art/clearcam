@@ -12,6 +12,29 @@
  */
 
 export const ENHANCEMENT_ARMS = Object.freeze(['none', 'gamma', 'gamma+clahe', 'gamma+denoise']);
+export const RESPONSIVE_ENHANCEMENT_ARMS = Object.freeze(['none', 'adaptive', 'adaptive+clahe']);
+
+/** Bounded luminance tone curve. Brightens shadows and reduces bright-scene gain;
+ * clipped sensor data stays clipped. Alpha and geometry are never changed. */
+export function adaptiveToneMap(rgba, quality = {}) {
+  const meter = Number.isFinite(quality.subjectLuma) ? quality.subjectLuma : quality.meanLuma;
+  if (!Number.isFinite(meter)) return rgba;
+  const luma = Math.max(1, Math.min(254, meter));
+  const gamma = luma >= 90 && luma <= 170 ? 1
+    : Math.max(0.55, Math.min(1.8, Math.log(125 / 255) / Math.log(luma / 255)));
+  // A mild contrast lift only when the image actually lacks contrast. Strong CLAHE
+  // remains a separately evaluated arm so sensor noise is not automatically amplified.
+  const contrast = Number.isFinite(quality.contrast) && quality.contrast < 24 ? 1.08 : 1;
+  if (gamma === 1 && contrast === 1) return rgba;
+  const lut = new Uint8ClampedArray(256);
+  for (let v = 0; v < 256; v++) lut[v] = Math.max(0, Math.min(255, (255 * (v / 255) ** gamma - 125) * contrast + 125));
+  for (let p = 0; p < rgba.length; p += 4) {
+    rgba[p] = lut[rgba[p]];
+    rgba[p + 1] = lut[rgba[p + 1]];
+    rgba[p + 2] = lut[rgba[p + 2]];
+  }
+  return rgba;
+}
 
 /** Gamma (<1 brightens) that would move the mean toward mid-grey. Never darkens; clamped. */
 export function gammaFor(meanLuma) {
@@ -96,9 +119,18 @@ export function denoise3x3(rgba, width, height) {
 }
 
 /** Applies one arm in place. `meanLuma` is the unprocessed frame's mean luminance. */
-export function enhanceFrame(rgba, width, height, arm, meanLuma) {
-  if (!ENHANCEMENT_ARMS.includes(arm)) throw new RangeError(`Unknown enhancement arm: ${arm}`);
+export function enhanceFrame(rgba, width, height, arm, meanLuma, quality = {}) {
+  if (!ENHANCEMENT_ARMS.includes(arm) && !RESPONSIVE_ENHANCEMENT_ARMS.includes(arm)) throw new RangeError(`Unknown enhancement arm: ${arm}`);
   if (arm === 'none') return rgba;
+  if (arm.startsWith('adaptive')) {
+    adaptiveToneMap(rgba, { ...quality, meanLuma });
+    if (arm === 'adaptive+clahe') {
+      const toned = rgba.slice();
+      equalizeLocalContrast(rgba, width, height, { tiles: 4, clipLimit: 1.5 });
+      for (let p = 0; p < rgba.length; p++) if (p % 4 !== 3) rgba[p] = 0.75 * toned[p] + 0.25 * rgba[p];
+    }
+    return rgba;
+  }
   applyGamma(rgba, gammaFor(meanLuma));
   if (arm === 'gamma+clahe') equalizeLocalContrast(rgba, width, height);
   if (arm === 'gamma+denoise') denoise3x3(rgba, width, height);
@@ -118,12 +150,13 @@ const mean = (xs) => (xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : 0)
  * Otherwise the decision is 'none' (unprocessed input).
  */
 export class EnhancementTrial {
-  constructor({ arms = ENHANCEMENT_ARMS, framesPerArm = 24, minConfidenceGain = 0.05, maxJitterIncrease = 0.1, maxLatencyCostMs = 12 } = {}) {
+  constructor({ arms = ENHANCEMENT_ARMS, framesPerArm = 24, minConfidenceGain = 0.05, maxJitterIncrease = 0.1, maxLatencyCostMs = 12, allowRecovery = false } = {}) {
     this.arms = arms.includes('none') ? [...arms] : ['none', ...arms];
     this.framesPerArm = framesPerArm;
     this.minConfidenceGain = minConfidenceGain;
     this.maxJitterIncrease = maxJitterIncrease;
     this.maxLatencyCostMs = maxLatencyCostMs;
+    this.allowRecovery = allowRecovery;
     this.samples = Object.fromEntries(this.arms.map(a => [a, []]));
     this.index = 0;
     this.decision = null;
@@ -165,14 +198,17 @@ export class EnhancementTrial {
       if (s.validFraction < base.validFraction - 1e-9) why.push('fewer valid landmarks');
       if (s.meanConfidence - base.meanConfidence < this.minConfidenceGain) why.push('no confidence gain');
       // Without jitter for both arms there is no evidence the candidate is not shakier.
-      if (s.jitterPx === null || base.jitterPx === null) why.push('jitter not measured');
-      else if (s.jitterPx > base.jitterPx * (1 + this.maxJitterIncrease)) why.push('more jitter');
+      const recovery = this.allowRecovery && base.validFraction === 0 && s.validFraction >= 0.8 && s.meanConfidence >= 0.65;
+      if (s.jitterPx === null || (base.jitterPx === null && !recovery)) why.push('jitter not measured');
+      else if (recovery && s.jitterPx > 30) why.push('unstable reacquisition');
+      else if (!recovery && s.jitterPx > base.jitterPx * (1 + this.maxJitterIncrease)) why.push('more jitter');
       if (s.latencyMs !== null && base.latencyMs !== null && s.latencyMs - base.latencyMs > this.maxLatencyCostMs) why.push('latency cost');
+      if (recovery && (s.latencyMs === null || base.latencyMs === null)) why.push('latency not measured');
       evidence[arm] = { ...s, rejectedBecause: why };
       if (!why.length && (!best || s.meanConfidence > best.meanConfidence)) best = { arm, meanConfidence: s.meanConfidence };
     }
     // Without a tracked baseline there is nothing to compare against: stay unprocessed.
-    const adopted = Boolean(best) && base.validFraction > 0;
+    const adopted = Boolean(best) && (base.validFraction > 0 || this.allowRecovery);
     return { arm: adopted ? best.arm : 'none', adopted, evidence };
   }
 }

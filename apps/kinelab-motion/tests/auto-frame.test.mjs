@@ -8,6 +8,12 @@ test('follows a moving torso and reverses horizontal travel in a mirrored previe
   assert.equal(followTransform(bounds, 1, 2, true), 'translate(-6.25%, 0.00%) scale(1.250)');
   assert.equal(followTransform({ ...bounds, left: 0.65, right: 0.85 }, 1, 1, false),
     'translate(-12.50%, 0.00%) scale(1.250)');
+test('gently follows a complete observed chain and reverses mirrored horizontal travel', () => {
+  const bounds = { left: 0.15, right: 0.35, top: 0.35, bottom: 0.65, torsoPoints: 4, completeChain: true };
+  assert.equal(followTransform(bounds, 1, 1, false), 'translate(6.00%, 0.00%) scale(1.120)');
+  assert.equal(followTransform(bounds, 1, 2, true), 'translate(-3.00%, 0.00%) scale(1.120)');
+  assert.equal(followTransform({ ...bounds, left: 0.65, right: 0.85 }, 1, 1, false),
+    'translate(-6.00%, 0.00%) scale(1.120)');
 });
 
 test('ignores unreliable outliers and requires torso evidence to acquire a subject', () => {
@@ -75,4 +81,9 @@ test('leaves room for movement and limits magnification when limbs disappear', (
   const bounds = { left: .4, right: .6, top: .15, bottom: .85, torsoPoints: 4 };
   assert.match(followTransform(bounds, 1, 1, false), /scale\(1\.000\)$/);
   assert.match(followTransform({ ...bounds, top: .4, bottom: .6 }, 1, 1, false), /scale\(1\.250\)$/);
+  // The complete skeleton may nudge by at most 6% at the 1.12x zoom cap.
+  assert.equal(followTransform({ left: 0.3, right: 0.5, top: 0.1, bottom: 0.3, torsoPoints: 4, completeChain: true }, 1, 1, false),
+    'translate(6.00%, 6.00%) scale(1.120)');
+  assert.equal(followTransform({ left: 0.4, right: 0.6, top: 0.25, bottom: 0.45, torsoPoints: 4, completeChain: true }, 1, 1, false),
+    'translate(0.00%, 6.00%) scale(1.120)');
 });
