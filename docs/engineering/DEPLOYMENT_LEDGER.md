@@ -407,7 +407,7 @@ was published to any hosted target and no camera, NVR process or real recording 
 | `672b06e` | `test(stream)`: the virtual-clock budget retires `frame_loop` through the loop's own camera-directory exit instead of raising, so the passing path no longer prints a thread traceback into the CI log (seen on run 49073510920) — **current head, CI green run 49073915004: stub `Ran 16 tests in 6.957s`, real ffmpeg `Ran 3 tests in 41.544s` with `binary=/usr/bin/ffmpeg codec=libx264`, privacy `Ran 4 tests in 0.007s`, no warnings, no traceback, no errors** |
 
 Measured at head (`python3` 3.14.9, system interpreter, no venv): stream-restart stub suite **Ran 16 tests,
-OK** in 7.1 s; synthetic FFmpeg/HLS suite **Ran 3 tests, OK** in 35.8 s against `/opt/clearcam/bin/ffmpeg`
+OK** in 7.1 s; synthetic FFmpeg/HLS suite **Ran 3 tests, OK** in 36.0 s against `/opt/clearcam/bin/ffmpeg`
 with `libx264` (the binary is host-local and ignored by `.gitignore`); privacy-boundary suite **Ran 4 tests,
 OK**; Motion suite **1418 pass / 0 fail**. The third-round recovery fix is pinned by
 `test_a_camera_that_never_published_a_reader_still_recovers` (real `frame_loop`, virtual clock; reverting
