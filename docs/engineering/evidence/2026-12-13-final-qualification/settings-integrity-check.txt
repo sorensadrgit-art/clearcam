@@ -1,0 +1,23 @@
+{
+ "chrome158 deployed module exports settings with a whole-bundle checksum": true,
+ "chrome158 intact status": "Import complete: 2 imported; 0 already present (skipped); 0 invalid (skipped); 0 videos restored; settings restored (Anatomy stays off).",
+ "chrome158 intact: sessions imported": true,
+ "chrome158 intact: setting restored": true,
+ "chrome158 intact: no page errors": true,
+ "chrome158 edited-after-export status": "Import partially complete: 2 imported; 0 already present (skipped); 0 invalid (skipped); 0 videos restored. Settings were not restored because the backup integrity could not be verified. Existing settings were kept.",
+ "chrome158 edited-after-export: sessions imported": true,
+ "chrome158 edited: settings refused, existing kept": true,
+ "chrome158 edited-after-export: no page errors": true,
+ "chrome158 no request left the origin": true,
+ "edge159 deployed module exports settings with a whole-bundle checksum": true,
+ "edge159 intact status": "Import complete: 2 imported; 0 already present (skipped); 0 invalid (skipped); 0 videos restored; settings restored (Anatomy stays off).",
+ "edge159 intact: sessions imported": true,
+ "edge159 intact: setting restored": true,
+ "edge159 intact: no page errors": true,
+ "edge159 edited-after-export status": "Import partially complete: 2 imported; 0 already present (skipped); 0 invalid (skipped); 0 videos restored. Settings were not restored because the backup integrity could not be verified. Existing settings were kept.",
+ "edge159 edited-after-export: sessions imported": true,
+ "edge159 edited: settings refused, existing kept": true,
+ "edge159 edited-after-export: no page errors": true,
+ "edge159 no request left the origin": true
+}
+FAILURES: none

@@ -1,0 +1,6 @@
+https://a6cc6550.kinelab-qualification-staging.pages.dev: 143 of 143 byte-identical, 0 differing, 0 errors   (main 4e56b3e7)
+https://ae2afb9e.kinelab-qualification-staging.pages.dev: 143 of 143 byte-identical, 0 differing, 0 errors   (candidate 3c4c1e30)
+https://kinelab-qualification-staging.pages.dev: 143 of 143 byte-identical, 0 differing, 0 errors           (alias -> candidate; re-run after rehearsal)
+https://fa32bfd0.kinelab-qualification-staging.pages.dev: 143 of 143 byte-identical, 0 differing, 0 errors   (Anatomy variant)
+https://anatomy-variant.kinelab-qualification-staging.pages.dev: 143 of 143 byte-identical, 0 differing, 0 errors
+https://kinelab-qualification-staging.pages.dev vs Anatomy variant: 142 of 143 byte-identical, 1 differing: src/anatomy/preview-gate.mjs (gate change never reaches the canonical host)

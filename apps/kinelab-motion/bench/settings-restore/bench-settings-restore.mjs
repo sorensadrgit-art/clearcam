@@ -60,7 +60,10 @@ async function once(importSettings) {
   return { parse: t1 - t0, import: t2 - t1, total: t2 - t0 };
 }
 
-const median = xs => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+const median = xs => {
+  const s = [...xs].sort((a, b) => a - b), mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+};
 const rows = { withoutSettings: [], withSettings: [], checksumOnly: [] };
 await once(false); await once(true); // warm-up
 for (let i = 0; i < RUNS; i++) {
