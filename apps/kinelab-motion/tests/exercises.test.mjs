@@ -6,6 +6,7 @@ import { SitToStandExercise } from '../src/exercises/sit-to-stand-exercise.mjs';
 import { LungeExercise } from '../src/exercises/lunge-exercise.mjs';
 import { ShoulderAbductionExercise } from '../src/exercises/shoulder-abduction-exercise.mjs';
 import { SingleLegBalanceExercise } from '../src/exercises/balance-exercise.mjs';
+import { getJointAngles } from '../src/biomechanics/angle-calculations.mjs';
 
 const point = (x, y, vis = 0.95) => ({ x, y, visibility: vis, presence: vis });
 const blankPose = () => Array.from({ length: 33 }, () => point(0.5, 0.5));
@@ -382,6 +383,19 @@ test('LungeExercise counts a lunge started from an observed stand after a loss',
   assert.equal(state.reps, 1);
 });
 
+test('LungeExercise uses the selected upright threshold to arm a rep', () => {
+  const countFrom = (sensitivity, startAngle) => feed(new LungeExercise({ sensitivity }), [
+    ...series(0, 3, knees(startAngle)),
+    ...series(300, 6, { leftKnee: 95, rightKnee: 150 }),
+    ...series(900, 6, knees(170)),
+  ]).reps;
+  assert.equal(countFrom('forgiving', 144), 1);
+  for (const sensitivity of ['normal', 'strict']) {
+    assert.equal(countFrom(sensitivity, 149), 0, sensitivity);
+    assert.equal(countFrom(sensitivity, 150), 1, sensitivity);
+  }
+});
+
 test('ShoulderAbductionExercise does not count a rep when arms were raised through a loss', () => {
   const arms = deg => ({ leftShoulder: deg, rightShoulder: deg });
   const blocked = feed(new ShoulderAbductionExercise(), [
@@ -450,20 +464,25 @@ test('SingleLegBalanceExercise does not resume a hold after a loss or a leg swit
 
 // Independent review of the A2/A3 fix: real hip/ankle landmarks (the live path), gap restarts after an
 // observed start, and balance partial-tracking and stall accounting.
-function squatPose(hipY, ankleY = 0.9) {
+function squatPose(hipY, kneeAngle) {
   const pose = blankPose();
-  pose[23] = point(0.45, hipY);
-  pose[24] = point(0.55, hipY);
-  pose[27] = point(0.45, ankleY);
-  pose[28] = point(0.55, ankleY);
+  const ankleY = 0.9;
+  const halfSpan = (ankleY - hipY) / 2;
+  const kneeOffset = halfSpan * Math.tan((180 - kneeAngle) * Math.PI / 360);
+  for (const [i, x] of [[0, 0.45], [1, 0.55]]) {
+    pose[23 + i] = point(x, hipY);
+    pose[25 + i] = point(x + kneeOffset, hipY + halfSpan);
+    pose[27 + i] = point(x, ankleY);
+  }
   return pose;
 }
 function feedSquatPoses(frames) {
   const squat = new SquatExercise();
   let state = squat.createState();
   for (const [timestampMs, knee, hipY, trackingQuality = 'good'] of frames) {
-    const landmarks = trackingQuality === 'lost' ? null : squatPose(hipY);
-    state = squat.update(state, { angles: knees(knee), landmarks, timestampMs, trackingQuality });
+    const landmarks = trackingQuality === 'lost' ? null : squatPose(hipY, knee);
+    const angles = landmarks ? getJointAngles(landmarks, 1000, 1000) : {};
+    state = squat.update(state, { angles, landmarks, timestampMs, trackingQuality });
   }
   return state;
 }
@@ -489,6 +508,33 @@ test('SquatExercise with landmarks does not re-arm mid-descent after a long loss
     ...descentFromMid(20300),
   ]);
   assert.equal(state.reps, 0);
+});
+
+test('SquatExercise does not treat two shallow descent frames as an observed standing start', () => {
+  const state = feedSquatPoses([
+    [0, 151, 0.53], [100, 149, 0.535],
+    ...poseSeries(200, 5, 95, 0.64), ...poseSeries(700, 5, 170, 0.5),
+  ]);
+  assert.equal(state.reps, 0);
+});
+
+test('SquatExercise cannot re-arm from a near-standing depth ratio following a long gap', () => {
+  const state = feedSquatPoses([
+    ...poseSeries(0, 3, 170, 0.5),
+    [20300, 150, 0.5304],
+    ...poseSeries(20400, 5, 95, 0.64), ...poseSeries(20900, 5, 170, 0.5),
+  ]);
+  assert.equal(state.reps, 0);
+});
+
+test('SquatExercise still uses the hip cue to finish after a new stand at a different camera distance', () => {
+  const state = feedSquatPoses([
+    ...poseSeries(0, 3, 170, 0.5),
+    ...poseSeries(1800, 3, 170, 0.7),
+    ...poseSeries(2100, 5, 95, 0.76),
+    ...poseSeries(2600, 5, 150, 0.7),
+  ]);
+  assert.equal(state.reps, 1);
 });
 
 test('ShoulderAbductionExercise restarts disarmed when arms stay raised through a long loss', () => {
