@@ -415,6 +415,39 @@ test('ShoulderAbductionExercise does not count a rep when arms were raised throu
   assert.equal(counted.reps, 1);
 });
 
+test('ShoulderAbductionExercise cannot borrow an observed start from the other arm', () => {
+  const rightOnly = angle => ({ rightShoulder: angle });
+  const frames = [
+    ...series(0, 3, { leftShoulder: 20 }),
+    ...series(300, 6, rightOnly(160)),
+    ...series(900, 6, rightOnly(20)),
+  ];
+  assert.equal(feed(new ShoulderAbductionExercise(), frames).reps, 0);
+  assert.equal(feed(new ShoulderAbductionExercise(), [
+    ...frames,
+    ...series(1500, 6, rightOnly(160)), ...series(2100, 6, rightOnly(20)),
+  ]).reps, 1, 'the newly observed right-arm start enables its own subsequent cycle');
+});
+
+test('ShoulderAbductionExercise cannot count a peak on one arm and a return on the other', () => {
+  const state = feed(new ShoulderAbductionExercise(), [
+    ...series(0, 3, { leftShoulder: 20, rightShoulder: 20 }),
+    ...series(300, 6, { leftShoulder: 160, rightShoulder: 20 }),
+    ...series(900, 6, { rightShoulder: 20 }),
+  ]);
+  assert.equal(state.reps, 0);
+});
+
+test('ShoulderAbductionExercise invalidates one arm’s start when only the other remains visible', () => {
+  const state = feed(new ShoulderAbductionExercise(), [
+    ...series(0, 3, { leftShoulder: 20, rightShoulder: 20 }),
+    ...series(300, 15, { leftShoulder: 20 }),
+    ...series(1800, 6, { leftShoulder: 20, rightShoulder: 160 }),
+    ...series(2400, 6, { leftShoulder: 20, rightShoulder: 20 }),
+  ]);
+  assert.equal(state.reps, 0);
+});
+
 // Reviewed finding A3: a single-leg hold credits only observed time after an observed two-foot start.
 function balancePose(leftAnkleY, rightAnkleY = 0.8) {
   const pose = blankPose();
