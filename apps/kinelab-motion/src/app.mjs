@@ -330,7 +330,7 @@ let anatomyDevPreview = null;
 let anatomyDevPendingPermissions = 0;
 let anatomyTimingTap = null;
 let anatomyTimingOverlay = null;
-let unwatchAnatomyDevCamera = null;
+let unwatchCamera = null;
 let anatomyStageEpoch = 0;
 let replayStageEpoch = 0;
 // Only an authorized entry can mark the page: the opt-in loopback server, or
@@ -689,7 +689,10 @@ function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trac
   });
   appState.exerciseState = nextState;
 
-  const finishedRep = repTracker.update({ angles, landmarks, timestampMs, reps: nextState.reps, status: nextState.status });
+  const finishedRep = repTracker.update({
+    angles, landmarks, timestampMs, reps: nextState.reps, status: nextState.status, repSide: nextState.completedSide,
+    repStartMs: nextState.completedStartMs,
+  });
   if (finishedRep) renderRepLog(finishedRep);
 
   // Sound cues on rep completion, depth target, or milestone
@@ -944,6 +947,8 @@ function processFrame(video, callNow, metadata) {
         timestampMs: now,
         phase: appState.exerciseState?.phase ?? 'tracking',
         status: appState.exerciseState?.status ?? 'active',
+        repSide: appState.exerciseState?.completedSide,
+        repStartMs: appState.exerciseState?.completedStartMs,
         reps: appState.exerciseState?.reps ?? 0,
       });
     }
@@ -1024,22 +1029,25 @@ function clearMetricsUI() {
   updateTrackingHUD('waiting');
 }
 
-// Only the marked preview observes device loss; it uses Motion's same teardown
-// and never restarts capture. An already-retired track cannot stop a later camera.
-function watchDevelopmentCamera(stream, token) {
+// Every page observes device loss (unplugged camera, revoked permission) and runs the same
+// teardown as the Stop button, so the live view does not keep running; capture is never restarted.
+// An already-retired track cannot stop a later camera.
+function watchCamera(stream, token) {
   const tracks = stream.getVideoTracks();
   function ended() {
     if (appState.stream !== stream || appState.sessionToken !== token) return;
     stopCamera();
-    retireDevelopmentStage();
+    if (anatomyDevPage) retireDevelopmentStage();
     announce('Camera disconnected. Start it manually to resume live Motion.', true);
   }
-  unwatchAnatomyDevCamera = () => {
+  unwatchCamera = () => {
     for (const track of tracks) track.removeEventListener('ended', ended);
   };
   for (const track of tracks) track.addEventListener('ended', ended);
-  if (tracks.length === 0 || tracks.some(track => track.readyState === 'ended')) ended();
-  return token === appState.sessionToken;
+  // Reports only a camera that ended during setup; the generation fences stay in startCamera.
+  if (tracks.length > 0 && tracks.every(track => track.readyState !== 'ended')) return true;
+  ended();
+  return false;
 }
 
 function retireDevelopmentStage() {
@@ -1071,8 +1079,8 @@ function stopCamera() {
     stopRecording();
   }
 
-  unwatchAnatomyDevCamera?.();
-  unwatchAnatomyDevCamera = null;
+  unwatchCamera?.();
+  unwatchCamera = null;
   for (const track of appState.stream?.getTracks() ?? []) {
     track.stop();
   }
@@ -1157,7 +1165,7 @@ async function startCamera() {
     }
 
     appState.stream = stream;
-    if (anatomyDevPage && !watchDevelopmentCamera(stream, currentToken)) return;
+    if (!watchCamera(stream, currentToken)) return;
     nodes.video.srcObject = stream;
 
     const isMirrored = cfg.camera.mirroring === 'on' ||

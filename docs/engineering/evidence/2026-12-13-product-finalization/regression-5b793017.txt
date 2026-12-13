@@ -1,0 +1,36 @@
+HEAD 5b793017515cd2bb18ff9cde8d0702441b1065c3 dirty=0
+motion nodev24.23.0 # pass 1440 # fail 0 # skipped 0
+offline nodev24.23.0 # pass 259 # fail 2 # skipped 0
+policy nodev24.23.0 (attempt 1) # pass 8 # fail 0 # skipped 0
+bench nodev24.23.0 bytes=9165 sha=145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e
+motion nodev26.12.1 # pass 1440 # fail 0 # skipped 0
+offline nodev26.12.1 # pass 259 # fail 2 # skipped 0
+policy nodev26.12.1 (attempt 1) # pass 8 # fail 0 # skipped 0
+bench nodev26.12.1 bytes=9165 sha=145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e
+python tools/kinelab-anatomy-offline/t02-holds: Ran 3 tests in 0.186s OK
+python tools/kinelab-anatomy-pr0/tests: Ran 5 tests in 0.035s OK
+python serve: Ran 4 tests in 0.395s OK
+browser chrome test_anatomy_development_lifecycle_browser (attempt 1): Ran 14 tests in 19.961s OK
+browser chrome test_anatomy_study_release_browser (attempt 1): Ran 13 tests in 17.131s OK
+browser chrome test_accessibility_basics_browser (attempt 1): Ran 4 tests in 28.046s OK
+browser chrome test_anatomy_development_stock_visual_browser (attempt 1): Ran 41 tests in 8.132s OK
+browser chrome test_anatomy_t30_enumeration_availability_browser (attempt 1): Ran 51 tests in 11.514s OK
+browser chrome test_continuity_video_durability_browser (attempt 1): Ran 8 tests in 1.692s OK
+browser chrome test_sessions_import_browser (attempt 1): Ran 7 tests in 8.844s OK
+browser chrome test_anatomy_pose_input_browser (attempt 1): Ran 1 test in 1.235s OK
+browser edge test_anatomy_development_lifecycle_browser (attempt 1): Ran 14 tests in 21.352s OK
+browser edge test_anatomy_study_release_browser (attempt 1): Ran 13 tests in 18.253s OK
+browser edge test_accessibility_basics_browser (attempt 1): Ran 4 tests in 27.963s OK
+browser edge test_anatomy_development_stock_visual_browser (attempt 1): Ran 41 tests in 10.042s OK
+browser edge test_anatomy_t30_enumeration_availability_browser (attempt 1): Ran 51 tests in 13.648s OK
+browser edge test_continuity_video_durability_browser (attempt 1): Ran 8 tests in 1.987s OK
+browser edge test_sessions_import_browser (attempt 1): Ran 7 tests in 10.616s OK
+browser edge test_anatomy_pose_input_browser (attempt 1): Ran 1 test in 1.825s OK
+DONE
+
+Checkout note: both initial offline runs failed the same two SHA-256 pins.
+Windows Git converted the pinned manifest and Study catalog from LF to CRLF.
+The committed blobs matched the pins byte for byte. In a new clean clone of
+the same SHA, with core.autocrlf=false locally, both complete offline suites
+passed (261 passed, zero failed or skipped per Node version).
+No source, fixture, digest, test assertion, or global Git setting changed.

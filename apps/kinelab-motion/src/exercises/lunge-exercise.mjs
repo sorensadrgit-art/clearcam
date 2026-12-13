@@ -4,7 +4,7 @@
  */
 
 import { formatAngle } from '../biomechanics/angle-convention.mjs';
-import { BaseExercise } from './exercise-base.mjs';
+import { BaseExercise, resumedAfterTrackingGap } from './exercise-base.mjs';
 import { JOINTS } from '../biomechanics/landmark-indices.mjs';
 
 export class LungeExercise extends BaseExercise {
@@ -34,6 +34,8 @@ export class LungeExercise extends BaseExercise {
       enteredDeepAt: null,
       lastRepAt: -Infinity,
       status: 'waiting',
+      armed: false, // set once standing is observed; see MAX_REP_TRACKING_GAP_MS
+      lastObservedAt: null,
       leadKneeAngle: null,
     };
   }
@@ -83,9 +85,17 @@ export class LungeExercise extends BaseExercise {
     const uprightThreshold = 150 - Math.max(0, preset.angleToleranceDeg / 2);
     const holdFrames = preset.requiredHoldFrames;
 
-    switch (state.phase) {
+    // After a long unobserved gap the lunge restarts disarmed; brief dropouts keep it.
+    const restart = resumedAfterTrackingGap(state, timestampMs);
+    if (restart) Object.assign(next, { phase: 'standing', armed: false, deepFrames: 0, standingFrames: 0 });
+    next.lastObservedAt = timestampMs;
+
+    switch (next.phase) {
       case 'standing':
-        if (leadKnee <= 130) {
+        if (next.armed === false) {
+          next.armed = leadKnee >= uprightThreshold; // the same upright test that completes a lunge
+          next.status = next.armed ? 'standing-ready' : 'waiting';
+        } else if (leadKnee <= 130) {
           next.phase = 'descending';
           next.status = 'lowering';
           next.deepFrames = 0;

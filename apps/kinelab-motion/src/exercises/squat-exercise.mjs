@@ -1,10 +1,10 @@
 /**
  * Squat movement module with hysteresis, minimum phase duration, and tracking loss protection.
- * Preserves the exact algorithm and behavior of the existing KineLab squat prototype.
+ * A new repetition needs an observed standing start after startup or a sustained loss.
  */
 
 import { formatAngle } from '../biomechanics/angle-convention.mjs';
-import { BaseExercise } from './exercise-base.mjs';
+import { BaseExercise, resumedAfterTrackingGap } from './exercise-base.mjs';
 import { JOINTS } from '../biomechanics/landmark-indices.mjs';
 import { selectBilateralAngle, reliable } from '../biomechanics/angle-calculations.mjs';
 
@@ -35,6 +35,8 @@ export function createSquatState() {
     enteredDownAt: null,
     lastRepAt: -Infinity,
     status: 'waiting',
+    armed: false, // set once standing is observed; see MAX_REP_TRACKING_GAP_MS
+    lastObservedAt: null,
     lastKneeAngle: null,
     standSpan: null, // decaying max of hip-ankle span (standing reference)
     standSpanAt: null,
@@ -56,7 +58,11 @@ export function updateDepthRatio(state, span, timestampMs, decayPerSec = 0.03, {
   return { standSpan: ref, standSpanAt: timestampMs, depthRatio: Math.round((span / ref) * 1000) / 1000 };
 }
 
-export function advanceSquat(state, kneeAngle, timestampMs, config = {}) {
+export function advanceSquat(previous, kneeAngle, timestampMs, config = {}) {
+  // After a long unobserved gap the repetition restarts disarmed; brief dropouts keep it.
+  const state = Number.isFinite(kneeAngle) && resumedAfterTrackingGap(previous, timestampMs, config.maxTrackingGapMs)
+    ? { ...previous, phase: 'ready', armed: false, downFrames: 0, upFrames: 0, enteredDownAt: null }
+    : previous;
   const next = { ...state, lastKneeAngle: kneeAngle, justHitDepth: false, justCompletedRep: false };
   const downThreshold = config.downThreshold ?? 115;
   const upThreshold = config.upThreshold ?? 155;
@@ -78,7 +84,20 @@ export function advanceSquat(state, kneeAngle, timestampMs, config = {}) {
     return next;
   }
 
-  if (state.phase === 'ready') {
+  next.lastObservedAt = timestampMs;
+  if (state.phase === 'ready' && state.armed === false) {
+    // Only the knee can establish the initial stand. Hip height is relative to a
+    // baseline and cannot independently prove the starting posture.
+    // Legacy states without the flag count as armed.
+    next.upFrames = 0;
+    next.downFrames = 0;
+    if (kneeAngle >= upThreshold) {
+      next.armed = true;
+      next.status = 'ready';
+    } else {
+      next.status = 'waiting';
+    }
+  } else if (state.phase === 'ready') {
     next.upFrames = 0;
     // Depth needs the knee angle; when the hip cue is available it must agree, which
     // rejects depth-noise dips of a 3D knee angle while the person is still standing.
@@ -145,18 +164,25 @@ export class SquatExercise extends BaseExercise {
     }
     // Trust the clearly more visible leg; the occluded one is unreliable in side view.
     const kneeAngle = selectBilateralAngle(angles, landmarks, 'Knee');
-    const depth = updateDepthRatio(state, hipAnkleSpan(landmarks), timestampMs, undefined, {
-      frozen: state.phase !== 'ready',
-    });
+    if (!Number.isFinite(kneeAngle)) return advanceSquat(state, null, timestampMs);
     const preset = this.getPresetConfig();
     const config = {
       downThreshold: 115 + preset.angleToleranceDeg,
       upThreshold: 155 - Math.max(0, preset.angleToleranceDeg / 2),
       minDurationMs: preset.minPhaseDurationMs,
       holdFrames: preset.requiredHoldFrames,
-      depthRatio: depth.depthRatio,
     };
-    return { ...advanceSquat(state, kneeAngle, timestampMs, config), ...depth };
+    // Reacquire a baseline at the new camera distance after any sustained gap.
+    // A bent/unobserved knee cannot seed a reference, even if the hip span is valid.
+    const needsStand = state.armed === false || resumedAfterTrackingGap(state, timestampMs);
+    const reference = needsStand ? { standSpan: null, standSpanAt: null } : state;
+    const span = Number.isFinite(reference.standSpan) || kneeAngle >= config.upThreshold
+      ? hipAnkleSpan(landmarks)
+      : null;
+    const depth = updateDepthRatio(reference, span, timestampMs, undefined, {
+      frozen: !needsStand && state.phase !== 'ready',
+    });
+    return { ...advanceSquat(state, kneeAngle, timestampMs, { ...config, depthRatio: depth.depthRatio }), ...depth };
   }
 
   getFeedback(state) {
@@ -164,7 +190,7 @@ export class SquatExercise extends BaseExercise {
       return 'Knee landmarks unavailable. Keep whole body and legs inside camera view.';
     }
     const feedbackMap = {
-      waiting: 'Stand sideways to camera, keep hips, knees, and ankles visible.',
+      waiting: 'Stand sideways with knees straight and hips, knees, and ankles visible.',
       ready: 'Ready. Bend your knees to start a repetition.',
       lowering: 'Knee bend detected. Continue moving downward smoothly.',
       rise: 'Depth threshold reached. Drive upward toward standing.',

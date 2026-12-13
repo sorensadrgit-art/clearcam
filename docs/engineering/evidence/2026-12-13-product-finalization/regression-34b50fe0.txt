@@ -1,0 +1,31 @@
+HEAD 34b50fe0f6ac090b344626e208abd277ffa1ce96 dirty=0
+motion nodev24.23.0 # pass 1450 # fail 0 # skipped 0
+offline nodev24.23.0 # pass 261 # fail 0 # skipped 0
+policy nodev24.23.0 (attempt 1) # pass 8 # fail 0 # skipped 0
+bench nodev24.23.0 bytes=9165 sha=145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e
+motion nodev26.12.1 # pass 1450 # fail 0 # skipped 0
+offline nodev26.12.1 # pass 261 # fail 0 # skipped 0
+policy nodev26.12.1 (attempt 1) # pass 8 # fail 0 # skipped 0
+bench nodev26.12.1 bytes=9165 sha=145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e
+python tools/kinelab-anatomy-offline/t02-holds: Ran 3 tests in 0.176s OK
+python tools/kinelab-anatomy-pr0/tests: Ran 5 tests in 0.036s OK
+python serve: Ran 4 tests in 0.463s OK
+browser chrome test_anatomy_development_lifecycle_browser (attempt 1): Ran 14 tests in 21.579s OK
+browser chrome test_anatomy_study_release_browser (attempt 1): Ran 13 tests in 17.407s OK
+browser chrome test_accessibility_basics_browser (attempt 1): Ran 4 tests in 30.062s OK
+browser chrome test_anatomy_development_stock_visual_browser (attempt 1): Ran 41 tests in 8.377s OK
+browser chrome test_anatomy_t30_enumeration_availability_browser (attempt 1): Ran 51 tests in 11.326s OK
+browser chrome test_continuity_video_durability_browser (attempt 1): Ran 8 tests in 1.560s OK
+browser chrome test_sessions_import_browser (attempt 1): Ran 7 tests in 8.906s OK
+browser chrome test_anatomy_pose_input_browser (attempt 1): Ran 1 test in 1.126s OK
+browser edge test_anatomy_development_lifecycle_browser (attempt 1): Ran 14 tests in 21.342s OK
+browser edge test_anatomy_study_release_browser (attempt 1): Ran 13 tests in 17.465s OK
+browser edge test_accessibility_basics_browser (attempt 1): Ran 4 tests in 28.288s OK
+browser edge test_anatomy_development_stock_visual_browser (attempt 1): Ran 41 tests in 9.389s OK
+browser edge test_anatomy_t30_enumeration_availability_browser (attempt 1): Ran 51 tests in 13.268s OK
+browser edge test_continuity_video_durability_browser (attempt 1): Ran 8 tests in 1.910s OK
+browser edge test_sessions_import_browser (attempt 1): Ran 7 tests in 9.200s OK
+browser edge test_anatomy_pose_input_browser (attempt 1): Ran 1 test in 1.636s OK
+DONE
+
+Windows checkout used core.autocrlf=false to preserve pinned fixture bytes.

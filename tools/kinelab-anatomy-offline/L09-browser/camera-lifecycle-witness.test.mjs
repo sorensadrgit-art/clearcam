@@ -81,8 +81,10 @@ function button() {
 
 function fakeStream() {
   let stops = 0;
-  const track = { stop() { stops++; } };
-  return { stream: { getTracks: () => [track] }, get stops() { return stops; } };
+  // Like a real camera MediaStream: one live video track that accepts 'ended' listeners
+  // (every page now watches for device loss; this witness never ends a track).
+  const track = { readyState: 'live', stop() { stops++; }, addEventListener() {}, removeEventListener() {} };
+  return { stream: { getTracks: () => [track], getVideoTracks: () => [track] }, get stops() { return stops; } };
 }
 
 function cameraHarness({ anatomy = false, negativeControl, heldStart } = {}) {

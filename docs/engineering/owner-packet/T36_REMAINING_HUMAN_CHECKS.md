@@ -1,47 +1,68 @@
-# T36 — remaining human-only checks (one list)
+# T36 — remaining owner and human-only work (one list)
 
-Everything an agent can execute against the exact candidate is done and recorded in the
-[final qualification receipt](../evidence/2026-12-13-final-qualification/README.md). What remains needs a person,
-a device, an account or a signature. Work top to bottom; each line names the evidence that closes it.
-Candidate: `main` `d0fae6c30ad8b37a3ba596462907537156927eab` (tree equal to qualified `3c4c1e30`), manifest `81f78cce9db23c697fb279d30e65eed4f60f4c7a6eb6088eb99df9b5b26fc628`.
+Automated evidence is recorded below. Candidate evidence and exact-head checks are tracked separately from formal T35 acceptance:
 
-## A. Owner actions now (unblock the release path)
+- [final qualification receipt](../evidence/2026-12-13-final-qualification/README.md): the hosted artifact, historical, `81f78cce…`;
+- [product finalization receipt](../evidence/2026-12-13-product-finalization/README.md): current, candidate below.
 
-- [ ] **O-R Render.** Render dashboard → `cam-tracker` → Settings → Build & Deploy → **Auto-Deploy: Off**. Do not
-      redeploy or roll back. Record: screenshot of the setting, the active deploy (expected commit `7262a974`,
-      live since 2026-12-13 03:59:54 UTC, app bytes equal to `d0fae6c3`) and the previous deploy (`d0fae6c3`) as the rollback target.
-      The Blueprint correction (`autoDeployTrigger: 'off'`) is on `main` and holds after any Blueprint sync;
-      Render still auto-deployed the PR #89 and #90 merges, so the dashboard setting must be confirmed.
-- [x] **PR #89 merged** by the owner as `d0fae6c3` (tree equals the qualified head; post-merge CI and SonarCloud pass).
-- [ ] **P-ODML privacy decision.** Disclose MediaPipe's usage-log request to `odml.pa.googleapis.com`, or request a
-      reviewed `connect-src` change that blocks it. Pre-existing in live production; no camera or movement data.
+The remaining owner and human checks need a person, a device, an account or a signature. Each row gives the action, why it is
+needed, the evidence that closes it, and what it unlocks. Do not attach recordings, patient data or credentials to
+any of it. T30’s storage-discovery deadline (option B1) is already decided and is not reopened.
 
-## B. Physical device and accessibility results (T03, T21, T27, T34)
+**Artifacts.**
 
-- [ ] Desktop Chrome, Edge, Firefox, Safari with a real camera: Start → LIVE, a body in frame shows pose and angles,
-      Stop releases the camera light. ([Device checklist](DEVICE_TESTING_CHECKLIST.md))
-- [ ] Android Chrome and iOS Safari, portrait and landscape: same, plus camera denied → app stays usable.
-- [ ] Screen reader (NVDA or VoiceOver) and keyboard-only pass of Motion, Sessions, Export and Study.
-      ([Accessibility](ACCESSIBILITY_QUALIFICATION.md))
-- [ ] Record device, OS, browser versions and PASS/FAIL per row; no patient data, no recordings attached.
+| Role | Source | Artifact | Status |
+| --- | --- | --- | --- |
+| Live (`main`) | `main` `5fa6a8b7` | manifest `81f78cce9db23c697fb279d30e65eed4f60f4c7a6eb6088eb99df9b5b26fc628` | Hosted-qualified on staging `ae2afb9e` |
+| Next candidate | PR #93 branch, code commit `fde712f0` | manifest `14356011e56b4a439e9e391d39a681795f44aff465aa12ba8e2486b217e9f8c6` | Full clean-clone regression passed; scoped independent follow-up approved; exact PR checks pending |
+
+The next candidate needs your merge approval and, if you want hosted evidence for it, a staging deployment
+authorization (see A3).
+
+## A. Owner decisions (no device needed)
+
+| # | Action | Why | Evidence that closes it | Unlocks |
+| --- | --- | --- | --- | --- |
+| A1 | **Render.** Dashboard → `cam-tracker` → Settings → Build & Deploy → confirm **Auto-Deploy: Off** (set it if not). Do not redeploy or roll back. | The Blueprint now says `autoDeployTrigger: 'off'`. The PR #91 merge (04:09:54 UTC) was not deployed, which suggests the setting is off, but nobody has read the dashboard. Without the setting, every merge to `main` republishes the legacy origin. | Screenshot of the setting and of the deploy list: active `7262a974` (03:59:54 UTC; same app bytes as `d0fae6c3`), rollback target `d0fae6c3`. | Safe merges to `main` (including the next candidate) without touching the legacy origin. |
+| A2 | **P-ODML.** Choose (a) **block**: approve a reviewed `Content-Security-Policy: connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com` on `/*`, or (b) **disclose** only. Recommended: (a). | MediaPipe sends a 139-byte usage log (no camera or movement data) to `odml.pa.googleapis.com`, revealing IP and origin to Google. A tested policy blocks it with tracking, recording, export and import intact. ([details](../evidence/2026-12-13-product-finalization/README.md#5-p-odml-decision-support-tested-not-implemented)) | Your written choice. For (a): the PR, an independent review and a staging re-run that includes `/export` and the Anatomy variant. | Closes the privacy packet's R5/T1 item. |
+| A3 | **Next candidate.** Approve merging the finalization PR (exact head, all checks green), and optionally authorize deploying its artifact `14356011…` to `kinelab-qualification-staging` only for a hosted re-run. | It fixes three P1 measurement and camera-loss defects in the live code. Merging can republish Render if Auto-Deploy is on; confirm A1 first. | Written approval naming the head SHA; post-merge CI; a tree-equality check. | Physical-device testing (B) on the corrected code. |
+| A4 | **Video default.** Decide whether Record keeps saving camera video by default (current, now stated truthfully in the footer) or becomes opt-in per recording. | A privacy-preserving default changes a core workflow, so it is a product decision. | Your decision. If opt-in: implemented with tests (finding A4). | Closes A4. |
+| A5 | **ClearCam PT branch.** Decide the fate of `clearcam-pt-upgrade` (`40566405`, pushed; 181 tracked paths without a same-path match in main or its history; 11 uncommitted files preserved as a patch). | It holds PT research, teaching pages and fixes on a pre-unification base. Its missing defect fixes were ported (A1–A3) or are listed as open findings. | A decision: archive, or port named features as separate reviewed PRs. | Clears the last unreconciled workspace. |
+
+## B. Physical devices, real camera, accessibility (T03, T21, T27, T34)
+
+Use the next candidate once it is merged, or the live artifact if you test before that. Record the device, OS,
+browser version, artifact digest, and PASS/FAIL per row.
+
+| # | Action | Why | Evidence | Unlocks |
+| --- | --- | --- | --- | --- |
+| B1 | Desktop Chrome, Edge, Firefox, Safari with a real camera: Start → LIVE; a body in frame shows pose and angles; do a squat and a 5 s single-leg hold; unplug the camera or revoke permission while live → "Camera disconnected", OFFLINE; Stop releases the camera light. ([checklist](DEVICE_TESTING_CHECKLIST.md)) | The [Dec. 11 preview check](../DEPLOYMENT_LEDGER.md) records a live webcam stream but no detected pose. Pose, rep counting, and disconnect handling still need real-camera verification. | Filled checklist rows. | T03/T21 device acceptance. |
+| B2 | Android Chrome and iOS Safari, portrait and landscape: the same rows, plus camera denied → app stays usable and says why. | Mobile permission and layout behavior differ. | Filled checklist rows. | Mobile scope in the release decision. |
+| B3 | Screen reader (NVDA or VoiceOver) and keyboard-only pass of Motion, Sessions, Export and Study. Include the open accessibility findings A11Y-R01–R07 ([list](../evidence/2026-12-13-product-finalization/review-findings.md#accessibility-wcag-22-aa)). ([plan](ACCESSIBILITY_QUALIFICATION.md)) | Automated axe and keyboard checks found focus, state and contrast issues; only a human pass decides their impact. | AT tool and version, PASS/FAIL per workflow, and severity per finding. | T27/T34 acceptance; prioritizes the P2 backlog. |
 
 ## C. Real-recording migration (D-M4, D-M6)
 
-- [ ] D-M4 pilot in your original browser profile ([pilot](REAL_RECORDING_PILOT.md)); send redacted counts and
-      PASS/STOP only.
-- [ ] Only after PASS: name the announcement channel, responder and dated 30-day window. Do not publish before then.
+| # | Action | Why | Evidence | Unlocks |
+| --- | --- | --- | --- | --- |
+| C1 | D-M4 pilot in your original browser profile ([pilot](REAL_RECORDING_PILOT.md)). | Only synthetic backups have been migrated. Real recordings live only in that profile on the legacy origin. | Redacted counts and PASS/STOP. No recordings. | C2. |
+| C2 | After PASS only: name the announcement channel, the responder and a dated 30-day window. | The migration notice must not be published before a pilot passes. | The written channel, responder and dates. | Publishing the migration notice. Retiring the legacy origin stays out of scope. |
 
 ## D. Independent reviews and sign-offs
 
-- [ ] Privacy/security review of the exact candidate, including P-ODML ([packet](PRIVACY_REVIEW_PACKET.md)).
-- [ ] T35 independent whole-branch review: spec, correctness, security, privacy, accessibility, performance; no P0/P1.
-- [ ] Formal acceptance of applicable T01–T35 rows (currently 0 formally accepted), recorded separately from tests.
-- [ ] License reviewer and qualified educator for any anatomy asset or educational content; until then all 23 assets
-      and unreviewed content stay quarantined ([inventory](ASSET_LICENSING_INVENTORY.md),
-      [educator packet](EDUCATOR_REVIEW_PACKET.md)).
-- [ ] Release-scope exclusion decision: held assets, unreviewed content, T31/T32, untested platforms.
+| # | Action | Why | Evidence | Unlocks |
+| --- | --- | --- | --- | --- |
+| D1 | Privacy/security review of the exact release artifact, including A2 and the open data-integrity findings ([packet](PRIVACY_REVIEW_PACKET.md)). | Agent reviews are not a privacy sign-off. | A signed review naming the digest. | T36 privacy gate. |
+| D2 | T30 formal acceptance (enumeration availability; storage-discovery option B1 already decided) and T35 independent whole-branch review (spec, correctness, security, privacy, accessibility, performance; no open P0/P1). | Software verification does not replace formal acceptance. | Reviewer, date and verdict per item. | T30/T35 rows. |
+| D3 | Formal acceptance of applicable T01–T35 rows (0 accepted today), recorded separately from tests. | Required by the release gates (G10–G12). | An acceptance table with reviewer and date. | T36. |
+| D4 | License reviewer and qualified educator for each anatomy asset and educational item. Until then all **23 assets** and unreviewed content stay quarantined ([inventory](ASSET_LICENSING_INVENTORY.md), [educator packet](EDUCATOR_REVIEW_PACKET.md)). T31/T32 stay dormant. | No asset has an approved license or educational review. | Per-asset license record and educator sign-off. | Any asset admission. Without it, the release excludes Anatomy assets. |
+| D5 | Release-scope exclusion decision: held assets, unreviewed content, T31/T32, untested platforms, open P2/P3 findings. | The release must name what it excludes. | A written scope. | T36. |
 
 ## E. T36 decision
 
-- [ ] Dated GO/NO-GO naming commit and manifest digest, cohort, window, rollback operator, rollback target
-      (`5043898d`, built from `07eccea9`), abort criteria and excluded features. Until then: **HOLD**.
+- [ ] A dated GO/NO-GO naming:
+  - the commit and manifest digest;
+  - the cohort and window;
+  - the rollback operator and rollback target (Anatomy canonical `5043898d`, built from `07eccea9`);
+  - the abort criteria and excluded features.
+
+  Until then: **HOLD**.

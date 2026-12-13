@@ -298,6 +298,8 @@ export async function runTrial({
               landmarks,
               reps: exState.reps ?? 0,
               status: exState.status ?? null,
+              repSide: exState.completedSide,
+              repStartMs: exState.completedStartMs,
             });
             const analysisMs = now() - a0;
 
