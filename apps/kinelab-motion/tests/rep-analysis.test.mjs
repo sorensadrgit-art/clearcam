@@ -110,6 +110,16 @@ test('a higher rebound before shoulder completion does not shorten the observed 
   }
 });
 
+for (const Exercise of [ShoulderAbductionExercise, ShoulderFlexionExercise]) {
+  test(`${Exercise.name}: a lower rebound keeps the final return and its missing samples`, () => {
+    const right = [20, 95, 160, 160, 160, 100, 20, 150, null, null, null, null, 100, 20, 20, 20];
+    for (const reps of shoulderRepSummaries(Exercise, right.map(angle => [20, angle]))) {
+      assert.deepEqual(reps.map(rep => [rep.durationMs, rep.extremeAngle, rep.lowConfidenceFraction, rep.quality]),
+        [[1400, 160, 0.27, 'low-confidence']]);
+    }
+  });
+}
+
 test('shoulder replay uses the rest frame even when an earlier frame shares its rounded timestamp', () => {
   const pairs = [[20, 175], [20, 20], [20, 95], [20, 150], [20, 150], [20, 150], [20, 100], [20, 20], [20, 20]];
   const times = [-32, 0.2, 100, 200, 300, 400, 500, 600, 700];

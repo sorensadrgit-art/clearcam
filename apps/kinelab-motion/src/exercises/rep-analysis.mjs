@@ -150,7 +150,7 @@ const round1 = v => Math.round(v * 10) / 10;
  * Summarizes one repetition from its samples (in time order, rest to rest).
  * @returns {Object|null}
  */
-export function summarizeRep(samples, profile, { gate = DEFAULT_QUALITY_GATE, startLimit = null, fixedStart = false } = {}) {
+export function summarizeRep(samples, profile, { gate = DEFAULT_QUALITY_GATE, startLimit = null, fixedStart = false, fixedEnd = false } = {}) {
   const valid = samples.map((s, i) => [s, i]).filter(([s]) => s.angle !== null);
   if (valid.length < 3) return null;
   const isMin = profile.direction === 'min';
@@ -171,9 +171,14 @@ export function summarizeRep(samples, profile, { gate = DEFAULT_QUALITY_GATE, st
     if (fixedStart || i >= extIdx || (startLimit !== null && i >= startLimit)) break;
     if (atRest(s.angle)) startIdx = i;
   }
-  let endIdx = valid[valid.length - 1][1];
-  for (const [s, i] of valid) {
-    if (i > extIdx && atRest(s.angle)) { endIdx = i; break; }
+  // For explicitly bounded reps, the counter confirms return. An earlier
+  // near-rest frame may be a rebound, not the end of the attempt.
+  let endIdx = samples.length - 1;
+  if (!fixedEnd) {
+    endIdx = valid[valid.length - 1][1];
+    for (const [s, i] of valid) {
+      if (i > extIdx && atRest(s.angle)) { endIdx = i; break; }
+    }
   }
 
   const window = samples.slice(startIdx, endIdx + 1);
@@ -486,7 +491,7 @@ export class RepTracker {
       const observed = s.liveShoulders ? s.liveShoulders[side] : angle;
       return { t: s.t, angle: Number.isFinite(observed) ? observed : null, conf };
     });
-    const rep = summarizeRep(window, this.profile, { gate: this.gate, fixedStart: observedStart });
+    const rep = summarizeRep(window, this.profile, { gate: this.gate, fixedStart: observedStart, fixedEnd: true });
     if (!rep) return null;
     const entry = { set: this.set, index: count.reps, ...rep };
     if (!observedStart || window[0]?.angle === null) {
