@@ -273,12 +273,14 @@ test('SingleLegBalanceExercise tracks timed hold and touchdown', () => {
   assert.equal(state.phase, 'holding');
   assert.equal(state.stanceLeg, 'right');
 
-  // Hold for 3.0 seconds
-  state = bal.update(state, {
-    landmarks: pose,
-    timestampMs: 3100,
-    trackingQuality: 'good',
-  });
+  // Hold for 3.0 seconds, observed every 100 ms (unobserved time is never credited).
+  for (let t = 200; t <= 3100; t += 100) {
+    state = bal.update(state, {
+      landmarks: pose,
+      timestampMs: t,
+      trackingQuality: 'good',
+    });
+  }
   assert.equal(state.phase, 'holding');
   assert.equal(state.currentHoldSec, 3.0);
   assert.equal(state.bestHoldSec, 3.0);
@@ -292,4 +294,156 @@ test('SingleLegBalanceExercise tracks timed hold and touchdown', () => {
   });
   assert.equal(state.phase, 'touchdown');
   assert.equal(state.bestHoldSec, 3.0);
+});
+
+// Tracking-validity regressions (reviewed finding A2): a repetition counts only after its start
+// posture was observed, and more than MAX_REP_TRACKING_GAP_MS without a valid frame (loss or stall)
+// requires observing it again. Brief dropouts keep the counted-but-flagged behavior tested in
+// rep-analysis.test.mjs.
+const knees = deg => ({ leftKnee: deg, rightKnee: deg });
+function feed(exercise, frames) {
+  let state = exercise.createState();
+  for (const [timestampMs, angles, trackingQuality = 'good'] of frames) {
+    state = exercise.update(state, { angles, landmarks: null, timestampMs, trackingQuality });
+  }
+  return state;
+}
+const series = (from, count, angles, quality, step = 100) =>
+  Array.from({ length: count }, (_, i) => [from + i * step, angles, quality]);
+
+test('SquatExercise does not count a rep without an observed standing start', () => {
+  const state = feed(new SquatExercise(), [
+    ...series(0, 5, knees(100)),
+    [500, knees(100), 'lost'],
+    ...series(600, 15, knees(100)),
+    ...series(2100, 5, knees(170)),
+  ]);
+  assert.equal(state.reps, 0);
+});
+
+test('SquatExercise needs a new observed stand after a long tracking loss or a stalled feed', () => {
+  const afterLongLoss = feed(new SquatExercise(), [
+    ...series(0, 3, knees(170)),
+    ...series(300, 5, knees(100)),
+    ...series(800, 13, knees(100), 'lost'),
+    ...series(2100, 5, knees(100)),
+    ...series(2600, 5, knees(170)),
+    ...series(3100, 5, knees(100)),
+    ...series(3600, 5, knees(170)),
+  ]);
+  assert.equal(afterLongLoss.reps, 1, 'only the squat that began from an observed stand counts');
+  const afterStall = feed(new SquatExercise(), [
+    ...series(0, 3, knees(170)),
+    ...series(300, 5, knees(100)),
+    ...series(2100, 5, knees(100)),
+    ...series(2600, 5, knees(170)),
+  ]);
+  assert.equal(afterStall.reps, 0, 'a frozen feed does not complete the unobserved squat');
+});
+
+test('SquatExercise keeps an observed squat through a brief dropout', () => {
+  const state = feed(new SquatExercise(), [
+    ...series(0, 3, knees(170)),
+    ...series(300, 3, knees(100)),
+    [600, knees(100), 'lost'],
+    ...series(700, 3, knees(100)),
+    ...series(1000, 5, knees(170)),
+  ]);
+  assert.equal(state.reps, 1);
+});
+
+test('SquatExercise still counts a complete squat from a standing start', () => {
+  const state = feed(new SquatExercise(), [
+    ...series(0, 3, knees(170)),
+    ...series(300, 5, knees(100)),
+    ...series(800, 5, knees(170)),
+  ]);
+  assert.equal(state.reps, 1);
+});
+
+test('LungeExercise does not count a rep held through a tracking loss', () => {
+  const state = feed(new LungeExercise(), [
+    ...series(0, 3, knees(170)),
+    ...series(300, 3, { leftKnee: 95, rightKnee: 150 }),
+    ...series(600, 12, knees(95), 'lost'),
+    ...series(1800, 6, { leftKnee: 95, rightKnee: 150 }),
+    ...series(2400, 6, knees(170)),
+  ]);
+  assert.equal(state.reps, 0);
+});
+
+test('LungeExercise counts a lunge started from an observed stand after a loss', () => {
+  const state = feed(new LungeExercise(), [
+    [0, knees(95), 'lost'],
+    ...series(100, 3, knees(170)),
+    ...series(400, 6, { leftKnee: 95, rightKnee: 150 }),
+    ...series(1000, 6, knees(170)),
+  ]);
+  assert.equal(state.reps, 1);
+});
+
+test('ShoulderAbductionExercise does not count a rep when arms were raised through a loss', () => {
+  const arms = deg => ({ leftShoulder: deg, rightShoulder: deg });
+  const blocked = feed(new ShoulderAbductionExercise(), [
+    ...series(0, 3, arms(160)),
+    ...series(300, 12, arms(160), 'lost'),
+    ...series(1500, 6, arms(160)),
+    ...series(2100, 6, arms(20)),
+  ]);
+  assert.equal(blocked.reps, 0, 'arms raised before and through a long loss');
+  const neverLowered = feed(new ShoulderAbductionExercise(), [...series(0, 6, arms(160)), ...series(600, 6, arms(20))]);
+  assert.equal(neverLowered.reps, 0, 'no arms-down start was observed');
+  const counted = feed(new ShoulderAbductionExercise(), [
+    ...series(0, 3, arms(20)),
+    ...series(300, 6, arms(160)),
+    ...series(900, 6, arms(20)),
+  ]);
+  assert.equal(counted.reps, 1);
+});
+
+// Reviewed finding A3: a single-leg hold credits only observed time after an observed two-foot start.
+function balancePose(leftAnkleY, rightAnkleY = 0.8) {
+  const pose = blankPose();
+  pose[23] = point(0.45, 0.5);
+  pose[24] = point(0.55, 0.5);
+  pose[27] = point(0.4, leftAnkleY);
+  pose[28] = point(0.6, rightAnkleY);
+  return pose;
+}
+function feedBalance(frames) {
+  const bal = new SingleLegBalanceExercise();
+  let state = bal.createState();
+  for (const [timestampMs, landmarks, trackingQuality = 'good'] of frames) {
+    state = bal.update(state, { landmarks, timestampMs, trackingQuality });
+  }
+  return state;
+}
+
+test('SingleLegBalanceExercise needs an observed two-foot start and never credits a stall', () => {
+  const raised = balancePose(0.7);
+  const state = feedBalance([[0, raised], [100, raised], [5100, raised, 'partial']]);
+  assert.equal(state.phase, 'two_feet');
+  assert.ok(state.bestHoldSec <= 0.1, `bestHoldSec ${state.bestHoldSec}`);
+});
+
+test('SingleLegBalanceExercise ends a hold at a gap and credits only the observed part', () => {
+  const down = balancePose(0.8);
+  const raised = balancePose(0.7);
+  const state = feedBalance([
+    [0, down], [100, raised], [200, raised], [300, raised], [1300, raised], [1400, raised],
+  ]);
+  assert.equal(state.bestHoldSec, 0.2);
+  assert.notEqual(state.phase, 'holding', 'a raised pose after a gap needs a new two-foot start');
+});
+
+test('SingleLegBalanceExercise does not resume a hold after a loss or a leg switch without feet down', () => {
+  const down = balancePose(0.8);
+  const leftUp = balancePose(0.7);
+  const rightUp = balancePose(0.8, 0.7);
+  const afterLoss = feedBalance([[0, down], [100, leftUp], [200, leftUp], [300, null, 'lost'], [400, leftUp], [500, leftUp]]);
+  assert.notEqual(afterLoss.phase, 'holding');
+  const afterSwitch = feedBalance([[0, down], [100, leftUp], [200, rightUp], [300, rightUp]]);
+  assert.notEqual(afterSwitch.phase, 'holding');
+  const resumed = feedBalance([[0, down], [100, leftUp], [200, null, 'lost'], [300, down], [400, leftUp], [500, leftUp]]);
+  assert.equal(resumed.phase, 'holding');
 });

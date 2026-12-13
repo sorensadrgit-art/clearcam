@@ -519,6 +519,23 @@ localStorage.setItem('kinelab_session_data_' + saved.id, JSON.stringify(saved));
         expect(body_canvas).to_be_hidden()
         self.assertEqual(page.locator('.follow-layer canvas').count(), 2, 'Stop releases the separate label canvas')
 
+    def test_unmarked_motion_stops_cleanly_when_the_camera_disconnects(self):
+        # Reviewed finding A1: the ordinary page must notice device loss too, not only the preview.
+        page = self.open_app(marked=False)
+        self.start_live(page)
+        self.start_recording(page)
+        self.end_source(page)
+        expect(page.locator('#capture-label')).to_have_text('OFFLINE')
+        expect(page.locator('#start-button')).to_be_enabled()
+        expect(page.locator('#app-message')).to_contain_text('Camera disconnected')
+        self.assertTrue(page.evaluate("document.querySelector('#camera-video').srcObject === null"))
+        self.assertTrue(all(text == '\u2014' for text in page.locator('#angle-list .angle-value').all_text_contents()))
+        page.evaluate('fixture.pendingStop()')
+        expect(page.locator('#session-count-badge')).to_have_text('1')
+        self.start_live(page)
+        page.evaluate("fixture.streams[0].dispatchEvent(new Event('ended'))")
+        expect(page.locator('#capture-label')).to_have_text('LIVE')
+
     def test_unmarked_motion_keeps_ordinary_replay(self):
         page = self.open_app(marked=False, seed=True)
         self.open_saved(page)

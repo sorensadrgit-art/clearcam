@@ -70,3 +70,10 @@ test('DOM Contract: the integrated entry is one document with unique IDs and con
   // cloud marker to the preview artifact (build-policy.test.mjs) and serve.py adds the local one.
   assert.doesNotMatch(html, /kinelab-anatomy-(?:dev|preview)/);
 });
+
+test('privacy copy never denies the local recordings the Record button creates', () => {
+  // Reviewed finding UX-10/A4: Record stores camera video locally, so the footer must not say otherwise.
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /No recording/i);
+  assert.match(html, /Recordings stay on this device; video is never uploaded\./);
+});

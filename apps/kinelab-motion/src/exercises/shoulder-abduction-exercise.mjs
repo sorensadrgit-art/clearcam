@@ -3,7 +3,7 @@
  * Measures arm elevation from rest at side to overhead reach, comparing left and right symmetry.
  */
 
-import { BaseExercise } from './exercise-base.mjs';
+import { BaseExercise, resumedAfterTrackingGap } from './exercise-base.mjs';
 import { JOINTS } from '../biomechanics/landmark-indices.mjs';
 
 export class ShoulderAbductionExercise extends BaseExercise {
@@ -32,6 +32,8 @@ export class ShoulderAbductionExercise extends BaseExercise {
       enteredPeakAt: null,
       lastRepAt: -Infinity,
       status: 'waiting',
+      armed: false, // set once arms-down is observed; see MAX_REP_TRACKING_GAP_MS
+      lastObservedAt: null,
       leftAngle: null,
       rightAngle: null,
       maxElevationDeg: 0,
@@ -72,9 +74,18 @@ export class ShoulderAbductionExercise extends BaseExercise {
     const restThreshold = 45 + Math.max(0, preset.angleToleranceDeg / 2);
     const holdFrames = preset.requiredHoldFrames;
 
-    switch (state.phase) {
+    // After a long unobserved gap the repetition restarts disarmed; brief dropouts keep it.
+    if (resumedAfterTrackingGap(state, timestampMs)) {
+      Object.assign(next, { phase: 'rest', armed: false, peakHoldFrames: 0, restFrames: 0 });
+    }
+    next.lastObservedAt = timestampMs;
+
+    switch (next.phase) {
       case 'rest':
-        if (currentElevation > restThreshold + 15) {
+        if (next.armed === false) {
+          next.armed = currentElevation <= restThreshold;
+          next.status = next.armed ? 'arms-down' : 'waiting';
+        } else if (currentElevation > restThreshold + 15) {
           next.phase = 'elevating';
           next.status = 'raising';
           next.peakHoldFrames = 0;

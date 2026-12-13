@@ -26,6 +26,19 @@ export const SENSITIVITY_PRESETS = Object.freeze({
   },
 });
 
+/**
+ * A repetition counter arms only after its start posture is observed. A brief dropout keeps
+ * it armed (rep analysis flags the resumed repetition as low-confidence), but going longer
+ * than this without a valid frame, whether tracking was lost or the feed stalled, returns
+ * the counter to its start phase, disarmed, so an unobserved movement can never complete a rep.
+ */
+export const MAX_REP_TRACKING_GAP_MS = 1000;
+
+/** True when a valid frame arrives after more than the allowed gap since the last valid one. */
+export function resumedAfterTrackingGap(state, timestampMs, maxGapMs = MAX_REP_TRACKING_GAP_MS) {
+  return Number.isFinite(state?.lastObservedAt) && timestampMs - state.lastObservedAt > maxGapMs;
+}
+
 export class BaseExercise {
   constructor({
     id,

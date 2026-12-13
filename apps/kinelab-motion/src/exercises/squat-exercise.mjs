@@ -4,7 +4,7 @@
  */
 
 import { formatAngle } from '../biomechanics/angle-convention.mjs';
-import { BaseExercise } from './exercise-base.mjs';
+import { BaseExercise, resumedAfterTrackingGap } from './exercise-base.mjs';
 import { JOINTS } from '../biomechanics/landmark-indices.mjs';
 import { selectBilateralAngle, reliable } from '../biomechanics/angle-calculations.mjs';
 
@@ -35,6 +35,8 @@ export function createSquatState() {
     enteredDownAt: null,
     lastRepAt: -Infinity,
     status: 'waiting',
+    armed: false, // set once standing is observed; see MAX_REP_TRACKING_GAP_MS
+    lastObservedAt: null,
     lastKneeAngle: null,
     standSpan: null, // decaying max of hip-ankle span (standing reference)
     standSpanAt: null,
@@ -56,7 +58,11 @@ export function updateDepthRatio(state, span, timestampMs, decayPerSec = 0.03, {
   return { standSpan: ref, standSpanAt: timestampMs, depthRatio: Math.round((span / ref) * 1000) / 1000 };
 }
 
-export function advanceSquat(state, kneeAngle, timestampMs, config = {}) {
+export function advanceSquat(previous, kneeAngle, timestampMs, config = {}) {
+  // After a long unobserved gap the repetition restarts disarmed; brief dropouts keep it.
+  const state = Number.isFinite(kneeAngle) && resumedAfterTrackingGap(previous, timestampMs, config.maxTrackingGapMs)
+    ? { ...previous, phase: 'ready', armed: false, downFrames: 0, upFrames: 0, enteredDownAt: null }
+    : previous;
   const next = { ...state, lastKneeAngle: kneeAngle, justHitDepth: false, justCompletedRep: false };
   const downThreshold = config.downThreshold ?? 115;
   const upThreshold = config.upThreshold ?? 155;
@@ -78,7 +84,19 @@ export function advanceSquat(state, kneeAngle, timestampMs, config = {}) {
     return next;
   }
 
-  if (state.phase === 'ready') {
+  next.lastObservedAt = timestampMs;
+  if (state.phase === 'ready' && state.armed === false) {
+    // Legacy states without the flag count as armed. Standing uses the same cues that
+    // complete a repetition.
+    next.upFrames = 0;
+    next.downFrames = 0;
+    if (kneeAngle >= upThreshold || (depthRatio !== null && depthRatio >= upRatio)) {
+      next.armed = true;
+      next.status = 'ready';
+    } else {
+      next.status = 'waiting';
+    }
+  } else if (state.phase === 'ready') {
     next.upFrames = 0;
     // Depth needs the knee angle; when the hip cue is available it must agree, which
     // rejects depth-noise dips of a 3D knee angle while the person is still standing.
