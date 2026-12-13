@@ -49,7 +49,8 @@ No P0 was found.
 | A2 | P1 | Reps count without an observed start posture (held through a loss or a stall) | **Fixed** (§4) |
 | A3 | P1 | Single-leg hold credits unobserved time; starts without a two-foot start | **Fixed** (§4) |
 | A4 | P1→P2 | Record stores camera video locally by default; footer said "No recording" | **Copy fixed** (§4). Default-off video opt-in changes a core workflow → **owner decision** |
-| A5, KL-DI-02, KL-PRIV-02 | P2 | IndexedDB save/delete failures reported as success | Open, P2 |
+| A5, KL-DI-02 | P2 | IndexedDB save failures reported as success | Open, P2 |
+| KL-PRIV-02 | P3 | IndexedDB delete/clear failures reported as success | Open, P3 |
 | KL-DI-01, A12 | P2 | `hasVideo` committed before the video; reload mid-recording loses it | Open, P2 |
 | KL-PRIV-01 | P2 | Clear All leaves orphaned `kinelab_session_data_*` keys when the index is unreadable | Open, P2 |
 | A6 | P2 | Offline smoothing interpolates recorded gaps ≤300 ms | Open, P2 |
@@ -63,7 +64,7 @@ No P0 was found.
 | UX-04 | P2 | Two Tracker Model controls disagree while live | Open, P2 |
 | UX-05 | P2 | "Stable"/"BALANCED"/"PARALLEL" shown with no data | Open, P2 |
 | A11Y-R01–R07 | P2 | Focus lost to `<body>`; drawer state; tabs pattern; toggle state; contrast (4.25:1, 3.66:1, export 3.71:1); live regions | Open, P2 — feeds the human AT pass |
-| UX-06–12, A11Y-R09–R12, KL-DI-03 | P3 | Polish, reflow at 320 px, decompression memory pressure on import (no data written) | Open, P3 |
+| UX-06, UX-07, UX-08, UX-09, UX-11, UX-12, A11Y-R09–R12, KL-DI-03 | P3 | Polish, reflow at 320 px, decompression memory pressure on import (no data written) | Open, P3 |
 
 Each open finding keeps the reviewer's reproduction and acceptance criterion in
 [`review-findings.md`](review-findings.md).
