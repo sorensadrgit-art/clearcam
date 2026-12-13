@@ -1,0 +1,5 @@
+--- release artifact 3c4c1e30: src/anatomy/preview-gate.mjs
++++ staging-only Anatomy variant: src/anatomy/preview-gate.mjs (sha256 1adf0c8ad8ca8c8d8933d524df761d8fc04659a74a8e0c06d420f6b8eca94024)
+@@ -24 +24 @@
+-export const ANATOMY_CLOUD_PREVIEW_HOST = 'kinelab-anatomy-preview.pages.dev';
++export const ANATOMY_CLOUD_PREVIEW_HOST = 'kinelab-qualification-staging.pages.dev';
