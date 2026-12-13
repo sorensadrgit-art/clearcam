@@ -116,3 +116,18 @@ export function assessImageQuality(rgba, width, height, { subjectBox = null } = 
     underFraction, overFraction, contrast, sharpness, noiseSigma, backlightRatio, subjectLuma, issues,
   };
 }
+
+// Keep optional lighting readback off the inference-to-paint path. Only the
+// current session can sample and a busy browser gets at most one pending job.
+export function scheduleLighting(session, sample, enqueue) {
+  const token = session.sessionToken;
+  if (!session.active || session.pendingLighting === token) return;
+  session.pendingLighting = token;
+  const run = () => {
+    if (session.pendingLighting !== token) return;
+    session.pendingLighting = null;
+    if (session.active && session.sessionToken === token) sample();
+  };
+  if (typeof enqueue !== 'function') return run();
+  try { enqueue(run, { timeout: 150 }); } catch { run(); }
+}

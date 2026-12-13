@@ -60,7 +60,7 @@ import { defaultVideoStore } from './sessions/video-store.mjs';
 import { readAnatomySurfaceAuthorization } from './anatomy/preview-gate.mjs';
 import { anatomyLockReason, isAnatomyCapabilityAvailable, resolveAnatomyCapabilities, ANATOMY_CAPABILITIES } from './anatomy/capability-gate.mjs';
 import { PrecisionEngine } from './precision/precision-engine.mjs';
-import { assessImageQuality } from './precision/image-quality.mjs';
+import { assessImageQuality, scheduleLighting } from './precision/image-quality.mjs';
 import { enhanceFrame } from './precision/image-enhance.mjs';
 import { CalibrationCheck } from './precision/calibration-check.mjs';
 import { measurementKind, frameAngleSource } from './precision/measurement-gate.mjs';
@@ -1160,7 +1160,11 @@ function processFrame(video, callNow, metadata) {
   }
   if (callNow - appState.lastQualityAt >= QUALITY_SAMPLE_MS) {
     appState.lastQualityAt = callNow;
-    sampleImageQuality(video, appState.lastBounds, callNow);
+    scheduleLighting(appState, () => {
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !document.hidden) {
+        sampleImageQuality(video, appState.lastBounds, performance.now());
+      }
+    }, window.requestIdleCallback?.bind(window) ?? (fn => window.setTimeout(fn, 0)));
   }
   syncEnhancer();
   const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 1;
