@@ -13,7 +13,9 @@ import {
   importBundle, describeImportSummary, sanitizeImportedSettings, checksum, isSafeSessionId,
   BUNDLE_FORMAT, MAX_BUNDLE_JSON_BYTES,
 } from '../src/sessions/continuity-bundle.mjs';
-import { createZip, readZip, MAX_IMPORT_ENTRY_BYTES, MAX_IMPORT_TOTAL_BYTES } from '../src/sessions/zip-store.mjs';
+import {
+  createZip, readZip, MAX_IMPORT_ENTRIES, MAX_IMPORT_ENTRY_BYTES, MAX_IMPORT_TOTAL_BYTES,
+} from '../src/sessions/zip-store.mjs';
 import { exportThisOrigin } from '../src/sessions/continuity-export-page.mjs';
 
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,6 +23,32 @@ const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 test('v1 checksum retains the published code-unit key order independent of locale', () => {
   const value = { 'é': 0, Z: 1, a: 2, A: 3, 'ä': 4, nested: { b: 5, B: 6 } };
   assert.equal(checksum(value), 'b2d37e22157ec9e8');
+});
+
+// The original v1 definition, kept verbatim as the reference for the limb implementation.
+function referenceChecksum(text) {
+  let hash = 0xcbf29ce484222325n;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= BigInt(text.charCodeAt(i) & 0xff);
+    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
+    hash ^= BigInt(text.charCodeAt(i) >> 8);
+    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
+  }
+  return hash.toString(16).padStart(16, '0');
+}
+
+test('v1 checksum is bit-identical to the BigInt reference definition', () => {
+  assert.equal(checksum(''), 'cbf29ce484222325', 'empty input is the offset basis');
+  let seed = 0x9e3779b9;
+  const next = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed; };
+  const pools = [[0x20, 0x7e], [0x00, 0xff], [0x100, 0xffff], [0xd800, 0xdfff]]; // ASCII, Latin-1, BMP, lone surrogates
+  for (let n = 0; n < 2000; n++) {
+    const [lo, hi] = pools[n % pools.length];
+    const text = String.fromCharCode(...Array.from({ length: next() % 97 }, () => lo + (next() % (hi - lo + 1))));
+    assert.equal(checksum(text), referenceChecksum(text), JSON.stringify(text));
+  }
+  const sessionJson = JSON.stringify(makeSession('ref', { frames: 400 })) + '\u00e9\u4e2d\ud83d\ude00';
+  assert.equal(checksum(sessionJson), referenceChecksum(sessionJson), 'realistic session text');
 });
 
 class MockStorage {
@@ -265,6 +293,43 @@ test('continuity: export refuses a backup that import would reject, before readi
     json.videos = [];
     json.sessions.big.notes = 'x'.repeat(MAX_BUNDLE_JSON_BYTES);
     await assert.rejects(() => bundleToBlob(json), /too large to import/i);
+  });
+});
+
+test('continuity: export and import agree on the zip entry-count limit at its boundary', async t => {
+  assert.equal(MAX_IMPORT_ENTRIES, 64, 'bundle.json plus at most 63 videos');
+  const source = seedOrigin([makeSession('base')]);
+  const { bundle: base } = await buildBundle({ sessionStorage: source.sessionStorage, storage: source.storage });
+  const withVideos = (count, blobFor) => {
+    const bundle = structuredClone(base);
+    bundle.videos = Array.from({ length: count }, (_, i) => (
+      { sessionId: `v${i}`, mimeType: 'video/webm', size: 1, file: `videos/v${i}.webm` }));
+    return { bundle, blobs: new Map(bundle.videos.map((v, i) => [v.sessionId, blobFor(i)])) };
+  };
+  const unread = () => ({ size: 1, type: 'video/webm', arrayBuffer() { throw new Error('video bytes were read'); } });
+
+  await t.test('63 videos (64 entries) export and the importer accepts the zip', async () => {
+    const { bundle, blobs } = withVideos(MAX_IMPORT_ENTRIES - 1, i => new Blob([new Uint8Array([i])]));
+    const blob = await bundleToBlob(bundle, blobs);
+    const entries = await readZip(new Uint8Array(await blob.arrayBuffer()));
+    assert.equal(entries.size, MAX_IMPORT_ENTRIES);
+    assert.ok(entries.has('bundle.json'));
+    assert.deepEqual([...entries.get('videos/v62.webm')], [62]);
+  });
+  await t.test('64 videos (65 entries) are refused before any video bytes are read', async () => {
+    const { bundle, blobs } = withVideos(MAX_IMPORT_ENTRIES, unread);
+    await assert.rejects(() => bundleToBlob(bundle, blobs), /too large to import.*without videos/i);
+  });
+  await t.test('videos without a stored blob do not count toward the limit', async () => {
+    const { bundle, blobs } = withVideos(MAX_IMPORT_ENTRIES + 5, i => new Blob([new Uint8Array([i])]));
+    for (let i = MAX_IMPORT_ENTRIES - 1; i < MAX_IMPORT_ENTRIES + 5; i++) blobs.delete(`v${i}`);
+    const entries = await readZip(new Uint8Array(await (await bundleToBlob(bundle, blobs)).arrayBuffer()));
+    assert.equal(entries.size, MAX_IMPORT_ENTRIES);
+  });
+  await t.test('the importer accepts exactly 64 entries and refuses 65', async () => {
+    const zipOf = n => createZip(Array.from({ length: n }, (_, i) => ({ name: `e${i}.bin`, data: new Uint8Array([i]) })));
+    assert.equal((await readZip(zipOf(MAX_IMPORT_ENTRIES))).size, MAX_IMPORT_ENTRIES);
+    await assert.rejects(() => readZip(zipOf(MAX_IMPORT_ENTRIES + 1)), /65 entries; at most 64/);
   });
 });
 

@@ -12,6 +12,9 @@ services:
     runtime: static
     buildCommand: echo "no build step - static assets are committed"
     staticPublishPath: ./apps/kinelab-motion
+    # Owner decision O-R (2026-12-13): merges to main must not republish this origin. Deploy manually
+    # from an exact reviewed commit only; a Blueprint sync must never restore auto-deploy.
+    autoDeployTrigger: 'off'
     headers:
       # ES modules must be served as JavaScript or the browser refuses them.
       - path: /*.mjs
