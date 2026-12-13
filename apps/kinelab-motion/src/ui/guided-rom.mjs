@@ -63,6 +63,13 @@ export function deriveGuidedRom({
   candidates.sort((a, b) => Math.abs(a.score - b.score) < 0.05
     ? Number(b.def.key === previousKey) - Number(a.def.key === previousKey) : b.score - a.score);
   const selected = candidates[0]?.def;
+  if (id === 'lunge' && selectedJoint === 'Knee') {
+    const risk = view?.projectionRisks?.find(key =>
+      (side === 'auto' || key.startsWith(side)) && finite(angles?.[key]) &&
+      (!selected || angles[key] <= angles[selected.key]));
+    // Do not substitute the straight support leg for an obscured working leg.
+    if (risk) return { ...base, status: 'Tracking paused — use a side view', cue: reliability[risk].reason };
+  }
   if (!selected) return { ...base, cue: framing?.status && framing.status !== 'optimal' ? framing.guidance : `Keep the ${selectedJoint.toLowerCase()} and both connected segments visible. Progress is paused.` };
   const value = displayAngle(selected.key, angles[selected.key], 'clinical');
   const reached = target !== null && value >= target;

@@ -24,7 +24,7 @@ import {
   bilateralSide,
 } from './biomechanics/angle-calculations.mjs';
 import { ViewOrientationEstimator, blendAnglesByView } from './biomechanics/view-orientation.mjs';
-import { computeFrameAngles } from './biomechanics/frame-angles.mjs';
+import { computeFrameAngles, lungeProjectionRisks } from './biomechanics/frame-angles.mjs';
 import { WorldPoseFilter } from './filters/world-pose-filter.mjs';
 import { defaultFramingAssistant, FramingCoach } from './tracking/framing-assistant.mjs';
 import { analyzeSymmetry } from './biomechanics/symmetry-analyzer.mjs';
@@ -947,7 +947,7 @@ function switchExercise(exerciseId) {
   }
 }
 
-function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trackingQuality, held = false, rejected = false, kneeEstimates = null) {
+function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trackingQuality, held = false, rejected = false, kneeEstimates = null, summaryAngles = angles) {
   if (!appState.activeExerciseInstance) return;
 
   const prevState = appState.exerciseState;
@@ -976,7 +976,7 @@ function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trac
   appState.exerciseState = nextState;
 
   const finishedRep = repTracker.update({
-    angles, landmarks, timestampMs, reps: nextState.reps, status: nextState.status, repSide: nextState.completedSide,
+    angles: summaryAngles, landmarks, timestampMs, reps: nextState.reps, status: nextState.status, repSide: nextState.completedSide,
     repStartMs: nextState.completedStartMs, rejected,
   });
   if (finishedRep) renderRepLog(finishedRep);
@@ -1285,6 +1285,9 @@ function processFrame(video, callNow, metadata) {
       timeMs: now, threshold: cfg.tracking.confidenceThreshold, sources: angleFrame.sources,
     }) : { angles: angleFrame.angles, rejectedKeys: [] };
     const angles = guarded.angles;
+    if (activeExerciseId === 'lunge') {
+      view.projectionRisks = lungeProjectionRisks(smoothedLandmarks, video.videoWidth, video.videoHeight, angles);
+    }
     const use3DSegments = mode === '3d' || (mode === 'auto' && view.sagittal2DWeight < 0.5);
 
     // Is this frame a measurement? A brief failure is held out of counting; a sustained one
@@ -1314,7 +1317,11 @@ function processFrame(video, callNow, metadata) {
     appState.pendingOverlay = smoothedLandmarks ? { timeMs: now, clock: frame.clock } : null;
     if (tap) anatomyTimingOverlay = appState.pendingOverlay ? attempt.attemptId : null;
 
-    appState.lastAngles = angles;
+    // Keep the counter continuous, but exclude unresolved foreshortening
+    // from both live ROM endpoints and the recorded replay.
+    const summaryAngles = view.projectionRisks?.length ? { ...angles } : angles;
+    for (const key of view.projectionRisks ?? []) summaryAngles[key] = null;
+    appState.lastAngles = summaryAngles;
     if (appState.uiDue) {
       renderTelemetry(angles, smoothedLandmarks, constrainedWorldLandmarks, use3DSegments, video.videoWidth, video.videoHeight);
       renderSymmetry(angles);
@@ -1327,7 +1334,7 @@ function processFrame(video, callNow, metadata) {
     }
     const dispatch = precision.dispatch(verdict, { timed });
     handleExerciseFrame(smoothedLandmarks, angles, video.videoWidth, video.videoHeight, now,
-      dispatch.lost ? 'lost' : quality, dispatch.held, dispatch.rejected, angleFrame.kneeEstimates);
+      dispatch.lost ? 'lost' : quality, dispatch.held, dispatch.rejected, angleFrame.kneeEstimates, summaryAngles);
     if (appState.uiDue) safeUi(() => guidedRom.update({
       live: true, starting: false, recording: recorder.isRecording, exerciseId: activeExerciseId,
       angles, landmarks: rawResult.landmarks, view, usable: verdict.usable,
@@ -1349,7 +1356,7 @@ function processFrame(video, callNow, metadata) {
         landmarks: smoothedLandmarks,
         angles,
         rawAngles: rawJointAngles(rawResult, video, cfg, view, now),
-        rejectedAngles: guarded.rejectedKeys,
+        rejectedAngles: [...guarded.rejectedKeys, ...(view.projectionRisks ?? [])],
         timestampMs: now,
         phase: appState.exerciseState?.phase ?? 'tracking',
         status: appState.exerciseState?.status ?? 'active',

@@ -150,3 +150,68 @@ export function computeFrameAngles({ landmarks, worldLandmarks, width, height, t
       : null,
   };
 }
+
+// A projected angle is measured in image pixels. Never compare a 3D or
+// yaw-corrected endpoint with a manually marked image-plane reference.
+function projectedLeg(landmarks, width, height, side) {
+  const first = side === 'left' ? 23 : 24;
+  const points = [first, first + 2, first + 4].map(i => landmarks?.[i]);
+  if (points.some(p => !reliable(p, .55) || p.isReliable === false || p.observed === false ||
+      p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1 || p.isStale || p.displayOnly ||
+      p.held || p.isHeld || p.predicted || p.isPredicted || p.isInterpolated || p.wasOutlier ||
+      !finite(p.visibility ?? p.presence))) return null;
+  const [hip, knee, ankle] = points;
+  const angle = angleAt(hip, knee, ankle, width, height, .55);
+  if (!finite(angle)) return null;
+  const distance = p => Math.hypot((p.x - knee.x) * width, (p.y - knee.y) * height);
+  const thigh = distance(hip), shin = distance(ankle);
+  return {
+    angle,
+    weak: points.some(p => Math.min(p.visibility ?? 1, p.presence ?? 1) < .7),
+    shortened: Math.min(thigh, shin) < .5 * Math.max(thigh, shin),
+  };
+}
+
+// Conservative warning heuristic only. Neither source can resolve severe
+// foreshortening from a single camera with high confidence.
+export function lungeProjectionRisks(landmarks, width, height, angles) {
+  const risks = [];
+  for (const side of ['left', 'right']) {
+    const key = side + 'Knee';
+    const leg = projectedLeg(landmarks, width, height, side);
+    if (leg?.shortened && finite(angles?.[key]) && Math.abs(leg.angle - angles[key]) >= 20) risks.push(key);
+  }
+  return risks;
+}
+
+/** Offline comparison against pixel annotations. Each endpoint is centered
+ * in five contiguous raw frames from a single tracked leg and camera.
+ * Returns a diagnostic span only. Do not feed it into anatomical ROM or reps.
+ */
+export function projectedLungeSpan(rest, depth, side) {
+  if (!['left', 'right'].includes(side) ||
+      ![rest, depth].every(rows => Array.isArray(rows) && rows.length === 5)) return null;
+  const first = rest[0];
+  if (first?.camera == null || !(rest[4]?.timeMs < depth[0]?.timeMs)) return null;
+  let weak = false, foreshortened = false;
+  const medians = [];
+  for (const rows of [rest, depth]) {
+    const values = [];
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (!row || row.camera !== first.camera || row.subjectId !== first.subjectId ||
+          row.width !== first.width || row.height !== first.height || !finite(row.timeMs) ||
+          row.rejected || (i && (row.timeMs <= rows[i-1].timeMs || row.timeMs - rows[i-1].timeMs > 100))) return null;
+      const leg = projectedLeg(row.landmarks, row.width, row.height, side);
+      if (!leg) return null;
+      values.push(leg.angle);
+      weak ||= leg.weak;
+      foreshortened ||= leg.shortened;
+    }
+    medians.push(values.sort((a,b) => a-b)[2]);
+  }
+  const [start, bottom] = medians;
+  if (bottom > start) return null;
+  return { projectedSpanDeg: Math.round((start - bottom) * 100) / 100, foreshortened,
+    quality: weak || foreshortened ? 'low-confidence' : 'projected' };
+}
