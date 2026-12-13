@@ -114,6 +114,12 @@ class _FakeTime:
     self.now, self.sleeps, self.limit = 1000.0, 0, limit
     self.hard_limit, self.stop, self.stopped = hard_limit, stop, False
   def time(self): return self.now
+  def retire(self):
+    """End the loop under test through its own exit condition (idempotent)."""
+    if self.stop is not None and not self.stopped:
+      self.stopped = True
+      self.stop()
+
   def sleep(self, seconds):
     self.sleeps += 1
     self.now += (seconds or 0.001)
@@ -391,6 +397,23 @@ class StreamRestartTests(TestCase):
         assert hls.killed == 1 and proc.killed == 1, (hls.killed, proc.killed)
         assert hls.waits == [5], f"the reap was not bounded and logged: {hls.waits}"
 
+    def fake_clock(self, ns, camera_dir, limit=4000):
+      """Patch the exec'd namespace's `time` and `np`, and return (clock, restore).
+
+      The clock advances on every sleep, so frame_loop's 15 s grace window and 0.5 s read retries
+      cost the suite no wall time. When the budget runs out it retires the loop through the loop's
+      own exit condition (the camera directory disappearing) rather than raising, so a case that
+      timed out still ends without printing a thread traceback; `retire()` is idempotent.
+      """
+      def retire():
+        try: camera_dir.rmdir()
+        except OSError: pass          # already gone: the case ended, this is the fast path
+
+      clock = _FakeTime(limit=limit, stop=retire)
+      real_time, real_np = ns["time"], ns["np"]
+      ns["time"], ns["np"] = clock, _FakeNumpy
+      return clock, lambda: ns.update(time=real_time, np=real_np)
+
     def drive_frame_loop(self, tmp, vc, wait_for_restart=True, limit=4000):
       """Run the shipped frame_loop on a virtual clock with no reader published, and report what it did.
 
@@ -399,14 +422,8 @@ class StreamRestartTests(TestCase):
       _open_ffmpeg hand-off the loop attempted.
       """
       camera_dir = tmp / "cameras" / "cam"
-
-      def retire_loop():
-        try: camera_dir.rmdir()
-        except OSError: pass          # already gone: the case ended, this is the fast path
-
       ns = type(vc).frame_loop.__globals__        # the exec'd namespace the methods share
-      clock, real_time, real_np = _FakeTime(limit=limit, stop=retire_loop), ns["time"], ns["np"]
-      ns["time"], ns["np"] = clock, _FakeNumpy
+      clock, restore = self.fake_clock(ns, camera_dir, limit=limit)
       restarts = []
       vc._open_ffmpeg = lambda cam_name, fresh_wait=None: restarts.append(cam_name)
       thread = threading.Thread(target=vc.frame_loop, args=("cam",), daemon=True)
@@ -417,9 +434,9 @@ class StreamRestartTests(TestCase):
           if wait_for_restart and restarts: break
           time.sleep(0.02)
       finally:
-        retire_loop()                             # idempotent: the budget may have retired it already
+        clock.retire()                            # idempotent: the budget may have retired it already
         thread.join(5)
-        ns["time"], ns["np"] = real_time, real_np
+        restore()
       return restarts, clock, thread
 
     def test_a_camera_that_never_published_a_reader_still_recovers(self):
@@ -472,6 +489,68 @@ class StreamRestartTests(TestCase):
         self.assertEqual(restarts, [],
                          f"a VOD camera restarted its writer {len(restarts)} times in {clock.sleeps} "
                          f"iterations: {printed.getvalue()[-300:]}")
+
+    def test_a_restart_already_in_flight_makes_frame_loop_stand_down(self):
+      """A restart holding the camera lock must not be queued on - or doubled - by frame_loop.
+
+      The restart paths queue on `ffmpeg_lock[cam]`, but frame_loop cannot: blocking there would
+      park the frame reader up to 60 s and then restart a stream the in-flight restart already
+      fixed. So it takes the lock non-blocking and stands down, and the same loop has to recover
+      afterwards rather than stay stood down forever. Converted from the scratch verification's
+      R11 check on PR #92.
+      """
+      with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
+        tmp = Path(td)
+        camera_dir = tmp / "cameras" / "cam"
+        camera_dir.mkdir(parents=True)
+        vc, stub, pl, printed = build(tmp, "cam", ready="never")
+        vc.proc.pop("cam", None)
+        vc.hls_proc.pop("cam", None)
+        ns = type(vc).frame_loop.__globals__
+        clock, restore = self.fake_clock(ns, camera_dir, limit=20000)
+        restarts = []
+        vc._open_ffmpeg = lambda cam_name, fresh_wait=None: restarts.append(cam_name)
+
+        held, release = threading.Event(), threading.Event()
+
+        def hold_the_lock():
+          lock = vc.ffmpeg_lock.setdefault("cam", threading.RLock())
+          lock.acquire()                       # a *different* thread: RLock is re-entrant per owner
+          held.set()
+          release.wait(20)
+          lock.release()
+
+        holder = threading.Thread(target=hold_the_lock, daemon=True)
+        holder.start()
+        self.assertTrue(held.wait(5), "the lock holder never acquired")
+        loop = threading.Thread(target=vc.frame_loop, args=("cam",), daemon=True)
+        loop.start()
+        try:
+          deadline = time.time() + 20
+          while time.time() < deadline and "standing down" not in printed.getvalue():
+            time.sleep(0.02)
+          self.assertIn("standing down", printed.getvalue(),
+                        f"frame_loop did not stand down while the camera lock was held; "
+                        f"{clock.sleeps} sleeps, log: {printed.getvalue()[-300:]}")
+          self.assertEqual(restarts, [],
+                           "frame_loop restarted a stream whose restart was already in flight")
+          self.assertTrue(loop.is_alive(), "standing down killed the frame loop instead of skipping a beat")
+
+          release.set()
+          holder.join(10)
+          self.assertFalse(holder.is_alive(), "the lock holder did not release")
+          deadline = time.time() + 20
+          while time.time() < deadline and not restarts:
+            time.sleep(0.02)
+          self.assertTrue(restarts,
+                          f"after the lock was freed frame_loop never restarted; "
+                          f"{clock.sleeps} sleeps, log: {printed.getvalue()[-300:]}")
+        finally:
+          release.set()
+          clock.retire()
+          loop.join(5)
+          restore()
+        self.assertFalse(loop.is_alive(), "frame_loop kept running after the camera directory went away")
 
 
 
