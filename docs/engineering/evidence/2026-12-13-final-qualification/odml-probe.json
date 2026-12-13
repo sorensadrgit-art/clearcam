@@ -1,0 +1,12 @@
+[
+ {
+  "method": "POST",
+  "url": "https://odml.pa.googleapis.com/v1/log",
+  "headers": {
+   "content-type": "application/x-protobuf",
+   "origin": "https://kinelab-qualification-staging.pages.dev"
+  },
+  "bytes": 139,
+  "body": "base64:EPoNGiIyIAoRCAUSABoAIgUxLjIuMyoAMAQSCwgXEAAaBQgMGIUGGi8yLQoRCAUSABoAIgUxLjIuMyoAMAQSGAgXEAEiEggMICso1Bkw5EQ4AEIECAQQYBoxMi8KEQgFEgAaACIFMS4yLjMqADAEEhoIFxACKhQSEggMICso1Bkw5EQ4AEIECAQQYA=="
+ }
+]

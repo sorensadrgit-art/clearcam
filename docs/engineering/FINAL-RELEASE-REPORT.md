@@ -2,7 +2,44 @@
 
 **2026-12-13 · T36 NO-GO / HOLD · formal acceptance 0/36.** One unified development application. The legacy Motion origin remains a recovery route, not a second product. This report authorizes no deployment, release, beta, or public notice. [Completion checklist](COMPLETION_CHECKLIST.md) is the authority for open items.
 
-## Current qualification checkpoint
+## Current qualification checkpoint (2026-12-13, final post-merge)
+
+**Engineering and hosted qualification are complete for the exact candidate. Production is on HOLD pending explicit T36 authorization.** Receipt: [final qualification](evidence/2026-12-13-final-qualification/README.md). Remaining human-only work: [one checklist](owner-packet/T36_REMAINING_HUMAN_CHECKS.md).
+
+| Role | Commit | Tree | Canonical build manifest SHA-256 |
+| --- | --- | --- | --- |
+| **Release candidate** ([PR #89](https://github.com/sorensadrgit-art/clearcam/pull/89) head) | `3c4c1e30e52863f66eb8296549cd1b778e1f6709` | `3bef8d0fe4975d1e69c86e637ec07d830da74cc7` | **`81f78cce9db23c697fb279d30e65eed4f60f4c7a6eb6088eb99df9b5b26fc628`** |
+| `main` after [PR #88](https://github.com/sorensadrgit-art/clearcam/pull/88) (owner merge 2026-12-13T02:53:16Z) | `4e56b3e7154767cf6bba52ff3058e2422c1c6152` | `6d2e90b3c2d02fc828c0e7b6ad0234beb22a1006` | `9982a1660dacf6a9e946ce8f8adab2a844f8d91643f65f79b0c43287bb166257` |
+| Production rollback baseline (live `5043898d`) | `07eccea919bef9d1ee9ba29c1db811fc2cc4c7d2` | — | `a91d912acb93cae44a9033bb1f9743b63fa83e6ae05da899b4ce66128fbc3e98` |
+
+### T36 acceptance matrix
+
+| T36 requirement | State | Evidence |
+| --- | --- | --- |
+| Green approved CI on the exact candidate | **Met (engineering)** | `3c4c1e30`: Node 24/26, Python, Chromium, SonarCloud quality gate, Snyk Code and Snyk Open Source pass; `main` `4e56b3e7` post-merge CI and SonarCloud pass |
+| Reproducible artifact and digest | **Met** | Two builds, identical manifest `81f78cce…`; staging serves 143/143 byte-identical |
+| Full regression | **Met** | 1,415 Motion ×2 Node, 261 offline/PR0, 8 policy, frozen benchmark, 12 Python, 138 browser tests ×2 browsers; 0 failures |
+| Documented baseline and rollback | **Met on staging** | Rollback to `07eccea9` and roll-forward measured (pointer 1.3 s / 0.6 s, 0 errors in 504 polls); production rollback target `5043898d` |
+| Hosted headers, export/import, settings integrity, camera, privacy | **Met (synthetic)** | Chrome 158 and Edge 159; tampered settings refused, intact restored |
+| Hosted Anatomy | **Met (synthetic, staging-only variant)** | Gate stays off in the release artifact |
+| T11 WebGL unavailable / T27 camera denied (executable parts) | **Met (synthetic)** | Chrome and Edge |
+| Privacy: third-party traffic | **Finding P-ODML — owner decision** | MediaPipe usage log to `odml.pa.googleapis.com`; no media or movement data; pre-existing |
+| Device results (desktop, Android, iOS, assistive technology) | **Human-only — open** | [Checklist B](owner-packet/T36_REMAINING_HUMAN_CHECKS.md) |
+| Formal acceptances T01–T35, T35 independent sign-off | **Human-only — 0 formally accepted** | [Checklist D](owner-packet/T36_REMAINING_HUMAN_CHECKS.md) |
+| Assets and educational content | **Quarantined** | 0/23 admitted; served asset manifest empty |
+| Render auto-deploy off (O-R) | **Authorized; live toggle not verified** | Blueprint fix in PR #89; dashboard unreachable without an authenticated session |
+| Owner GO/NO-GO | **HOLD** | — |
+
+| Origin | Canonical pointer | Qualification |
+| --- | --- | --- |
+| [Anatomy](https://kinelab-anatomy-preview.pages.dev/) | `5043898d-3096-4c23-9963-da2ed846ae03` | Unchanged (live production, `07eccea9`) |
+| [Motion recovery](https://kinelab-motion-preview.pages.dev/export.html) | `09b452f0-ec57-4a50-bf3b-a0358bc16946` | Unchanged; recovery origin preserved |
+| [Staging](https://kinelab-qualification-staging.pages.dev/) | `ae2afb9e-0f62-4267-a4a9-e41e6ad82e2c` (`3c4c1e30`) | Synthetic only, `noindex`; Anatomy variant `fa32bfd0` on `anatomy-variant` |
+| [Render](https://cam-tracker.onrender.com/) | Active `4e56b3e7`; rollback target `00ee9e27` | Not part of the Pages contract; auto-deploy off pending dashboard step |
+
+### Previous checkpoint (2026-12-12/13, superseded)
+
+#### Post-#87 checkpoint
 
 | Role | Commit | Tree | Canonical build manifest SHA-256 |
 | --- | --- | --- | --- |
@@ -36,9 +73,10 @@
 
 | Classification | Decision text (substitute bracketed values) | Receipt |
 | --- | --- | --- |
-| OWNER REQUIRED first (O-R) | “For the Render origin, [keep auto-deploy from main / pin / turn off auto-deploy], and [do / do not] add the export headers there.” | Dated decision; Render setting receipt. |
-| OWNER REQUIRED after O-R and exact-head checks | “Having decided O-R, authorize the main follow-up PR at [exact head SHA] into `main` only after exact-head CI, SonarCloud, Snyk and independent review pass. No other deployment or release.” Re-pin if the head changes. | Written approval naming the O-R decision; post-merge CI. |
-| OWNER OPTIONAL | “Authorize a staging-only Anatomy gate variant of [exact SHA] on `kinelab-qualification-staging`; synthetic data only.” Needed only to run hosted Anatomy checks. | Variant diff, manifest and staging receipt. |
+| OWNER ACTION (O-R decided 2026-12-13: auto-deploy off) | Turn Auto-Deploy off in the Render dashboard for `cam-tracker` and record the setting; do not redeploy or roll back. The Blueprint carries `autoDeployTrigger: 'off'` once PR #89 merges. | Screenshot of the setting; active deploy `4e56b3e7`, rollback target `00ee9e27`. |
+| OWNER REQUIRED after O-R and exact-head checks | “Authorize PR #89 at [exact head SHA] into `main` only after exact-head CI, SonarCloud, Snyk and independent review pass. No other deployment or release.” Re-pin if the head changes; the build manifest must stay `81f78cce…`. | Written approval; post-merge CI and tree equality. |
+| OWNER REQUIRED | P-ODML: “[Disclose MediaPipe's usage-log request / authorize a reviewed `connect-src` change that blocks it].” | Dated privacy decision. |
+| DONE 2026-12-13 | Staging-only Anatomy variant authorized and qualified (`fa32bfd0`, `anatomy-variant` branch). Never promote it. | [Receipt](evidence/2026-12-13-final-qualification/README.md) |
 | OWNER REQUIRED | “I will run D-M4 in my original browser profile and send only redacted counts and PASS/STOP.” | [Pilot receipt](owner-packet/REAL_RECORDING_PILOT.md), never the backup. |
 | BLOCKED on D-M4 PASS | “Publish the draft 30-day notice only after D-M4 PASS, in [channel], supported by [named responder/private contact] on [start and end with time zone].” | [Draft](MIGRATION_REQUEST_2026-12-12.md#phase-4-notice--draft-only-do-not-publish); approved dates and channel. No retirement. |
 | OWNER REQUIRED | “For H3 I confirm [operator, approval, exact evidence] for [IDs], or retain these items as unverified.” | Dated sanitized records, no credentials and no backdated authority. |
