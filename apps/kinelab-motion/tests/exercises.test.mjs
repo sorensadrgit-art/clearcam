@@ -448,6 +448,35 @@ test('ShoulderAbductionExercise invalidates one arm’s start when only the othe
   assert.equal(state.reps, 0);
 });
 
+test('ShoulderAbductionExercise counts an asynchronous bilateral raise only once', () => {
+  const state = feed(new ShoulderAbductionExercise(), [
+    [0, { leftShoulder: 20, rightShoulder: 20 }],
+    [100, { leftShoulder: 110, rightShoulder: 105 }],
+    ...series(200, 4, { leftShoulder: 160, rightShoulder: 160 }),
+    ...series(600, 7, { leftShoulder: 20, rightShoulder: 160 }),
+    [1300, { leftShoulder: 20, rightShoulder: 100 }],
+    ...series(1400, 5, { leftShoulder: 20, rightShoulder: 20 }),
+  ]);
+  assert.equal(state.reps, 1);
+});
+
+test('ShoulderAbductionExercise confirms the arm that reaches the peak, not the initial lead', () => {
+  const pairs = [[20, 20], [75, 65], [80, 155], [78, 160], [70, 155], [60, 150], [50, 100], [40, 20], [20, 20], [20, 20]];
+  const state = feed(new ShoulderAbductionExercise(), pairs.map(([leftShoulder, rightShoulder], i) =>
+    [100 * i, { leftShoulder, rightShoulder }]));
+  assert.equal(state.reps, 1);
+});
+
+test('ShoulderAbductionExercise does not complete a legacy cycle without a recorded peak side', () => {
+  const exercise = new ShoulderAbductionExercise();
+  const { arms, activeSide, ...base } = exercise.createState();
+  const legacy = { ...base, reps: 2, phase: 'lowering', enteredPeakAt: 300, restFrames: 1, lastRepAt: 0 };
+  const state = exercise.update(legacy, {
+    angles: { rightShoulder: 20 }, timestampMs: 700, trackingQuality: 'good',
+  });
+  assert.equal(state.reps, 2);
+});
+
 // Reviewed finding A3: a single-leg hold credits only observed time after an observed two-foot start.
 function balancePose(leftAnkleY, rightAnkleY = 0.8) {
   const pose = blankPose();
