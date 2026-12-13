@@ -1217,7 +1217,6 @@ function processFrame(video, callNow, metadata) {
     // (oblique views) per joint; '3d' and '2d' force one source. Selection (and the
     // per-joint source behind each angle) lives in biomechanics/frame-angles.mjs.
     const mode = cfg.tracking.angleDimension;
-    const { angles, kneeEstimates } = computeFrameAngles({
     const angleFrame = computeFrameAngles({
       landmarks: smoothedLandmarks,
       worldLandmarks: constrainedWorldLandmarks,
@@ -1227,7 +1226,6 @@ function processFrame(video, callNow, metadata) {
       mode,
       view,
       exerciseId: activeExerciseId,
-      includeSources: false, // hot path: live frames don't consume the source map
       includeSources: precision.mode === 'maximum', // source transitions reset the per-joint guard
     });
     const guarded = precision.mode === 'maximum' ? angleGuard.update({
@@ -1277,8 +1275,7 @@ function processFrame(video, callNow, metadata) {
     }
     const dispatch = precision.dispatch(verdict, { timed });
     handleExerciseFrame(smoothedLandmarks, angles, video.videoWidth, video.videoHeight, now,
-      dispatch.lost ? 'lost' : quality, dispatch.held, dispatch.rejected, kneeEstimates);
-      dispatch.lost ? 'lost' : quality, dispatch.held, dispatch.rejected);
+      dispatch.lost ? 'lost' : quality, dispatch.held, dispatch.rejected, angleFrame.kneeEstimates);
     if (appState.uiDue) safeUi(() => guidedRom.update({
       live: true, starting: false, recording: recorder.isRecording, exerciseId: activeExerciseId,
       angles, landmarks: rawResult.landmarks, view, usable: verdict.usable,

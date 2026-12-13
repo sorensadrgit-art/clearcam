@@ -5,12 +5,6 @@ const CHAIN_INDICES = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
 const FULL_FRAME = 'translate(0.00%, 0.00%) scale(1.000)';
 const MAX_ZOOM = 1.12;
 
-// Framing tuning, in uncropped-video coordinates: grow the subject to this share of the
-// view, never zoom out past 1 (the whole frame) and never past MAX_ZOOM, where a preview
-// built from a low-resolution webcam stream goes soft.
-const TARGET_FILL = 0.65;
-const MIN_ZOOM = 1;
-const MAX_ZOOM = 1.25;
 function confidence(point) {
   const value = Math.min(point.visibility ?? 1, point.presence ?? 1);
   return Number.isFinite(value) ? value : 0;
