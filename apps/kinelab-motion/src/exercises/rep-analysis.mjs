@@ -446,6 +446,42 @@ export function summarizeSession(reps) {
   };
 }
 
+// Estimate rest and depth from a short median within the same phase.
+// Use a full window at the edges, where a single early rest measurement
+// can otherwise set the whole range. Leave short or interrupted runs alone.
+function stabilizeLunge(samples, gate) {
+  const result = samples.slice();
+  const usable = s => s.angle !== null && s.conf !== null && s.conf >= gate;
+  for (let start = 0; start < samples.length;) {
+    const first = samples[start];
+    if (!usable(first) || !['standing-ready', 'depth-reached'].includes(first.status)) {
+      start++;
+      continue;
+    }
+    let end = start + 1;
+    while (end < samples.length && samples[end].status === first.status && usable(samples[end])) {
+      const dt = samples[end].t - samples[end - 1].t;
+      if (!(dt > 0 && dt <= 100)) break;
+      end++;
+    }
+    if (end - start >= 5) {
+      for (let i = start; i < end; i++) {
+        const center = Math.max(start + 2, Math.min(end - 3, i));
+        const angles = samples.slice(center - 2, center + 3).map(s => s.angle);
+        const [lo, , median, , hi] = angles.sort((a, b) => a - b);
+        // Do not flatten a rapid descent or ascent. Require at least three
+        // mutually consistent observations on the opposite side of a spike.
+        const rest = first.status === 'standing-ready';
+        if ((rest ? median - lo : hi - median) > REST_TOLERANCE_DEG) continue;
+        const angle = rest ? Math.min(samples[i].angle, median) : Math.max(samples[i].angle, median);
+        result[i] = { ...samples[i], angle };
+      }
+    }
+    start = end;
+  }
+  return result;
+}
+
 /**
  * Incremental analysis: feed every analysed frame. A rep is reported once its
  * movement has settled after the counter increments (usually a fraction of a second).
@@ -521,7 +557,9 @@ export class RepTracker {
 
   _finalize(endIdx) {
     const countIdx = this.pendingCountIdx;
-    const samples = this._samplesForCount();
+    const selected = this._samplesForCount();
+    const samples = this.profile === REP_PROFILES.lunge && selected[countIdx].repSide
+      ? stabilizeLunge(selected, this.gate) : selected;
     const index = samples[countIdx].reps;
     // Consume the recovery flag for this rep whether or not it yields a summary, so it
     // can never carry over to the next, fully observed rep.

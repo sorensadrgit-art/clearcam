@@ -9,7 +9,7 @@
  * every mode. Zero-valued angles are real measurements, never "missing".
  */
 
-import { ANGLE_DEFINITIONS, angleAt, angle3DAt, getJointAngles, getJointAngles3D } from './angle-calculations.mjs';
+import { ANGLE_DEFINITIONS, angleAt, angle3DAt, reliable, getJointAngles, getJointAngles3D } from './angle-calculations.mjs';
 import { blendAnglesByView, imageAngleWeight } from './view-orientation.mjs';
 
 const finite = v => Number.isFinite(v);
@@ -47,6 +47,30 @@ function sourceFor(key, a2, a3, mode, view, exerciseId) {
   return finite(a3) ? '3d' : (finite(a2) ? '2d' : null);
 }
 
+// Rectified, equal-intrinsic pinhole pair. Both arrays use normalized
+// coordinates on the same canvas. Invalid pairs must leave the knee
+// unavailable rather than mixing projections within one repetition.
+function stereoKnee(def, left, stereo, width, height, threshold) {
+  const { right, focalPx, baselineM, cx, cy, leftMs, rightMs } = stereo;
+  if (![width, height, focalPx, baselineM].every(v => finite(v) && v > 0) ||
+      ![cx, cy, leftMs, rightMs].every(finite) || Math.abs(leftMs - rightMs) > 10) return null;
+  const reconstruct = i => {
+    const a = left?.[i];
+    const b = right?.[i];
+    if (!reliable(a, threshold) || !reliable(b, threshold)) return null;
+    const disparity = (a.x - b.x) * width;
+    // Reject near-parallel rays and inconsistent epipolar matches.
+    if (disparity < 2 || Math.abs(a.y - b.y) * height > 2) return null;
+    const scale = baselineM / disparity;
+    return {
+      x: (a.x * width - cx) * scale,
+      y: ((a.y + b.y) * height / 2 - cy) * scale,
+      z: focalPx * scale,
+    };
+  };
+  return angle3DAt(reconstruct(def.from), reconstruct(def.joint), reconstruct(def.to), threshold);
+}
+
 /**
  * Computes the live frame's joint angles and the measurement source behind each one.
  *
@@ -59,10 +83,23 @@ function sourceFor(key, a2, a3, mode, view, exerciseId) {
  * @param {'auto'|'3d'|'2d'} [options.mode] angle dimension mode
  * @param {Object|null} [options.view] view estimate ({ sagittal2DWeight, ... }), used in 'auto'
  * @param {string} [options.exerciseId] selects the shoulder movement plane
+ * @param {Object} [options.stereo] rectified lunge pair in auto mode (right landmarks,
+ *   focalPx, baselineM, cx, cy, leftMs, rightMs). The primary landmarks are the left image.
  * @param {boolean} [options.includeSources] build the per-joint source map (hot path can skip it)
  * @returns {{ angles: Object, kneeEstimates?: Object, sources: Object<'2d'|'3d'|'blend'|null>|null }}
  */
-export function computeFrameAngles({ landmarks, worldLandmarks, width, height, threshold, mode = 'auto', view = null, exerciseId = null, includeSources = true }) {
+export function computeFrameAngles({ landmarks, worldLandmarks, width, height, threshold, mode = 'auto', view = null, exerciseId = null, includeSources = true, stereo = null }) {
+  if (stereo && exerciseId === 'lunge' && mode === 'auto') {
+    const result = computeFrameAngles({ landmarks, worldLandmarks, width, height, threshold,
+      mode, view, exerciseId, includeSources });
+    for (const def of ANGLE_DEFINITIONS) {
+      if (!def.key.endsWith('Knee')) continue;
+      const angle = stereoKnee(def, landmarks, stereo, width, height, threshold);
+      result.angles[def.key] = angle;
+      if (result.sources) result.sources[def.key] = finite(angle) ? 'stereo' : null;
+    }
+    return result;
+  }
   const angles2D = getJointAngles(landmarks, width, height, threshold, mode === 'auto' && worldLandmarks ? view : null);
 
   if (mode === '2d' || !worldLandmarks) {
