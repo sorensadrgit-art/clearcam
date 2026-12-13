@@ -92,6 +92,11 @@ jobs:
       - name: Repository privacy boundaries
         run: python test/test_privacy_boundaries.py
 
+      - name: Offline model and server contracts
+        run: |
+          python -m pip install -r requirements.txt
+          python test/test_vision_contracts.py
+
   browser-tests:
     name: Browser suites (Chromium)
     runs-on: ubuntu-latest
