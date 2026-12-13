@@ -184,6 +184,32 @@ export function lungeProjectionRisks(landmarks, width, height, angles) {
   return risks;
 }
 
+// Offline only. Reverse tracking can bridge weak poses. Still inference limits
+// bias. Require a close match to the tracked limb at the same timestamp.
+function refineProjection(row, side, tracked) {
+  const { width, height } = row;
+  const candidate = tracked.weak ? row.backward : row.still;
+  if (!candidate || candidate.rejected || candidate.camera !== row.camera ||
+      candidate.subjectId !== row.subjectId || candidate.timeMs !== row.timeMs ||
+      candidate.width !== width || candidate.height !== height) return tracked;
+  const other = projectedLeg(candidate.landmarks, width, height, side);
+  if (!other || (!tracked.weak && other.weak)) return tracked;
+  const first = side === 'left' ? 23 : 24;
+  const leg = [first, first + 2, first + 4];
+  const distance = (a,b) => Math.hypot((a.x-b.x)*width, (a.y-b.y)*height);
+  const [hip,knee,ankle] = leg.map(i => row.landmarks[i]);
+  const tolerance = Math.max(distance(hip,knee),distance(knee,ankle)) / 4;
+  const averaged = [];
+  for (const i of leg) {
+    const p = row.landmarks[i], q = candidate.landmarks[i];
+    if (distance(p,q) > tolerance) return tracked;
+    averaged[i] = {...p, x:(p.x+q.x)/2, y:(p.y+q.y)/2};
+  }
+  const fused = projectedLeg(averaged,width,height,side);
+  if (!fused) return tracked;
+  return {...fused, shortened: tracked.shortened || other.shortened || fused.shortened};
+}
+
 /** Offline comparison against pixel annotations. Each endpoint is centered
  * in five contiguous raw frames from a single tracked leg and camera.
  * Returns a diagnostic span only. Do not feed it into anatomical ROM or reps.
@@ -202,8 +228,9 @@ export function projectedLungeSpan(rest, depth, side) {
       if (!row || row.camera !== first.camera || row.subjectId !== first.subjectId ||
           row.width !== first.width || row.height !== first.height || !finite(row.timeMs) ||
           row.rejected || (i && (row.timeMs <= rows[i-1].timeMs || row.timeMs - rows[i-1].timeMs > 100))) return null;
-      const leg = projectedLeg(row.landmarks, row.width, row.height, side);
-      if (!leg) return null;
+      const tracked = projectedLeg(row.landmarks, row.width, row.height, side);
+      if (!tracked) return null;
+      const leg = refineProjection(row, side, tracked);
       values.push(leg.angle);
       weak ||= leg.weak;
       foreshortened ||= leg.shortened;

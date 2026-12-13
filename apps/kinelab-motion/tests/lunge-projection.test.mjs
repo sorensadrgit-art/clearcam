@@ -71,3 +71,56 @@ test('guided lunge target does not jump to the straight support leg', () => {
   assert.equal(deriveGuidedRom({...input,side:'right'}).key,'rightKnee');
   assert.equal(deriveGuidedRom({...input,view:{}}).key,'leftKnee');
 });
+
+test('Bulgarian endpoint uses a matching still pass to reduce persistent tracking lag', () => {
+  const a = windowAt(155,100), b = windowAt(75,700);
+  for (const row of b) row.still = sample(85,row.timeMs);
+  assert.equal(rom.projectedLungeSpan(a,b,'left').projectedSpanDeg,75);
+});
+
+test('curtsy retains weak tracked endpoint and ignores unreliable still landmarks', () => {
+  const a = windowAt(160,100), b = windowAt(65,800);
+  for (const row of a) {
+    row.landmarks[25].visibility = .6;
+    row.still = sample(150,row.timeMs);
+    row.still.landmarks[25].visibility = .53;
+  }
+  for (const row of b) row.still = sample(71,row.timeMs);
+  const result = rom.projectedLungeSpan(a,b,'left');
+  assert.equal(result.projectedSpanDeg,92);
+  assert.equal(result.quality,'low-confidence');
+});
+
+test('lateral still refinement preserves foreshortening and cannot supply a missing leg', () => {
+  const a = windowAt(170,100), b = windowAt(25,800).map(r => sample(25,r.timeMs,35));
+  for (const row of b) row.still = sample(15,row.timeMs,35);
+  const result = rom.projectedLungeSpan(a,b,'left');
+  assert.equal(result.projectedSpanDeg,150);
+  assert.equal(result.foreshortened,true);
+  assert.equal(result.quality,'low-confidence');
+  b[2].landmarks[25] = null;
+  assert.equal(rom.projectedLungeSpan(a,b,'left'),null);
+});
+
+test('reject mismatched still view, time, subject, dimensions and gross joint displacement', () => {
+  for (const patch of [{timeMs:0},{subjectId:'other'},{width:300},{camera:'B'},{rejected:true},
+    {landmarks:sample(20,100).landmarks}]) {
+    const a = windowAt(160,100), b = windowAt(65,800);
+    for (const row of a) row.still = {...sample(150,row.timeMs),...patch};
+    assert.equal(rom.projectedLungeSpan(a,b,'left').projectedSpanDeg,95);
+  }
+});
+
+test('weak crossover uses aligned reverse tracking without increasing confidence', () => {
+  const a = windowAt(160,100), b = windowAt(65,800);
+  for (const row of a) {
+    row.landmarks[25].visibility = .6;
+    row.backward = sample(154,row.timeMs);
+    row.backward.landmarks[25].visibility = .62;
+  }
+  const result = rom.projectedLungeSpan(a,b,'left');
+  assert.equal(result.projectedSpanDeg,92);
+  assert.equal(result.quality,'low-confidence');
+  for (const row of a) row.backward.landmarks[25].isStale = true;
+  assert.equal(rom.projectedLungeSpan(a,b,'left').projectedSpanDeg,95);
+});
