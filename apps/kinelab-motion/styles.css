@@ -694,6 +694,12 @@ summary:focus-visible { outline: 2px solid #88f5df; outline-offset: 3px; border-
   .guided-target-row { margin-top: 16px; }
   .guided-selectors select { max-width: 150px; }
 }
+/* Keep the primary action above the fold on short phones, including wider system fonts. */
+@media (max-width: 580px) and (max-height: 700px) {
+  .hero { padding-block: 10px 8px; }
+  .hero h1 { font-size: 30px; }
+  .session-setup { padding: 10px; gap: 8px; margin-bottom: 8px; }
+}
 .guided-rom[data-target="unset"] .gauge-target { opacity: 0; }
 .anatomy-tools { border: 1px solid #26374b; border-radius: 10px; background: #101b29; margin-top: 12px; }
 .anatomy-tools[hidden] { display: none; }
