@@ -725,3 +725,8 @@ summary:focus-visible { outline: 2px solid #88f5df; outline-offset: 3px; border-
 }
 [data-angle-contrast="true"] :is(.camera-angle-strip,.guided-reading,.angle-row,.guided-stats) { background:#000; }
 [data-angle-contrast="true"] :is(#guided-camera-angle,.guided-reading strong,.angle-value:not(.unavailable),.guided-stats strong) { color:#ffed65; }
+
+/* The tracking pill above the camera already carries status on phones. */
+@media (max-width:900px) {
+  .stage .hud-top-left { display:none; }
+}

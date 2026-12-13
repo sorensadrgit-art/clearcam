@@ -16,7 +16,7 @@ export class AngleArcRenderer {
     if (!landmarks || !angles) return;
 
     ctx.save();
-    const arcRadius = Math.max(16, 26 * scale);
+    const maxRadius = Math.max(16, 26 * scale);
 
     for (const def of ANGLE_DEFINITIONS) {
       const angle = angles[def.key];
@@ -34,6 +34,9 @@ export class AngleArcRenderer {
       const pf = project(pFrom);
       const pt = project(pTo);
 
+      const arcRadius = Math.min(maxRadius, .48 * Math.hypot(pf.x - pj.x, pf.y - pj.y),
+        .48 * Math.hypot(pt.x - pj.x, pt.y - pj.y));
+      if (arcRadius < 1) continue;
       const angleFrom = Math.atan2(pf.y - pj.y, pf.x - pj.x);
       const angleTo = Math.atan2(pt.y - pj.y, pt.x - pj.x);
 
@@ -55,7 +58,7 @@ export class AngleArcRenderer {
       // Draw outer arc line
       ctx.beginPath();
       ctx.arc(pj.x, pj.y, arcRadius, angleFrom, angleFrom + diff, counterClockwise);
-      ctx.lineWidth = Math.max(1.5, 2.2 * scale);
+      ctx.lineWidth = Math.min(arcRadius * .32, Math.max(1.5, 2.2 * scale));
       if (highContrast) {
         ctx.strokeStyle = '#031018';
         ctx.lineWidth += 3 * scale;

@@ -20,3 +20,13 @@ test('crowded knees stay in view without overlapping badges', () => {
   assert.equal(boxes.length, 2);
   assert.ok(boxes[1][1] >= boxes[0][1] + boxes[0][3]);
 });
+
+test('large phone arcs stay inside short projected limb segments', () => {
+  const radii = [];
+  const ctx = { save(){}, restore(){}, beginPath(){}, moveTo(){}, arc(x,y,r){radii.push(r);},
+    closePath(){}, fill(){}, stroke(){} };
+  const pose = Array.from({length:33}, (_,i) => ({x:i*10,y:20,visibility:1}));
+  AngleArcRenderer.drawArcs(ctx, pose, {leftKnee:90}, p => p, {scale:4});
+  assert.equal(radii.length, 2);
+  assert.ok(radii.every(r => r > 0 && r <= 10));
+});
