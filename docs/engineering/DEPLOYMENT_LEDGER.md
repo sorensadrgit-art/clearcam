@@ -409,15 +409,18 @@ was published to any hosted target and no camera, NVR process or real recording 
 | `8ccd4ca` | `docs(engineering)`: the local ffmpeg figure replaced by the measured 36.0 s (35.8–36.3 s across runs, 41.5 s on the runner) — the published 36.3 s was carried over from a different run |
 | `5f9094f` | `fix(stream)` + `test`: fourth review round — `frame_loop`'s missing-reader recovery must not fire for VOD sources. `_open_ffmpeg` never spawns a raw reader for a file source, yet `start()` launches `frame_loop` for every camera (upstream `todo non vod only`), so the fallback treated that absence as a dead live stream and terminated a healthy HLS writer roughly every 36 s, replaying the file from its top. Pinned by `test_a_vod_camera_without_a_reader_leaves_its_writer_alone`, which fails alone when the guard is removed |
 | `2cf103f` | `docs(engineering)`: fourth round recorded, and the thread breakdown corrected — it summed to 27 against a stated 28, because the second round answered three threads, not two |
-| `d060aa3` | `docs(engineering)`: fifth review round, three defects in the records themselves — a literal `\u2013` that should have been an en dash, an unbalanced `**` left in the `672b06e` row, and the measurement block still reporting 16 stub cases after the VOD case made it 17. CI: run 49075879655 on `d060aa3` success (stub `Ran 17 tests in 7.066s`, real ffmpeg `Ran 3 tests in 41.572s`, privacy `Ran 4 tests in 0.009s`, node 1418/1418) — **current head; code head remains `5f9094f`** |
+| `d060aa3` | `docs(engineering)`: fifth review round, three defects in the records themselves — a literal `\u2013` that should have been an en dash, an unbalanced `**` left in the `672b06e` row, and the measurement block still reporting 16 stub cases after the VOD case made it 17. CI: run 49075879655 on `d060aa3` success (stub `Ran 17 tests in 7.066s`, real ffmpeg `Ran 3 tests in 41.572s`, privacy `Ran 4 tests in 0.009s`, node 1418/1418) |
+| `2802191` | `docs(engineering)`: fifth round recorded at 33 threads (docs only) |
+| `fa77c20` | `test(stream)`, code head: the scratch harness's R11 stand-down check became `test_a_restart_already_in_flight_makes_frame_loop_stand_down`. A case thread holds the per-camera RLock, so `frame_loop` must stand down, must not restart, and must recover once the lock is free; replacing the non-blocking acquire with a blocking one fails the case after 140+ restarts of a stream whose restart was already running. CI green run 49077159401: stub `Ran 18 tests in 7.081s`, real ffmpeg `Ran 3 tests in 41.549s` (`/usr/bin/ffmpeg`, libx264), privacy `Ran 4 tests in 0.007s`, node 1418/1418 |
 
-Measured at code head `5f9094f` (`python3` 3.14.9, system interpreter, no venv): stream-restart stub
-suite **Ran 17 tests, OK** in 7.2 s; synthetic FFmpeg/HLS suite **Ran 3 tests, OK** in 36.0 s against `/opt/clearcam/bin/ffmpeg`
+Measured at code head `fa77c20` (`python3` 3.14.9, system interpreter, no venv): stream-restart stub
+suite **Ran 18 tests, OK** in 7.3–7.9 s (also OK under `-O` and under `-W error::ResourceWarning`); synthetic FFmpeg/HLS suite **Ran 3 tests, OK** in 36.0 s against `/opt/clearcam/bin/ffmpeg`
 with `libx264` (the binary is host-local and ignored by `.gitignore`); privacy-boundary suite **Ran 4 tests,
 OK**; Motion suite **1418 pass / 0 fail**. The third-round recovery fix is pinned by
 `test_a_camera_that_never_published_a_reader_still_recovers` (real `frame_loop`, virtual clock; reverting
-the fix fails it after 4001 sleeps with zero restarts). The throwaway 31-case structural harness used
-during development was never committed and is superseded by these suites. Coverage was checked
+the fix fails it after 4001 sleeps with zero restarts). The throwaway structural harness used
+during development (`hermes-verify-clearcam.py`, 17 checks R0–R17) was never committed; every check is now covered
+by the committed suites, the last one standing being R11, converted in `fa77c20`. Coverage was checked
 by mutation, not by assertion count: deleting the in-lock publish fails exactly
 `test_the_restart_publishes_before_it_releases_the_lock`, and deleting the size/inode clause fails exactly
 the two clock-tick cases while the suite slows from 7.0 s to 187.1 s.
