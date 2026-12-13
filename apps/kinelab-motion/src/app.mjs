@@ -1016,10 +1016,19 @@ function frameLoop(callbackTime) {
   if (typeof callbackTime === 'number') anatomyTimingTap?.record('render-callback');
 
   const video = nodes.video;
-  const now = performance.now();
+  let now = performance.now();
+  // Poll before drawing so newly measured joints reach this paint on browsers
+  // without video frame callbacks. Keep rendering between camera frames.
+  if (!appState.useVideoFrameCallback && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+      video.currentTime !== appState.lastVideoTime && now - appState.lastInferenceAt >= appState.FRAME_INTERVAL_MS) {
+    appState.lastVideoTime = video.currentTime;
+    processFrame(video, now, null);
+    if (!appState.active) return;
+    now = performance.now();
+  }
   const cfg = settings.get();
 
-  // 1. Decoupled 60/120 FPS High-Fluidity Overlay Rendering
+  // Decoupled 60/120 FPS High-Fluidity Overlay Rendering
   interpolator.setPrediction(cfg.overlays.predictiveOverlay ? OVERLAY_PREDICTION_MS : 0);
   const continuityFrame = precision.mode === 'maximum'
     ? continuity.sample(now, interpolator.step(now))
@@ -1072,16 +1081,6 @@ function frameLoop(callbackTime) {
       disableAnatomyBridge(error);
     }
   }
-
-  // 2. Fallback inference scheduling: poll for a new video frame (bounded at ~35 FPS).
-  if (appState.useVideoFrameCallback) return;
-  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
-      video.currentTime === appState.lastVideoTime ||
-      now - appState.lastInferenceAt < appState.FRAME_INTERVAL_MS) {
-    return;
-  }
-  appState.lastVideoTime = video.currentTime;
-  processFrame(video, now, null);
 }
 
 /** requestVideoFrameCallback handler: runs once per new camera frame. */

@@ -162,7 +162,13 @@ class GuidedRomBrowser(unittest.TestCase):
             expect(page.locator('#guided-current')).to_have_text('—')
             expect(page.locator('#record-button')).to_be_disabled()
 
+    def test_polling_browser_draws_pose_in_same_animation_frame(self):
+        self.run_synthetic_session(polling=True)
+
     def test_full_app_with_synthetic_stream_and_stub_estimator(self):
+        self.run_synthetic_session(polling=False)
+
+    def run_synthetic_session(self, polling):
         """Exercises app wiring, not the MediaPipe model or physical-camera accuracy."""
         with self.open_app(1440, 900) as page:
             page.evaluate('''async () => {
@@ -191,11 +197,32 @@ class GuidedRomBrowser(unittest.TestCase):
               window.syntheticCamera=canvas; window.syntheticStream=canvas.captureStream(30);
               navigator.mediaDevices.getUserMedia=async()=>syntheticStream;
             }''')
+            if polling:
+                page.evaluate('''async () => {
+                  const video = document.querySelector('#camera-video');
+                  Object.defineProperty(video, 'requestVideoFrameCallback', {value:undefined});
+                  const { PerformanceMonitor } = await import('./src/tracking/performance-monitor.mjs');
+                  const proto = PerformanceMonitor.prototype;
+                  const record = proto.recordPipelineLatency;
+                  window.paintGaps = [];
+                  let tick = 0, inferred = -1;
+                  const raf = window.requestAnimationFrame.bind(window);
+                  const count = () => { tick++; raf(count); };
+                  raf(count);
+                  proto.recordPipelineLatency = function(stage, ms, clock) {
+                    if (stage === 'landmarks') inferred = tick;
+                    if (stage === 'overlay') paintGaps.push(tick - inferred);
+                    return record.call(this, stage, ms, clock);
+                  };
+                }''')
             page.locator('#guided-target').fill('30')
             page.get_by_role('button', name='Start ROM session').click()
             expect(page.locator('#stop-button')).to_be_enabled()
             expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=10000)
             page.wait_for_function('syntheticPoseCalls > 3')
+            if polling:
+                page.wait_for_function('paintGaps.length >= 3')
+                self.assertEqual(page.evaluate('Math.max(...paintGaps)'), 0)
             self.assertNotEqual(page.locator('#guided-current').inner_text(), '—')
             self.assertGreater(float(page.locator('#guided-current').inner_text()), 30)
             expect(page.locator('#guided-progress-text')).to_have_text('Practice target reached')
