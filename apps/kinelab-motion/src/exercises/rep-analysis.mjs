@@ -76,7 +76,9 @@ const visibilityOf = landmarkConfidence;
 
 function sideConfidence(landmarks, indices) {
   if (!Array.isArray(landmarks)) return null;
-  return indices.reduce((s, i) => s + visibilityOf(landmarks[i]), 0) / indices.length;
+  // Sum in the existing quantization units so three 0.70 inputs average to 0.70.
+  const hundredths = indices.reduce((sum, i) => sum + Math.round(100 * visibilityOf(landmarks[i])), 0);
+  return hundredths / (100 * indices.length);
 }
 
 function asVisibilityLandmarks(landmarks) {

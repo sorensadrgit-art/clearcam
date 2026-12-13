@@ -52,7 +52,7 @@ test('live and recorded shoulder reps measure the arm that earned the count', as
   }
 });
 
-function shoulderRepSummaries(Exercise, pairs, { recordFrom = 0, maxSamples, times } = {}) {
+function shoulderRepSummaries(Exercise, pairs, { recordFrom = 0, maxSamples, times, visibility = () => 0.96 } = {}) {
   const exercise = new Exercise();
   const tracker = new RepTracker({ maxSamples });
   const recorder = new SessionRecorder();
@@ -65,7 +65,7 @@ function shoulderRepSummaries(Exercise, pairs, { recordFrom = 0, maxSamples, tim
     state = exercise.update(state, { angles, timestampMs, trackingQuality: pairs[i][2] ?? 'partial' });
     const frame = {
       timestampMs, angles, rawAngles: angles,
-      landmarks: Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.96 })),
+      landmarks: Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: visibility(i) })),
       reps: state.reps, status: state.status, repSide: state.completedSide, repStartMs: state.completedStartMs,
     };
     tracker.update(frame);
@@ -119,6 +119,17 @@ for (const Exercise of [ShoulderAbductionExercise, ShoulderFlexionExercise]) {
     }
   });
 }
+
+test('confidence exactly at the inclusive gate is not lost to averaging roundoff', () => {
+  const right = [20, 95, 160, 160, 160, 100, 20, 150, 150, 140, 135, 130, 100, 20, 20, 20];
+  const pairs = right.map(angle => [20, angle]);
+  for (const [threshold, fraction, quality] of [[0.7, 0, 'ok'], [0.69, 0.27, 'low-confidence']]) {
+    const visibility = i => i >= 8 && i <= 11 ? threshold : 0.96;
+    for (const reps of shoulderRepSummaries(ShoulderFlexionExercise, pairs, { visibility })) {
+      assert.deepEqual(reps.map(rep => [rep.lowConfidenceFraction, rep.quality]), [[fraction, quality]]);
+    }
+  }
+});
 
 test('shoulder replay uses the rest frame even when an earlier frame shares its rounded timestamp', () => {
   const pairs = [[20, 175], [20, 20], [20, 95], [20, 150], [20, 150], [20, 150], [20, 100], [20, 20], [20, 20]];
