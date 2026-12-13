@@ -1,0 +1,23 @@
+{
+ "chrome158 T11 WebGL really unavailable": true,
+ "chrome158 T11 tracker status": "Tracker ready: HEAVY (GPU)",
+ "chrome158 T11 Motion live on one track without WebGL": true,
+ "chrome158 T11 stop releases the camera": true,
+ "chrome158 T11 no page errors": true,
+ "chrome158 T27 capture label after denied start": "OFFLINE",
+ "chrome158 T27 denied camera does not go live": true,
+ "chrome158 T27 Study works with the camera denied": true,
+ "chrome158 T27 no camera track left running": true,
+ "chrome158 T27 no page errors": true,
+ "edge159 T11 WebGL really unavailable": true,
+ "edge159 T11 tracker status": "Tracker ready: HEAVY (GPU)",
+ "edge159 T11 Motion live on one track without WebGL": true,
+ "edge159 T11 stop releases the camera": true,
+ "edge159 T11 no page errors": true,
+ "edge159 T27 capture label after denied start": "OFFLINE",
+ "edge159 T27 denied camera does not go live": true,
+ "edge159 T27 Study works with the camera denied": true,
+ "edge159 T27 no camera track left running": true,
+ "edge159 T27 no page errors": true
+}
+FAILURES: none
