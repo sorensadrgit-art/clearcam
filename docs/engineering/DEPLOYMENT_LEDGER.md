@@ -397,7 +397,7 @@ was published to any hosted target and no camera, NVR process or real recording 
 | `7d86bd7` | merge `main` `5fa6a8b` into the branch (PR #89, #90, #91 integrated) |
 | `2a1bdd2` | CI installs ffmpeg so the real-process cases run instead of skipping |
 | `e3012c0` | the HLS suite closes the reader pipes it leaks |
-| _(review fixes)_ | PR #92 review findings: single in-lock publish at every call site, no reader on a dead source, bounded runtime camera add, harness/AST/privacy test repairs |
+| `a466ef3` | PR #92 review findings: single in-lock publish at every call site, no reader on a dead source, bounded runtime camera add, harness/AST/privacy test repairs |
 
 Measured at head (`python3` 3.14.9, system interpreter, no venv): stream-restart stub suite **Ran 15 tests,
 OK** in 7.0 s; synthetic FFmpeg/HLS suite **Ran 3 tests, OK** in 35.8 s against `/opt/clearcam/bin/ffmpeg`
