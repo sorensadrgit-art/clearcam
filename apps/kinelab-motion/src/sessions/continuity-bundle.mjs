@@ -476,12 +476,14 @@ export async function importBundle({
     }
   }
 
-  if (importSettings && !summary.stoppedEarly && bundle.settings != null) {
+  if (importSettings && !summary.stoppedEarly) {
+    // Verify before looking at settings, so removing or nulling them cannot pass as a clean import.
     if (!verifiedBundle(bundle)) {
       summary.settingsFailed = true;
       summary.warnings.push('Settings were not restored because the backup integrity could not be verified. Existing settings were kept.');
       return summary;
     }
+    if (bundle.settings == null) return summary; // Verified backup exported without settings: nothing to restore.
     let sanitized;
     try {
       sanitized = sanitizeImportedSettings(bundle.settings);

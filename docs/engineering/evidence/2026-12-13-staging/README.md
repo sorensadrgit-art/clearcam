@@ -2,7 +2,8 @@
 
 Owner instruction on 2026-12-12: provision isolated Cloudflare staging following the authorized scope in
 [`ISOLATED_STAGING.md`](../../owner-packet/ISOLATED_STAGING.md). Synthetic data only. No live project, DNS, custom
-domain, Git integration, bindings, secrets, analytics or paid product was used or changed.
+domain, Git integration, bindings, secrets, analytics or paid product was changed. The live Anatomy deployment was
+only read (its asset map, to reuse verified blobs; and its canonical pointer before and after the rehearsal).
 
 ## Project
 
@@ -42,8 +43,9 @@ second identical path rule to a release `_headers` file.
   On the candidate: `/` keeps `camera=(self)`; `/export.html` 308 to `/export`; `/export` serves one hardened
   `Permissions-Policy` (camera, microphone, geolocation, accelerometer, gyroscope, magnetometer denied), the exact
   CSP and `X-Frame-Options: DENY`; framing from an opaque origin is blocked by an explicit `frame-ancestors` denial;
-  a synthetic fake-device camera opens on the app origin; JSON export of two synthetic sessions (videos unchecked)
-  holds no video bytes and leaves source storage unchanged; a fresh profile imports 2, a duplicate re-import adds 0,
+  a synthetic fake-device camera opens on the app origin; JSON export of two telemetry-only synthetic sessions
+  leaves source storage unchanged (video export limits are covered by the local browser suites, not here); a fresh
+  profile imports 2, a duplicate re-import adds 0,
   telemetry reads back, settings are unchanged with **Also restore settings** unchecked; no outbound request and no
   page error. The baseline matches today's live export behavior (no export hardening).
 - **Anatomy:** the unmodified artifact keeps the Anatomy surface gated off on this host, as designed. Full hosted
@@ -55,6 +57,11 @@ second identical path rule to a release `_headers` file.
   reversion. Live Anatomy `5043898d` and Motion `09b452f0` canonical pointers were identical before and after.
 
 ## Not covered here
+
+The three scripts were tightened after review on PR #88 (fixed allowlisted paths, same-origin redirect check, network
+errors and a missing framing denial recorded as failures). The byte and hosted results above were re-run with the
+committed versions. The rehearsal poll log was captured with the earlier argument handling; its polling logic is
+unchanged.
 
 Physical cameras and devices, iOS/Android, assistive technology, the Render origin, the legacy Motion origin, real
 recordings and any formal acceptance. T36 remains HOLD.

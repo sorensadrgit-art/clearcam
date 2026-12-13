@@ -2,11 +2,12 @@
 
 Usage: staging_check.py <https-base> <label> [--expect-hardened|--expect-baseline]
 Checks raw response headers, then in Chrome and Edge: app load, gated Anatomy stays off on this host, synthetic camera
-on the app origin, export-page permission policy, JSON export with videos unchecked, cross-origin framing denial,
+on the app origin, export-page permission policy, JSON export of telemetry-only sessions, cross-origin framing denial,
 import into a fresh profile with settings unchecked, duplicate re-import, and source storage unchanged.
+Video export limits are covered by the local browser suites, not here (the seeded sessions have no video).
 """
 import json, pathlib, sys, tempfile, urllib.error, urllib.request
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1].rstrip('/')
@@ -54,8 +55,9 @@ for path in ('/', '/index.html', '/export', '/export.html'):
 res['raw headers'] = headers
 check('raw / 200 keeps camera=(self)', headers['/']['status'] == 200 and
       any('camera=(self)' in v for v in headers['/']['permissions-policy'] or []), headers['/'])
-check('raw /export.html redirects to /export', headers['/export.html']['status'] in (301, 308) and
-      (headers['/export.html']['location'] or '').endswith('/export'), headers['/export.html'])
+check('raw /export.html redirects to /export on the same origin', headers['/export.html']['status'] in (301, 308) and
+      urljoin(BASE + '/export.html', headers['/export.html']['location'] or '') == BASE + '/export',
+      headers['/export.html'])
 exp = headers['/export']
 check('raw /export 200', exp['status'] == 200, exp)
 check('staging alias carries noindex', any('noindex' in v for v in headers['/']['x-robots-tag'] or []), headers['/'])
@@ -121,16 +123,21 @@ with sync_playwright() as pw:
         backup = tmp / 'synthetic-backup.json'
         dl.value.save_as(backup)
         bundle = json.loads(backup.read_text(encoding='utf-8'))
-        check(f'{tag} JSON export holds 2 sessions and no video bytes',
+        check(f'{tag} JSON export holds the 2 telemetry-only sessions',
               len(bundle['sessions']) == 2 and not any(v.get('file') for v in bundle.get('videos', [])), dl.value.suggested_filename)
 
         # Framing from an opaque origin.
         framer = src.new_page()
         if HARDENED:
-            with framer.expect_console_message(predicate=lambda m: "frame-ancestors 'none'" in m.text
-                                               and 'blocked' in m.text.lower(), timeout=10000) as denial:
-                framer.set_content(f'<iframe src="{BASE}/export" width="400" height="300"></iframe>')
-            check(f'{tag} framing blocked by explicit CSP denial', bool(denial.value.text))
+            try:
+                with framer.expect_console_message(predicate=lambda m: "frame-ancestors 'none'" in m.text
+                                                   and 'blocked' in m.text.lower(), timeout=10000) as denial:
+                    framer.set_content(f'<iframe src="{BASE}/export" width="400" height="300"></iframe>')
+                denied = bool(denial.value.text)
+            except Exception as e:  # A missing denial is a recorded failure, not an aborted run.
+                denied = False
+                res[f'{tag} framing error'] = f'{type(e).__name__}: {e}'[:200]
+            check(f'{tag} framing blocked by explicit CSP denial', denied)
         framer.close()
         page.goto(BASE + '/', wait_until='networkidle')
         after = page.evaluate('() => JSON.stringify(Object.fromEntries(Object.entries(localStorage).sort()))')

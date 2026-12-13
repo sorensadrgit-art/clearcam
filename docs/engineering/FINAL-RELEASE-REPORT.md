@@ -36,8 +36,8 @@
 
 | Classification | Decision text (substitute bracketed values) | Receipt |
 | --- | --- | --- |
-| OWNER REQUIRED after exact-head checks and review | “Authorize the main follow-up PR at [exact head SHA] into `main` only after exact-head CI, SonarCloud, Snyk and independent review pass. No deployment or release.” Re-pin if the head changes. Merging also republishes Render (O-R). | Written approval and post-merge CI. |
-| OWNER REQUIRED | “For the Render origin, [keep auto-deploy from main / pin / turn off auto-deploy], and [do / do not] add the export headers there.” | Dated decision; Render setting receipt. |
+| OWNER REQUIRED first (O-R) | “For the Render origin, [keep auto-deploy from main / pin / turn off auto-deploy], and [do / do not] add the export headers there.” | Dated decision; Render setting receipt. |
+| OWNER REQUIRED after O-R and exact-head checks | “Having decided O-R, authorize the main follow-up PR at [exact head SHA] into `main` only after exact-head CI, SonarCloud, Snyk and independent review pass. No other deployment or release.” Re-pin if the head changes. | Written approval naming the O-R decision; post-merge CI. |
 | OWNER OPTIONAL | “Authorize a staging-only Anatomy gate variant of [exact SHA] on `kinelab-qualification-staging`; synthetic data only.” Needed only to run hosted Anatomy checks. | Variant diff, manifest and staging receipt. |
 | OWNER REQUIRED | “I will run D-M4 in my original browser profile and send only redacted counts and PASS/STOP.” | [Pilot receipt](owner-packet/REAL_RECORDING_PILOT.md), never the backup. |
 | BLOCKED on D-M4 PASS | “Publish the draft 30-day notice only after D-M4 PASS, in [channel], supported by [named responder/private contact] on [start and end with time zone].” | [Draft](MIGRATION_REQUEST_2026-12-12.md#phase-4-notice--draft-only-do-not-publish); approved dates and channel. No retirement. |

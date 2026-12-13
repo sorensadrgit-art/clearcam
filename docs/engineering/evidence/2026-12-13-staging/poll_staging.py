@@ -1,10 +1,14 @@
-"""Poll the staging alias for one path; log which deployment's bytes it serves.
-Usage: poll_staging.py <log> <seconds> <path> <labelA>=<idA> <labelB>=<idB>"""
-import hashlib, json, sys, time, urllib.request
+"""Poll the staging alias for one path for N seconds; log which deployment's bytes it serves.
+
+Usage: poll_staging.py <seconds> <path> <labelA>=<deploymentA> <labelB>=<deploymentB>
+Writes rehearsal-poll.jsonl next to this script (fixed output path).
+"""
+import hashlib, json, pathlib, re, sys, time, urllib.request
 
 HOST = 'kinelab-qualification-staging.pages.dev'
+LOG = pathlib.Path(__file__).resolve().parent / 'rehearsal-poll.jsonl'
 UA = {'User-Agent': 'Mozilla/5.0 Chrome/158.0', 'Cache-Control': 'no-cache'}
-log_path, secs, path = sys.argv[1], float(sys.argv[2]), sys.argv[3].lstrip('/')
+secs, path = float(sys.argv[1]), sys.argv[2].lstrip('/')
 
 
 def h(url):
@@ -16,13 +20,17 @@ def h(url):
 
 
 ref = {}
-for arg in sys.argv[4:]:
+for arg in sys.argv[3:]:
     label, dep = arg.split('=')
+    if not re.fullmatch(r'[0-9a-f]{8}', dep):
+        sys.exit(f'deployment prefix must be 8 hex characters: {dep!r}')
     status, digest = h(f'https://{dep}.{HOST}/{path}')
-    assert status == 200, (label, digest)
+    if status != 200:
+        sys.exit(f'{label}: {digest}')
     ref[digest] = label
-assert len(ref) == 2, ref
-with open(log_path, 'w') as log:
+if len(ref) != 2:
+    sys.exit(f'the two deployments must serve different bytes for {path}')
+with LOG.open('w') as log:
     end = time.time() + secs
     while time.time() < end:
         t = time.time()

@@ -200,6 +200,8 @@ test('continuity: settings are restored only when the whole-bundle checksum veri
     'edited settings': bundle => { bundle.settings.camera.mirroring = 'off'; },
     'missing bundle checksum': bundle => { delete bundle.integrity.bundleChecksum; },
     'missing integrity block': bundle => { delete bundle.integrity; },
+    'settings removed': bundle => { delete bundle.settings; },
+    'settings set to null': bundle => { bundle.settings = null; },
   };
   for (const [name, tamper] of Object.entries(cases)) {
     await t.test(name, async () => {
@@ -226,6 +228,18 @@ test('continuity: settings are restored only when the whole-bundle checksum veri
       settingsManager, importSettings: true });
     assert.equal(summary.settingsApplied, true);
     assert.equal(settingsManager.get().camera.mirroring, 'on');
+  });
+  await t.test('intact bundle exported without settings', async () => {
+    const bare = seedOrigin([makeSession('bare')]);
+    const { bundle } = await buildBundle({ sessionStorage: bare.sessionStorage, storage: bare.storage });
+    assert.equal(bundle.settings, null);
+    const dest = seedOrigin([], { settings: CUSTOM_SETTINGS });
+    const prior = dest.storage.getItem(STORAGE_KEY);
+    const summary = await importBundle({ bundle, sessionStorage: dest.sessionStorage,
+      settingsManager: new SettingsManager({ storage: dest.storage }), importSettings: true });
+    assert.equal(summary.settingsFailed, false, 'nothing to restore is not an integrity failure');
+    assert.match(describeImportSummary(summary), /^Import complete:/);
+    assert.equal(dest.storage.getItem(STORAGE_KEY), prior);
   });
 });
 
