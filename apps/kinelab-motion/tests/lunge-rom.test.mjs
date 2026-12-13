@@ -123,3 +123,87 @@ test('paired endpoints reject mismatched frames, limbs and reversed motion', () 
   assert.equal(pairedLungeSpan(front, [endpoint(1,80), endpoint(8,170)], 'right'), null);
   assert.equal(pairedLungeSpan(front, [...sideView].reverse(), 'right'), null);
 });
+
+function occludedPair(side = 'left') {
+  const key = side + 'Knee';
+  const sample = (frame, value, source) => ({
+    frame, angles:{[key]:value}, sources:{[key]:source}, view:{sagittal2DWeight:1},
+  });
+  const points = visibility => {
+    const landmarks = [];
+    for (const [i, y] of [0.4, 0.55, 0.7].entries()) {
+      landmarks[23 + 2*i + Number(side === 'right')] = {
+        x:0.4, y, visibility:i === 1 ? visibility : 1, presence:1,
+      };
+    }
+    return landmarks;
+  };
+  const rest = {
+    ...sample(11,null,null), landmarks:points(.19), camera:'side', width:720, height:1280,
+    alternate:{frame:11, camera:'side', landmarks:points(.82)},
+  };
+  const depth = {...sample(14,82,'2d'), camera:'side'};
+  const frontal = [sample(11,159,'3d'),sample(14,103,'3d')];
+  return {rest, depth, measure:()=>pairedLungeSpan(frontal,[rest,depth],side)};
+}
+
+test('a corroborated same-frame rest recovers the occluded knee on either side', () => {
+  for (const side of ['left','right']) {
+    assert.deepEqual(occludedPair(side).measure(),
+      {romDeg:98, source:'side-2d-recovered', quality:'low-confidence'});
+  }
+});
+
+test('alternate rest cannot bypass rejection, frame alignment, camera identity or visibility', () => {
+  for (const change of [
+    r => { r.rejected = true; },
+    r => { r.alternate.frame--; },
+    r => { r.alternate.camera = 'front'; },
+    r => { r.alternate.rejected = true; },
+    r => { r.alternate.landmarks[25].visibility = .69; },
+    r => { r.alternate.landmarks[27].presence = .4; },
+    r => { r.alternate.landmarks[25].x = .7; },
+    r => { r.alternate.landmarks[25].x = .44; },
+    r => { r.view.sagittal2DWeight = .5; },
+    r => { r.landmarks[25] = null; },
+  ]) {
+    const {rest,measure} = occludedPair();
+    change(rest);
+    assert.equal(measure().source, 'front-3d');
+  }
+});
+
+test('alternate landmarks never override an available side measurement', () => {
+  const {rest,measure} = occludedPair();
+  rest.angles.leftKnee = 165;
+  rest.sources.leftKnee = '2d';
+  assert.equal(measure().romDeg, 83);
+});
+
+test('occluded depth cannot be filled from the rest estimate', () => {
+  const {depth,measure} = occludedPair();
+  depth.angles.leftKnee = null;
+  assert.equal(measure().source, 'front-3d');
+});
+
+test('occluded rest still requires a visible hip and evidence the knee is in frame', () => {
+  for (const change of [
+    r => { r.landmarks[23].visibility = .2; },
+    r => { r.landmarks[25].presence = .1; },
+    r => { r.landmarks[27].presence = 0; },
+    r => { r.alternate.landmarks[27].visibility = NaN; },
+    r => { r.alternate.camera = ''; r.camera = ''; },
+  ]) {
+    const {rest,measure} = occludedPair();
+    change(rest);
+    assert.equal(measure().source, 'front-3d');
+  }
+});
+
+test('portrait camera uses pixel dimensions for the alternate angle', () => {
+  const {rest,measure} = occludedPair();
+  rest.landmarks[27].x = .46;
+  rest.alternate.landmarks[27].x = .46;
+  const span = 180 - Math.atan2(.06 * 720, .15 * 1280) * 180 / Math.PI - 82;
+  assert.equal(measure().romDeg, Math.round(span * 10) / 10);
+});

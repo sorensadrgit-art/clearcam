@@ -12,7 +12,7 @@
  * so a replay reports the numbers that were shown during the set.
  */
 
-import { bilateralSide } from '../biomechanics/angle-calculations.mjs';
+import { angleAt, bilateralSide } from '../biomechanics/angle-calculations.mjs';
 import { JOINTS } from '../biomechanics/landmark-indices.mjs';
 
 /**
@@ -152,10 +152,39 @@ export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampM
 
 const round1 = v => Math.round(v * 10) / 10;
 
+// A separate inference of the same side-camera frame can recover a hidden
+// resting knee. The weak primary observation can veto a mismatch, but never
+// supplies the reported angle. Neither camera may substitute the opposite leg.
+function alternateRest(rest, depth, side) {
+  const { alternate, camera, width, height } = rest;
+  if (!alternate || alternate.rejected || rest.rejected ||
+      camera == null || camera === '' || camera !== alternate.camera || camera !== depth.camera ||
+      alternate.frame !== rest.frame || rest.view?.sagittal2DWeight !== 1 ||
+      rest.angles?.[side + 'Knee'] != null || rest.sources?.[side + 'Knee'] != null) return null;
+  const ids = JOINT_POINTS.Knee[side];
+  const primary = ids.map(i => rest.landmarks?.[i]);
+  const backup = ids.map(i => alternate.landmarks?.[i]);
+  const confident = score => Number.isFinite(score) && score >= DEFAULT_QUALITY_GATE && score <= 1;
+  const inFrame = p => confident(p?.presence) && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
+  if (!primary.every(inFrame) || !confident(primary[0].visibility) ||
+      !backup.every(p => inFrame(p) && confident(p.visibility))) return null;
+  const angle = angleAt(...backup, width, height, DEFAULT_QUALITY_GATE);
+  const check = angleAt(...primary, width, height, 0);
+  if (!Number.isFinite(angle) || !Number.isFinite(check) || angle < 150 ||
+      Math.abs(angle - check) > REST_TOLERANCE_DEG) return null;
+  const tolerance = Math.min(width, height) * .05;
+  if (primary.some((p, i) => Math.hypot((p.x - backup[i].x) * width,
+      (p.y - backup[i].y) * height) > tolerance)) return null;
+  return angle;
+}
+
 /**
  * Estimate an explicitly marked rest-to-depth span in synchronized lunge footage.
  * Both cameras supply [rest, depth] using the same aligned frame IDs and
  * computeFrameAngles output with source metadata and the corresponding view.
+ * Optional side rest alternate = {frame, camera, landmarks} uses the same
+ * normalized canvas. Provide camera on both side samples plus rest landmarks,
+ * width and height. Recovered estimates stay out of trusted averages.
  * This is a projected or monocular estimate, not a calibrated stereo result.
  */
 export function pairedLungeSpan(front, sideView, side) {
@@ -172,7 +201,18 @@ export function pairedLungeSpan(front, sideView, side) {
     return !sample.rejected && sample.sources?.[key] === source &&
       Number.isFinite(angle) && angle >= 0 && angle <= 180;
   };
-  const sagittal = sideView.every(s => usable(s, '2d') && s.view?.sagittal2DWeight === 1);
+  const projected = s => usable(s, '2d') && s.view?.sagittal2DWeight === 1;
+  const sagittal = sideView.every(projected);
+  if (!sagittal && projected(sideView[1])) {
+    const recovered = alternateRest(sideView[0], sideView[1], side);
+    if (recovered !== null && recovered >= sideView[1].angles[key]) {
+      return {
+        romDeg: round1(recovered - sideView[1].angles[key]),
+        source: 'side-2d-recovered',
+        quality: 'low-confidence',
+      };
+    }
+  }
   if (!sagittal && !front.every(s => usable(s, '3d'))) return null;
   const [start, depth] = sagittal ? sideView : front;
   const span = start.angles[key] - depth.angles[key];
