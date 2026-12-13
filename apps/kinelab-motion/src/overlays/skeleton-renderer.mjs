@@ -5,6 +5,16 @@
 import { SKELETON_CONNECTIONS } from '../biomechanics/landmark-indices.mjs';
 import { reliable } from '../biomechanics/angle-calculations.mjs';
 
+function displayable(point, threshold) {
+  if (point?.isStale || point?.displayOnly) {
+    return point.isStale && point.displayOnly && Number.isFinite(point.x) && Number.isFinite(point.y) &&
+      point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1 &&
+      Number.isFinite(point.staleAgeMs) && point.staleAgeMs >= 0 && point.staleAgeMs <= 250 &&
+      Number.isFinite(point.displayConfidence) && point.displayConfidence >= threshold;
+  }
+  return reliable(point, threshold);
+}
+
 export class SkeletonRenderer {
   /**
    * Draws full-body skeletal connections.
@@ -33,15 +43,18 @@ export class SkeletonRenderer {
     for (const [aIdx, bIdx] of SKELETON_CONNECTIONS) {
       const a = landmarks[aIdx];
       const b = landmarks[bIdx];
-      if (!reliable(a, minVisibility) || !reliable(b, minVisibility)) continue;
+      if (!displayable(a, minVisibility) || !displayable(b, minVisibility)) continue;
 
       const pa = project(a);
       const pb = project(b);
 
       const avgVis = ((a.visibility ?? 1) + (b.visibility ?? 1)) / 2;
-      const alpha = Math.max(0.35, Math.min(1.0, avgVis));
+      const held = a.isStale || b.isStale;
+      const alpha = held ? .35 : Math.max(0.35, Math.min(1.0, avgVis));
 
-      ctx.strokeStyle = `rgba(125, 246, 222, ${alpha})`;
+      ctx.setLineDash(held ? [5 * scale, 5 * scale] : []);
+      ctx.shadowBlur = held || reducedMotion ? 0 : 8 * scale;
+      ctx.strokeStyle = held ? `rgba(255, 210, 134, ${alpha})` : `rgba(125, 246, 222, ${alpha})`;
       ctx.beginPath();
       ctx.moveTo(pa.x, pa.y);
       ctx.lineTo(pb.x, pb.y);
@@ -69,15 +82,17 @@ export class SkeletonRenderer {
 
     for (const idx of renderedIndices) {
       const pt = landmarks[idx];
-      if (!reliable(pt, minVisibility)) continue;
+      if (!displayable(pt, minVisibility)) continue;
 
       const p = project(pt);
       const isCoreJoint = idx >= 11 && idx <= 28;
 
+      ctx.globalAlpha = pt.isStale ? .4 : 1;
+      ctx.strokeStyle = pt.isStale ? '#ffd286' : '#081220';
       ctx.fillStyle = isCoreJoint ? '#b8adff' : '#7af2da';
       ctx.beginPath();
       ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-      ctx.fill();
+      if (!pt.isStale) ctx.fill();
       ctx.stroke();
     }
 

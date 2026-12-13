@@ -63,7 +63,7 @@ export class BaseExercise {
   }
 
   setSensitivity(sensitivity) {
-    if (sensitivity in SENSITIVITY_PRESETS) {
+    if (Object.hasOwn(SENSITIVITY_PRESETS, sensitivity)) {
       this.sensitivity = sensitivity;
     }
   }
@@ -79,8 +79,8 @@ export class BaseExercise {
     for (const idx of this.requiredLandmarks) {
       const pt = landmarks[idx];
       if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return false;
-      if (pt.visibility !== undefined && pt.visibility < threshold) return false;
-      if (pt.presence !== undefined && pt.presence < threshold) return false;
+      if (pt.visibility !== undefined && (!Number.isFinite(pt.visibility) || pt.visibility < threshold)) return false;
+      if (pt.presence !== undefined && (!Number.isFinite(pt.presence) || pt.presence < threshold)) return false;
     }
     return true;
   }

@@ -7,15 +7,15 @@ import { MediaPipeRunner } from '../src/tracking/mediapipe-runner.mjs';
 import { angle3DAt } from '../src/biomechanics/angle-calculations.mjs';
 
 test('precision mode is a validated setting that needs no settings version bump', () => {
-  assert.equal(createDefaultSettings().tracking.precisionMode, 'adaptive');
+  assert.equal(createDefaultSettings().tracking.precisionMode, 'maximum');
   assert.equal(SETTINGS_VERSION, 5);
   const old = createDefaultSettings();
   delete old.tracking.precisionMode;
-  assert.equal(validateSettings(old).tracking.precisionMode, 'adaptive');
-  for (const mode of ['adaptive', 'precision', 'lowLight']) {
+  assert.equal(validateSettings(old).tracking.precisionMode, 'maximum');
+  for (const mode of ['maximum', 'adaptive', 'precision', 'lowLight']) {
     assert.equal(validateSettings({ ...old, tracking: { ...old.tracking, precisionMode: mode } }).tracking.precisionMode, mode);
   }
-  assert.equal(validateSettings({ ...old, tracking: { ...old.tracking, precisionMode: 'clinical' } }).tracking.precisionMode, 'adaptive');
+  assert.equal(validateSettings({ ...old, tracking: { ...old.tracking, precisionMode: 'clinical' } }).tracking.precisionMode, 'maximum');
 });
 
 // One squat: 170° → 90° → 170° over 2 s at 30 fps, counted when the knee is back past 155°.

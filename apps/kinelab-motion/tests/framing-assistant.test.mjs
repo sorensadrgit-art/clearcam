@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FramingAssistant } from '../src/tracking/framing-assistant.mjs';
-import { JOINTS } from '../src/biomechanics/landmark-indices.mjs';
+import { JOINTS, LANDMARKS } from '../src/biomechanics/landmark-indices.mjs';
 
-// Standing person 2–3 m away: head near the top, feet near the bottom, hips mid-frame.
+// Synthetic standing person: head near the top, feet near the bottom, hips mid-frame.
 const BODY_Y = {
-  [JOINTS.nose]: 0.12, [JOINTS.leftShoulder]: 0.25, [JOINTS.rightShoulder]: 0.25,
+  [LANDMARKS.NOSE]: 0.12, [JOINTS.leftShoulder]: 0.25, [JOINTS.rightShoulder]: 0.25,
+  [JOINTS.leftElbow]: 0.4, [JOINTS.rightElbow]: 0.4, [JOINTS.leftWrist]: 0.55, [JOINTS.rightWrist]: 0.55,
   [JOINTS.leftHip]: 0.5, [JOINTS.rightHip]: 0.5, [JOINTS.leftKnee]: 0.7, [JOINTS.rightKnee]: 0.7,
   [JOINTS.leftAnkle]: 0.9, [JOINTS.rightAnkle]: 0.9,
 };
@@ -20,7 +21,8 @@ function createDummyLandmarks(visibleIndices, { scale = 1, shift = 0 } = {}) {
 }
 
 const FULL_BODY = [
-  JOINTS.nose, JOINTS.leftShoulder, JOINTS.rightShoulder, JOINTS.leftHip, JOINTS.rightHip,
+  LANDMARKS.NOSE, JOINTS.leftShoulder, JOINTS.rightShoulder, JOINTS.leftHip, JOINTS.rightHip,
+  JOINTS.leftElbow, JOINTS.rightElbow, JOINTS.leftWrist, JOINTS.rightWrist,
   JOINTS.leftKnee, JOINTS.rightKnee, JOINTS.leftAnkle, JOINTS.rightAnkle,
 ];
 
@@ -36,7 +38,7 @@ test('Camera setup guidance: level phone, distance, hip height', () => {
   // Hips in the upper part of a level frame: camera below hip height.
   const low = assistant.evaluate(createDummyLandmarks(FULL_BODY, { scale: 0.8, shift: -0.2 }), 'squat', { tilt: level });
   assert.match(low.guidance, /Raise the camera/);
-  const high = assistant.evaluate(createDummyLandmarks(FULL_BODY, { scale: 0.8, shift: 0.2 }), 'squat', { tilt: level });
+  const high = assistant.evaluate(createDummyLandmarks(FULL_BODY, { scale: 0.8, shift: 0.15 }), 'squat', { tilt: level });
   assert.match(high.guidance, /Lower the camera/);
   // Pitched phone or no sensor: no hip-height advice (can't tell camera height).
   assert.equal(assistant.evaluate(createDummyLandmarks(FULL_BODY, { scale: 0.8, shift: -0.2 }), 'squat', { tilt: { rollDeg: 0, pitchDeg: 20 } }).status, 'optimal');
@@ -45,12 +47,12 @@ test('Camera setup guidance: level phone, distance, hip height', () => {
   assert.equal(assistant.evaluate(createDummyLandmarks(FULL_BODY, { scale: 0.4 }), 'shoulder_abduction', { tilt: level }).status, 'optimal');
 });
 
-test('FramingAssistant flags missing lower body for squat and guides user to step back', () => {
+test('FramingAssistant flags a missing lower chain and guides camera repositioning', () => {
   const assistant = new FramingAssistant();
 
   // Only upper body visible (head, shoulders, elbows, wrists)
   const upperBodyOnly = createDummyLandmarks([
-    JOINTS.nose,
+    LANDMARKS.NOSE,
     JOINTS.leftShoulder, JOINTS.rightShoulder,
     JOINTS.leftElbow, JOINTS.rightElbow,
     JOINTS.leftWrist, JOINTS.rightWrist,
@@ -60,7 +62,7 @@ test('FramingAssistant flags missing lower body for squat and guides user to ste
   const squatResult = assistant.evaluate(upperBodyOnly, 'squat');
   assert.equal(squatResult.status, 'inadequate');
   assert.ok(squatResult.missingSegments.includes('lowerBody'));
-  assert.ok(squatResult.guidance.includes('Step back'));
+  assert.ok(squatResult.guidance.includes('Reposition the camera'));
 });
 
 test('FramingAssistant permits upper-body framing for shoulder flexion and abduction', () => {
@@ -68,7 +70,7 @@ test('FramingAssistant permits upper-body framing for shoulder flexion and abduc
 
   // Only upper body visible
   const upperBodyOnly = createDummyLandmarks([
-    JOINTS.nose,
+    LANDMARKS.NOSE,
     JOINTS.leftShoulder, JOINTS.rightShoulder,
     JOINTS.leftElbow, JOINTS.rightElbow,
     JOINTS.leftWrist, JOINTS.rightWrist,
@@ -87,7 +89,7 @@ test('FramingAssistant reports optimal when full body is detected for squats', (
   const assistant = new FramingAssistant();
 
   const fullBody = createDummyLandmarks([
-    JOINTS.nose,
+    LANDMARKS.NOSE,
     JOINTS.leftShoulder, JOINTS.rightShoulder,
     JOINTS.leftHip, JOINTS.rightHip,
     JOINTS.leftKnee, JOINTS.rightKnee,
@@ -103,7 +105,7 @@ test('FramingAssistant reports optimal when full body is detected for squats', (
 test('FramingAssistant seamlessly supports underscored and hyphenated exercise IDs', () => {
   const assistant = new FramingAssistant();
   const upperBodyOnly = createDummyLandmarks([
-    JOINTS.nose,
+    LANDMARKS.NOSE,
     JOINTS.leftShoulder, JOINTS.rightShoulder,
     JOINTS.leftElbow, JOINTS.rightElbow,
     JOINTS.leftWrist, JOINTS.rightWrist,
@@ -150,7 +152,7 @@ test('Setup guidance: standing check uses pixel proportions (PR #16 review round
     lm[k] = { x: 0.5, y: 0.7, z: 0, visibility: 0.9 };
     lm[a] = { x: 0.5, y: 0.9, z: 0, visibility: 0.9 };
   }
-  lm[JOINTS.nose] = { x: 0.5, y: 0.05, z: 0, visibility: 0.9 };
+  lm[LANDMARKS.NOSE] = { x: 0.5, y: 0.05, z: 0, visibility: 0.9 };
   const wide = assistant.evaluate(lm, 'squat', { tilt: level, aspect: 1920 / 1080 });
   assert.doesNotMatch(wide.guidance ?? '', /camera to hip height/);
   // Straight legs still count as standing in a portrait frame.

@@ -11,6 +11,18 @@ function deepFreeze(obj) {
 }
 
 export const PRECISION_MODES = deepFreeze({
+  maximum: {
+    label: 'Maximum enhancement',
+    description: 'Heavy model preference, responsive lighting assistance, joint-angle checks and brief visual tracking continuity. Adapts to the performance your device can sustain.',
+    preferredModel: 'heavy',
+    minSubjectPx: 480,
+    enhancement: true,
+    responsiveLighting: true,
+    controller: { highLatencyThresholdMs: 140, lowFpsThreshold: 8, allowUpgrade: true },
+    // Illumination is guidance, not ground truth. Confidence and raw landmark integrity
+    // still decide what is measurable after tone mapping, exactly as in Precision.
+    gate: { minCoreConfidence: 0.6, minCoreValidFraction: 0.75, imageQuality: false, holdMs: 400 },
+  },
   adaptive: {
     label: 'Adaptive',
     description: 'Balanced speed and strictness. Steps down to a faster model when the device cannot keep up.',

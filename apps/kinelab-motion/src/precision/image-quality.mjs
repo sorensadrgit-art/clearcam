@@ -9,7 +9,7 @@
 
 const UNKNOWN = Object.freeze({
   level: 'unknown', meanLuma: null, p05: null, p95: null, underFraction: null, overFraction: null,
-  contrast: null, sharpness: null, noiseSigma: null, backlightRatio: null, issues: Object.freeze([]),
+  contrast: null, sharpness: null, noiseSigma: null, backlightRatio: null, subjectLuma: null, issues: Object.freeze([]),
 });
 
 const GUIDANCE = Object.freeze({
@@ -81,12 +81,14 @@ export function assessImageQuality(rgba, width, height, { subjectBox = null } = 
 
   // Backlighting: subject region much darker than everything around it.
   let backlightRatio = null;
+  let subjectLuma = null;
   if (subjectBox) {
     const x0 = Math.max(0, Math.floor(subjectBox.left * width)), x1 = Math.min(width, Math.ceil(subjectBox.right * width));
     const y0 = Math.max(0, Math.floor(subjectBox.top * height)), y1 = Math.min(height, Math.ceil(subjectBox.bottom * height));
     let inside = 0, insideN = 0;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { inside += luma[y * width + x]; insideN++; }
     const outsideN = n - insideN;
+    if (insideN > 0 && insideN <= n) subjectLuma = inside / insideN;
     if (insideN > 0 && outsideN > n * 0.1) {
       backlightRatio = ((sum - inside) / outsideN) / Math.max(1, inside / insideN);
     }
@@ -111,6 +113,6 @@ export function assessImageQuality(rgba, width, height, { subjectBox = null } = 
   const level = issues.some(i => i.severity === 'poor') ? 'poor' : issues.length ? 'fair' : 'good';
   return {
     level, meanLuma, p05: percentile(hist, n, 0.05), p95: percentile(hist, n, 0.95),
-    underFraction, overFraction, contrast, sharpness, noiseSigma, backlightRatio, issues,
+    underFraction, overFraction, contrast, sharpness, noiseSigma, backlightRatio, subjectLuma, issues,
   };
 }

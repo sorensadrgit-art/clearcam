@@ -71,11 +71,11 @@ class PrivacyBoundaryTests(TestCase):
     def test_ignore_rules_hide_private_state_and_keep_source_visible(self):
       missing, leaked = [], []
       paths = [p for p, _, _ in CASES]
-      probe = subprocess.run(("git", "-C", str(ROOT), "check-ignore", "--stdin"),
-                             input="\n".join(paths) + "\n", capture_output=True, text=True)
+      probe = subprocess.run(("git", "-C", str(ROOT), "check-ignore", "-z", "--stdin"),
+                             input=("\0".join(paths) + "\0").encode(), capture_output=True)
       self.assertIn(probe.returncode, (0, 1),
                     f"git check-ignore failed ({probe.returncode}): {probe.stderr.strip()}")
-      ignored = set(probe.stdout.split())
+      ignored = set(probe.stdout.decode().split("\0")) - {""}
       for path, should_ignore, why in CASES:
         actual = path in ignored
         if actual != should_ignore:
