@@ -1,5 +1,21 @@
 # ClearCam / KineLab Motion — Hermes handoff
 
+> **Current state (2026-12-13) — read this first.** `main` is `5fa6a8b7` (PRs #84–#91 merged; post-merge CI and
+> SonarCloud pass at that checkpoint). Artifact `81f78cce…` was qualified on staging `ae2afb9e`. The local candidate
+> on `docs/kinelab-product-finalization` (code `d5ef0861`, artifact `ec8c3db1…`) passed the full local regression and independent code re-review.
+> Exact PR checks and formal qualification are separate; it has not been deployed. At the checkpoint: Anatomy `5043898d`, Motion recovery `09b452f0` (Cloudflare, unchanged); Render
+> `cam-tracker` serves `7262a974` (rollback `d0fae6c3`; Auto-Deploy believed off, dashboard unverified). T36 **HOLD**.
+> Current evidence: [product finalization receipt](evidence/2026-12-13-product-finalization/README.md). Remaining
+> work: [one owner checklist](owner-packet/T36_REMAINING_HUMAN_CHECKS.md). Everything below this note is a
+> historical snapshot; where it conflicts with this note, this note wins.
+>
+> Superseded instructions in the historical text below: "no CI exists" (CI now runs Node 24/26, offline, policy,
+> Python and Chrome/Edge browser suites); "Python suites cannot be run" (they run via `python -m unittest`);
+> "cut the integration candidate from `02f2a38`" (done long ago; `main` is the baseline); wrangler/upload notes
+> (staging uses a project upload JWT; production deploys need explicit owner authorization). Still valid: never
+> force-push or touch `main` without authorization; keep Anatomy inert and the 23 assets quarantined; keep T31/T32
+> dormant; do not describe synthetic checks as device or AT qualification; create PRs with `gh api … /pulls`.
+
 **Date:** 2026-12-11 · **Release state:** T36 HOLD · **Next executable action:** cut the integration candidate from the verified baseline, then reconcile the 40 unpublished local paths.
 
 This document is written so another authorized engineering agent can resume without repeating completed work.

@@ -1,5 +1,19 @@
 # ClearCam / KineLab Motion — release gates
 
+> **Current state (2026-12-13) — read this first.** `main` is `5fa6a8b7` (PRs #84–#91 merged; post-merge CI and
+> SonarCloud pass at that checkpoint). Artifact `81f78cce…` was qualified on staging `ae2afb9e`. The local candidate
+> on `docs/kinelab-product-finalization` (code `d5ef0861`, artifact `ec8c3db1…`) passed the full local regression and independent code re-review.
+> Exact PR checks and formal qualification are separate; it has not been deployed. At the checkpoint: Anatomy `5043898d`, Motion recovery `09b452f0` (Cloudflare, unchanged); Render
+> `cam-tracker` serves `7262a974` (rollback `d0fae6c3`; Auto-Deploy believed off, dashboard unverified). T36 **HOLD**.
+> Current evidence: [product finalization receipt](evidence/2026-12-13-product-finalization/README.md). Remaining
+> work: [one owner checklist](owner-packet/T36_REMAINING_HUMAN_CHECKS.md). Everything below this note is a
+> historical snapshot; where it conflicts with this note, this note wins.
+>
+> Candidate gate summary: see the receipt for source and worktree reconciliation. Exact-head GitHub checks (G3)
+> are pending. The code re-review passed for `d5ef0861`; formal whole-branch T35 acceptance (G4) is still open. G5–G6 are local synthetic only for this artifact; hosted-synthetic
+> evidence, byte parity and rollback rehearsal (G7–G9) cover the previous staging artifact. Physical-device and
+> assistive-technology qualification, formal acceptances and the owner's dated decision (G12) remain open.
+
 The ordered gates that must each be satisfied before any controlled beta or deploy. A gate is satisfied only with
 named evidence. A merged review document, a passing unit suite or a successful deployment response is **not**
 acceptance of a gate.

@@ -27,7 +27,7 @@
 | Device results (desktop, Android, iOS, assistive technology) | **Human-only — open** | [Checklist B](owner-packet/T36_REMAINING_HUMAN_CHECKS.md) |
 | Formal acceptances T01–T35, T35 independent sign-off | **Human-only — 0 formally accepted** | [Checklist D](owner-packet/T36_REMAINING_HUMAN_CHECKS.md) |
 | Assets and educational content | **Quarantined** | 0/23 admitted; served asset manifest empty |
-| Render auto-deploy off (O-R) | **Authorized; live toggle not verified** | Blueprint fix on `main`; the PR #89 and #90 merges still auto-deployed; dashboard unreachable without an authenticated session |
+| Render auto-deploy off (O-R) | **Authorized; live toggle not verified** | Blueprint fix on `main`; the PR #89 and #90 merges auto-deployed, the PR #91 merge did not (appears off); dashboard unreachable without an authenticated session |
 | Owner GO/NO-GO | **HOLD** | — |
 
 | Origin | Canonical pointer | Qualification |

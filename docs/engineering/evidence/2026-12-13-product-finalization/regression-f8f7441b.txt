@@ -1,0 +1,29 @@
+HEAD f8f7441babc6e0a63f5742fed4b8d5f4eaa39476 dirty=8
+motion nodev24.23.0 # pass 1430 # fail 0 # skipped 0
+offline nodev24.23.0 # pass 261 # fail 0 # skipped 0
+policy nodev24.23.0 (attempt 1) # pass 8 # fail 0 # skipped 0
+bench nodev24.23.0 bytes=9165 sha=145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e
+motion nodev26.12.1 # pass 1430 # fail 0 # skipped 0
+offline nodev26.12.1 # pass 261 # fail 0 # skipped 0
+policy nodev26.12.1 (attempt 1) # pass 8 # fail 0 # skipped 0
+bench nodev26.12.1 bytes=9165 sha=145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e
+python tools/kinelab-anatomy-offline/t02-holds: Ran 3 tests in 0.188s OK
+python tools/kinelab-anatomy-pr0/tests: Ran 5 tests in 0.047s OK
+python serve: Ran 4 tests in 0.391s OK
+browser chrome test_anatomy_development_lifecycle_browser (attempt 1): Ran 14 tests in 20.080s OK
+browser chrome test_anatomy_study_release_browser (attempt 1): Ran 13 tests in 17.018s OK
+browser chrome test_accessibility_basics_browser (attempt 1): Ran 4 tests in 29.203s OK
+browser chrome test_anatomy_development_stock_visual_browser (attempt 1): Ran 41 tests in 8.563s OK
+browser chrome test_anatomy_t30_enumeration_availability_browser (attempt 1): Ran 51 tests in 11.858s OK
+browser chrome test_continuity_video_durability_browser (attempt 1): Ran 8 tests in 1.650s OK
+browser chrome test_sessions_import_browser (attempt 1): Ran 7 tests in 8.920s OK
+browser chrome test_anatomy_pose_input_browser (attempt 1): Ran 1 test in 1.307s OK
+browser edge test_anatomy_development_lifecycle_browser (attempt 1): Ran 14 tests in 20.791s OK
+browser edge test_anatomy_study_release_browser (attempt 1): Ran 13 tests in 17.383s OK
+browser edge test_accessibility_basics_browser (attempt 1): Ran 4 tests in 27.256s OK
+browser edge test_anatomy_development_stock_visual_browser (attempt 1): Ran 41 tests in 10.355s OK
+browser edge test_anatomy_t30_enumeration_availability_browser (attempt 1): Ran 51 tests in 13.254s OK
+browser edge test_continuity_video_durability_browser (attempt 1): Ran 8 tests in 1.834s OK
+browser edge test_sessions_import_browser (attempt 1): Ran 7 tests in 9.198s OK
+browser edge test_anatomy_pose_input_browser (attempt 1): Ran 1 test in 1.473s OK
+DONE
