@@ -7,8 +7,9 @@ the shipped code, so a regression in any of them fails this file. Prints are cap
 (a private `print` in the extracted namespace) rather than by redirecting sys.stdout, which is
 process-global and unsafe when a case runs restarts on threads.
 
-Coverage limits: the frame_loop stand-down path (non-blocking acquire when a restart is already in
-flight) needs the numpy/cv2 frame machinery and is not exercised here. Nothing here runs ffmpeg.
+Coverage: frame_loop is exercised with a virtual clock and a stand-in for the numpy call in its read
+path, so the recovery counting (not frame decoding) is tested. Nothing here runs ffmpeg; the real-process
+cases live in test_stream_restart_ffmpeg.py.
 
 Run: python test/test_stream_restart.py
 """
@@ -94,6 +95,34 @@ def build(tmp, cam, ready="never", rc=None, writer_delay=0.0, raise_on_wait=None
 
 
 def roles(stub): return [p.role for p in stub.calls]
+
+
+class _StopSpinning(BaseException):
+  """Not an Exception, so frame_loop's broad handler cannot swallow it. Used to bound a case that
+  drives the loop on a virtual clock; it only fires when the loop refuses to make progress."""
+
+
+class _FakeTime:
+  """Virtual clock: `sleep` advances time instantly, so a 15 s grace window costs the case no wall time."""
+  def __init__(self, limit=4000):
+    self.now, self.sleeps, self.limit = 1000.0, 0, limit
+  def time(self): return self.now
+  def sleep(self, seconds):
+    self.sleeps += 1
+    self.now += (seconds or 0.001)
+    if self.sleeps > self.limit:
+      raise _StopSpinning(f"frame_loop did not recover within {self.sleeps} sleeps")
+
+
+class _FakeNumpy:
+  """Enough of np for frame_loop's read path; frame contents are not what these cases assert.
+  Reshape returns a placeholder object because the case stops before anything inspects a frame."""
+  uint8 = object()
+  @staticmethod
+  def frombuffer(data, dtype):
+    class _Reshaped:
+      def reshape(self, shape): return list(shape)
+    return _Reshaped()
 
 
 # The repository's CI discovers unittest suites, so these cases are TestCase methods rather than
@@ -351,6 +380,47 @@ class StreamRestartTests(TestCase):
         vc._open_ffmpeg("cam")
         assert hls.killed == 1 and proc.killed == 1, (hls.killed, proc.killed)
         assert hls.waits == [5], f"the reap was not bounded and logged: {hls.waits}"
+
+    def test_a_camera_that_never_published_a_reader_still_recovers(self):
+      """A dead writer at init must not turn into a permanent 'Waiting for frames' spin.
+
+      _open_ffmpeg publishes nothing when the writer exits before muxing, which is the correct
+      outcome (there is no stream to read). The consequence lives here: frame_loop is the only path
+      that re-opens a camera later, so it has to treat a missing reader as a failed read and let
+      fail_count reach its restart. Indexing self.proc[cam] instead raises KeyError, the handler at
+      the bottom of the loop logs and sleeps, and the counter never advances - a camera that was
+      unreachable at startup stays dark after its source comes back, until the whole service is
+      restarted. Reported on PR #92 review.
+      """
+      with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
+        tmp = Path(td)
+        (tmp / "cameras" / "cam").mkdir(parents=True)   # frame_loop's liveness condition
+        vc, stub, pl, printed = build(tmp, "cam", ready="never")
+        vc.proc.pop("cam", None)
+        vc.hls_proc.pop("cam", None)
+        ns = type(vc).frame_loop.__globals__              # the exec'd namespace the methods share
+        clock, real_time, real_np = _FakeTime(), ns["time"], ns["np"]
+        ns["time"], ns["np"] = clock, _FakeNumpy
+        restarts = []
+        vc._open_ffmpeg = lambda cam_name, fresh_wait=None: restarts.append(cam_name)
+        thread = threading.Thread(target=vc.frame_loop, args=("cam",), daemon=True)
+        thread.start()
+        try:
+          deadline = time.time() + 20                     # wall clock for the case itself
+          while time.time() < deadline and not restarts and thread.is_alive(): time.sleep(0.02)
+        finally:
+          (tmp / "cameras" / "cam").rmdir()
+          thread.join(5)
+          ns["time"], ns["np"] = real_time, real_np
+        self.assertFalse(thread.is_alive(), "frame_loop kept running after the camera directory went away")
+        # The virtual clock makes each recovery cycle nearly free, so the loop can restart more than
+        # once before the case notices; what matters is that it restarted at all, with no reader present.
+        self.assertTrue(restarts,
+                        f"frame_loop never restarted a camera with no published reader; "
+                        f"{clock.sleeps} sleeps, log: {printed.getvalue()[-300:]}")
+        self.assertEqual(set(restarts), {"cam"}, restarts)
+        self.assertNotIn("Waiting for frames", printed.getvalue(),
+                         "a missing reader was handled as an exception instead of a failed read")
 
 
 

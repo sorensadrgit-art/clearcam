@@ -547,9 +547,18 @@ class VideoCapture:
     frame_size = self.width[cam_name] * self.height[cam_name] * 3
     while (BASE_DIR / "cameras" / cam_name).exists():
       try:
-        raw_bytes = self.proc[cam_name].stdout.read(frame_size)
+        # A camera whose writer died before it muxed anything has no published reader, because
+        # _open_ffmpeg deliberately publishes nothing in that case. Read it as a failed frame instead
+        # of indexing self.proc: a KeyError drops to the handler at the bottom of this loop, which
+        # only logs and sleeps, so fail_count never reaches the restart below and a camera that was
+        # unreachable at startup stays dark even after its source comes back. start_time is seeded
+        # here for the same reason - it is None until the first frame, and a grace window cannot be
+        # measured against nothing.
+        reader = self.proc.get(cam_name)
+        raw_bytes = reader.stdout.read(frame_size) if reader is not None else b""
         if len(raw_bytes) != frame_size:
           time.sleep(0.5)
+          if self.start_time.get(cam_name) is None: self.start_time[cam_name] = time.time()
           if time.time() - self.start_time[cam_name] > 15: # 15 sec grace before restart
             fail_count += 1
             if fail_count > 5:
