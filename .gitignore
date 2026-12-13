@@ -1,4 +1,7 @@
 /.env.local
+.env
+.env.*
+!.env.example
 
 # KineLab preview build output (tools/kinelab-cloud-preview/build.sh)
 dist-preview/
