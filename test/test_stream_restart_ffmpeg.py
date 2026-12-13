@@ -158,6 +158,31 @@ def with_feeder(ffmpeg, codec, fifo_path, fn):
       source.kill()
       source.wait(timeout=5)
     thread.join(timeout=5)
+    try:
+      pipe.close()  # joining first: the pump is the only other reader of this fd
+    except (OSError, ValueError):
+      pass  # closing an already-closed pipe is the goal, not a failure
+
+
+def retire(entry):
+  """Terminate a tracked writer, then close the pipes its reader was holding.
+
+  _open_ffmpeg hands back a reader whose stdout the frame drain consumes, and nothing closes that
+  pipe when the process dies, so each case leaked a BufferedReader and the CI log carried a
+  ResourceWarning per case. Cleaning up is the suite's job, not the product's."""
+  proc = entry["proc"]
+  proc.terminate()
+  try:
+    proc.wait(timeout=5)
+  except subprocess.TimeoutExpired:
+    proc.kill()
+    proc.wait(timeout=5)
+  for stream in (getattr(proc, "stdout", None), getattr(proc, "stderr", None)):
+    if stream is not None:
+      try:
+        stream.close()
+      except OSError:
+        pass
 
 
 def case_muxes_real_segments_into_the_days_playlist(tmp, ffmpeg, codec):
@@ -192,12 +217,7 @@ def case_muxes_real_segments_into_the_days_playlist(tmp, ffmpeg, codec):
 
   with_feeder(ffmpeg, codec, fifo, body)
   for entry in procs:
-    entry["proc"].terminate()
-    try:
-      entry["proc"].wait(timeout=5)
-    except subprocess.TimeoutExpired:
-      entry["proc"].kill()
-      entry["proc"].wait(timeout=5)
+    retire(entry)
 
 
 def case_waits_for_this_runs_segment(tmp, ffmpeg, codec):
@@ -240,12 +260,7 @@ def case_waits_for_this_runs_segment(tmp, ffmpeg, codec):
 
   with_feeder(ffmpeg, codec, fifo, body)
   for entry in procs:
-    entry["proc"].terminate()
-    try:
-      entry["proc"].wait(timeout=5)
-    except subprocess.TimeoutExpired:
-      entry["proc"].kill()
-      entry["proc"].wait(timeout=5)
+    retire(entry)
 
 
 def case_leaves_exactly_one_live_writer_pair(tmp, ffmpeg, codec):
@@ -299,12 +314,7 @@ def case_leaves_exactly_one_live_writer_pair(tmp, ffmpeg, codec):
 
   with_feeder(ffmpeg, codec, fifo, body)
   for entry in procs:
-    entry["proc"].terminate()
-    try:
-      entry["proc"].wait(timeout=5)
-    except subprocess.TimeoutExpired:
-      entry["proc"].kill()
-      entry["proc"].wait(timeout=5)
+    retire(entry)
 
 
 CASES = [case_muxes_real_segments_into_the_days_playlist,
