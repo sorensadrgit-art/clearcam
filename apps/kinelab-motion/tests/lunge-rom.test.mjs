@@ -310,3 +310,22 @@ test('a distinguishable neighboring leg preserves the corroborated span', () => 
   nearbyLeg(pair.depth, 'left', -.04);
   assert.equal(pair.measure().crossCheck.family, 'rtmpose');
 });
+
+test('recovery uses the same yaw correction as a visible lunge endpoint', () => {
+  for (const weight of [0,.5,1]) {
+    const {rest,measure} = occludedPair();
+    rest.view = {sagittal2DWeight:1,yawDeg:35,kneeProjectionWeight:weight};
+    rest.landmarks[27].x = .46;
+    rest.alternate.landmarks[27].x = .46;
+    const width = 720 * (1 + weight * (1 / Math.cos(35 * Math.PI / 180) - 1));
+    const expected = 180 - Math.atan2(.06 * width, .15 * 1280) * 180 / Math.PI - 82;
+    assert.equal(measure().romDeg, Math.round(expected * 10) / 10);
+  }
+});
+
+test('a recovered endpoint cannot be borrowed across tracked subjects', () => {
+  const {rest, depth, measure} = occludedPair();
+  rest.subjectId = depth.subjectId = 'A';
+  rest.alternate.subjectId = 'B';
+  assert.equal(measure().source, 'front-3d');
+});

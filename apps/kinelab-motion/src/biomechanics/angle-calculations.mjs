@@ -63,14 +63,24 @@ export function angleUncertainty(a, b, c) {
   return Math.max(0, Math.min(1, 1 - avg));
 }
 
+function sagittalImageWidth(width, view) {
+  // Oblique views shorten horizontal displacement in the sagittal plane by cos(yaw).
+  return view?.sagittal2DWeight > 0 && Number.isFinite(view.yawDeg)
+    ? width / Math.cos(Math.min(55, Math.abs(view.yawDeg)) * Math.PI / 180) : width;
+}
+
+/** Horizontal scale shared by direct, recovered and cross-checked knee projections. */
+export function kneeImageWidth(width, view) {
+  const sagittalWidth = sagittalImageWidth(width, view);
+  return width + (sagittalWidth - width) * (view?.kneeProjectionWeight ?? 1);
+}
+
 /**
  * Calculates joint angles for all 8 standard definitions.
  */
 export function getJointAngles(landmarks, width, height, threshold = 0.55, view = null) {
-  // Oblique views shorten horizontal displacement in the sagittal plane by cos(yaw).
-  const sagittalWidth = view?.sagittal2DWeight > 0 && Number.isFinite(view.yawDeg)
-    ? width / Math.cos(Math.min(55, Math.abs(view.yawDeg)) * Math.PI / 180) : width;
-  const kneeWidth = width + (sagittalWidth - width) * (view?.kneeProjectionWeight ?? 1);
+  const sagittalWidth = sagittalImageWidth(width, view);
+  const kneeWidth = kneeImageWidth(width, view);
   return Object.fromEntries(
     ANGLE_DEFINITIONS.map(def => [
       def.key,

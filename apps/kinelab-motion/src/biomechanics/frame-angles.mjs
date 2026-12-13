@@ -58,6 +58,10 @@ function stereoKnee(def, left, stereo, width, height, threshold) {
     const a = left?.[i];
     const b = right?.[i];
     if (!reliable(a, threshold) || !reliable(b, threshold)) return null;
+    // The pose model can extrapolate points beyond the image boundary.
+    // Triangulate only directly observable rays from both cameras.
+    if (a.x < 0 || a.x > 1 || a.y < 0 || a.y > 1 ||
+        b.x < 0 || b.x > 1 || b.y < 0 || b.y > 1) return null;
     const disparity = (a.x - b.x) * width;
     // Reject near-parallel rays and inconsistent epipolar matches.
     if (disparity < 2 || Math.abs(a.y - b.y) * height > 2) return null;
