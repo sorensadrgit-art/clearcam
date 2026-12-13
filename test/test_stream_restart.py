@@ -103,15 +103,25 @@ class _StopSpinning(BaseException):
 
 
 class _FakeTime:
-  """Virtual clock: `sleep` advances time instantly, so a 15 s grace window costs the case no wall time."""
-  def __init__(self, limit=4000):
+  """Virtual clock: `sleep` advances time instantly, so a 15 s grace window costs the case no wall time.
+
+  Because it is instant, the loop under test burns through thousands of iterations per millisecond of
+  real time. Past `limit` the case is decided either way, so the budget retires the loop the same way a
+  deleted camera directory does - `frame_loop`'s own `while ... .exists()` check ends it. Raising instead
+  would print a thread traceback on the passing path too, since the poll only notices the restart
+  microseconds later. The `hard_limit` raise is a backstop for a loop that ignores the exit condition."""
+  def __init__(self, limit=4000, hard_limit=100000, stop=None):
     self.now, self.sleeps, self.limit = 1000.0, 0, limit
+    self.hard_limit, self.stop, self.stopped = hard_limit, stop, False
   def time(self): return self.now
   def sleep(self, seconds):
     self.sleeps += 1
     self.now += (seconds or 0.001)
-    if self.sleeps > self.limit:
-      raise _StopSpinning(f"frame_loop did not recover within {self.sleeps} sleeps")
+    if self.sleeps > self.hard_limit:
+      raise _StopSpinning(f"frame_loop ignored its exit condition after {self.sleeps} sleeps")
+    if self.sleeps > self.limit and not self.stopped:
+      self.stopped = True
+      if self.stop is not None: self.stop()
 
 
 class _FakeNumpy:
@@ -399,7 +409,13 @@ class StreamRestartTests(TestCase):
         vc.proc.pop("cam", None)
         vc.hls_proc.pop("cam", None)
         ns = type(vc).frame_loop.__globals__              # the exec'd namespace the methods share
-        clock, real_time, real_np = _FakeTime(), ns["time"], ns["np"]
+        camera_dir = tmp / "cameras" / "cam"
+
+        def retire_loop():
+          try: camera_dir.rmdir()
+          except OSError: pass          # already gone: the case ended, this is the fast path
+
+        clock, real_time, real_np = _FakeTime(stop=retire_loop), ns["time"], ns["np"]
         ns["time"], ns["np"] = clock, _FakeNumpy
         restarts = []
         vc._open_ffmpeg = lambda cam_name, fresh_wait=None: restarts.append(cam_name)
@@ -409,7 +425,7 @@ class StreamRestartTests(TestCase):
           deadline = time.time() + 20                     # wall clock for the case itself
           while time.time() < deadline and not restarts and thread.is_alive(): time.sleep(0.02)
         finally:
-          (tmp / "cameras" / "cam").rmdir()
+          retire_loop()                 # idempotent: the budget may already have retired it
           thread.join(5)
           ns["time"], ns["np"] = real_time, real_np
         self.assertFalse(thread.is_alive(), "frame_loop kept running after the camera directory went away")
