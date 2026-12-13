@@ -1103,7 +1103,44 @@ function onVideoFrame(token, metadata) {
  * @param {number} callNow performance.now() when processing started (UI throttling)
  * @param {Object|null} metadata VideoFrameCallbackMetadata, or null when polling
  */
+function sizeCameraOverlay(width, height) {
+  nodes.stage.style.aspectRatio = `${width} / ${height}`;
+  nodes.canvas.width = width;
+  nodes.canvas.height = height;
+}
+
+function resetPoseSource(geometryChanged) {
+  filter.reset();
+  worldFilter.reset();
+  kinematicFilter.reset();
+  rawKinematicFilter.reset();
+  viewEstimator.reset();
+  precision.validator.reset();
+  precision.validity = null;
+  angleGuard.reset();
+  continuity.reset();
+  interpolator.reset();
+  appState.pendingOverlay = null;
+  appState.lastAngles = null;
+  if (appState.activeExerciseInstance && (geometryChanged || precision.mode === 'maximum')) {
+    appState.exerciseState = restartObservedMovement(appState.activeExerciseInstance, appState.exerciseState);
+    repTracker.update({ angles: {}, landmarks: null, timestampMs: appState.lastFrameTime,
+      reps: appState.exerciseState.reps ?? 0, status: 'tracking-lost', rejected: true });
+  }
+  guidedRom.update({ usable: false, rejected: true, angles: {} });
+}
+
 function processFrame(video, callNow, metadata) {
+  // A phone may change its intrinsic stream dimensions without replacing the track.
+  if (!video.videoWidth || !video.videoHeight) return;
+  if (nodes.canvas.width !== video.videoWidth || nodes.canvas.height !== video.videoHeight) {
+    sizeCameraOverlay(video.videoWidth, video.videoHeight);
+    resetPoseSource(true);
+    overlay.clear();
+    overlay.prevLandmarks = null;
+    overlay.prevTimestampMs = null;
+    nodes.followLayer.style.transform = '';
+  }
   const sessionToken = appState.sessionToken;
   const cfg = settings.get();
   appState.lastInferenceAt = callNow;
@@ -1355,24 +1392,7 @@ function switchToFallbackModel(reason, nextModel = 'full', direction = 'down') {
       // on the old one.
       precision.restartEnhancementTrial();
       if (runner.activeModel !== from) {
-        filter.reset();
-        worldFilter.reset();
-        kinematicFilter.reset();
-        rawKinematicFilter.reset();
-        viewEstimator.reset();
-        precision.validator.reset();
-        precision.validity = null;
-        angleGuard.reset();
-        continuity.reset();
-        interpolator.reset();
-        appState.pendingOverlay = null;
-        appState.lastAngles = null;
-        if (appState.activeExerciseInstance && precision.mode === 'maximum') {
-          appState.exerciseState = restartObservedMovement(appState.activeExerciseInstance, appState.exerciseState);
-          repTracker.update({ angles: {}, landmarks: null, timestampMs: appState.lastFrameTime,
-            reps: appState.exerciseState.reps ?? 0, status: 'tracking-lost', rejected: true });
-        }
-        guidedRom.update({ usable: false, rejected: true, angles: {} });
+        resetPoseSource(false);
       }
       adaptive.noteSwitch(runner.activeModel, performance.now());
       perf.resetInferenceStats(); // measure the new model on its own samples
@@ -1591,9 +1611,7 @@ async function startCamera() {
     await nodes.video.play();
     if (appState.sessionToken !== currentToken) return;
 
-    nodes.stage.style.aspectRatio = `${nodes.video.videoWidth || 16} / ${nodes.video.videoHeight || 9}`;
-    nodes.canvas.width = nodes.video.videoWidth || 1280;
-    nodes.canvas.height = nodes.video.videoHeight || 720;
+    sizeCameraOverlay(nodes.video.videoWidth || 1280, nodes.video.videoHeight || 720);
 
     filter.setPreset(cfg.tracking.smoothing);
     filter.setVisibilityThreshold(cfg.tracking.confidenceThreshold);

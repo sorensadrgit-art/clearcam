@@ -188,7 +188,7 @@ class GuidedRomBrowser(unittest.TestCase):
               const draw=()=>{for(let x=0;x<1280;x+=32){ctx.fillStyle=(x/32)%2?'#bebebe':'#3c3c3c';ctx.fillRect(x,0,32,720);}
                 ctx.fillStyle=++tick%2?'#808080':'#909090';ctx.fillRect(0,0,3,3);};
               draw(); window.syntheticDrawTimer=setInterval(draw,33);
-              window.syntheticStream=canvas.captureStream(30);
+              window.syntheticCamera=canvas; window.syntheticStream=canvas.captureStream(30);
               navigator.mediaDevices.getUserMedia=async()=>syntheticStream;
             }''')
             page.locator('#guided-target').fill('30')
@@ -208,6 +208,17 @@ class GuidedRomBrowser(unittest.TestCase):
             self.assertIsNone(page.locator('#guided-progress').get_attribute('aria-valuenow'))
             page.evaluate("window.syntheticPoseMode='valid'")
             expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=5000)
+            # A mobile camera can renegotiate dimensions without restarting the track.
+            page.set_viewport_size({'width': 390, 'height': 844})
+            for width, height in [(720, 1280), (1280, 720)]:
+                page.evaluate('([w,h]) => { syntheticCamera.width=w; syntheticCamera.height=h; }', [width, height])
+                page.wait_for_function('''([w,h]) => {
+                  const video = document.querySelector('#camera-video');
+                  return video.videoWidth === w && video.videoHeight === h;
+                }''', arg=[width, height], timeout=5000)
+                expect(page.locator('#pose-canvas')).to_have_attribute('width', str(width), timeout=2000)
+                expect(page.locator('#pose-canvas')).to_have_attribute('height', str(height))
+                self.assertEqual(page.locator('#video-stage').evaluate('el => el.style.aspectRatio'), f'{width} / {height}')
             page.locator('#stop-button').click()
             expect(page.get_by_role('button', name='Start ROM session')).to_be_enabled()
             expect(page.locator('#guided-current')).to_have_text('—')
