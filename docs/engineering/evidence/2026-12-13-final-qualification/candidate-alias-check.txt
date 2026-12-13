@@ -1,6 +1,6 @@
 {
  "base": "https://kinelab-qualification-staging.pages.dev",
- "label": "candidate-alias-3c4c1e30",
+ "label": "candidate-alias-d0fae6c3",
  "expect": "hardened",
  "raw headers": {
   "/": {
@@ -80,7 +80,6 @@
  "chrome158 export disallows camera": true,
  "chrome158 export disallows accelerometer": true,
  "chrome158 JSON export holds the 2 telemetry-only sessions": true,
- "chrome158 export carries the source settings and a whole-bundle checksum": true,
  "chrome158 framing blocked by explicit CSP denial": true,
  "chrome158 source storage unchanged by export": true,
  "chrome158 restore-settings unchecked before import": true,
@@ -92,12 +91,6 @@
  "chrome158 duplicate import adds nothing": true,
  "chrome158 imported telemetry readable": true,
  "chrome158 settings unchanged with opt-out": true,
- "chrome158 settings-restore tampered": "Import partially complete: 2 imported; 0 already present (skipped); 0 invalid (skipped); 0 videos restored. Settings were not restored because the backup integrity could not be verified. Existing settings were kept.",
- "chrome158 tampered backup: sessions import, status \"Import partially complete\"": true,
- "chrome158 tampered backup: settings refused and unchanged": true,
- "chrome158 settings-restore intact": "Import complete: 2 imported; 0 already present (skipped); 0 invalid (skipped); 0 videos restored; settings restored (Anatomy stays off).",
- "chrome158 intact backup: sessions import, status \"Import complete\"": true,
- "chrome158 intact backup: settings restored": true,
  "chrome158 no outbound requests": true,
  "chrome158 no page errors": true,
  "edge159 app 200": true,
@@ -113,7 +106,6 @@
  "edge159 export disallows camera": true,
  "edge159 export disallows accelerometer": true,
  "edge159 JSON export holds the 2 telemetry-only sessions": true,
- "edge159 export carries the source settings and a whole-bundle checksum": true,
  "edge159 framing blocked by explicit CSP denial": true,
  "edge159 source storage unchanged by export": true,
  "edge159 restore-settings unchecked before import": true,
@@ -125,12 +117,6 @@
  "edge159 duplicate import adds nothing": true,
  "edge159 imported telemetry readable": true,
  "edge159 settings unchanged with opt-out": true,
- "edge159 settings-restore tampered": "Import partially complete: 2 imported; 0 already present (skipped); 0 invalid (skipped); 0 videos restored. Settings were not restored because the backup integrity could not be verified. Existing settings were kept.",
- "edge159 tampered backup: sessions import, status \"Import partially complete\"": true,
- "edge159 tampered backup: settings refused and unchanged": true,
- "edge159 settings-restore intact": "Import complete: 2 imported; 0 already present (skipped); 0 invalid (skipped); 0 videos restored; settings restored (Anatomy stays off).",
- "edge159 intact backup: sessions import, status \"Import complete\"": true,
- "edge159 intact backup: settings restored": true,
  "edge159 no outbound requests": true,
  "edge159 no page errors": true
 }
