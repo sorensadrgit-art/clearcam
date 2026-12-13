@@ -23,7 +23,7 @@ for (const label of labels.filter(row => row.id === 'lunge')) {
   if (!/^[a-zA-Z0-9_-]+$/.test(label.clip)) throw Error('Invalid clip name');
   const data = read(join('projdata', label.clip + '.native.json'));
   if (!label.sha256 || data.sha256 !== label.sha256) throw Error('Clip mismatch');
-  const still = useStills && read(join('stills', label.clip + '.still.json'));
+  const still = useStills ? read(join('stills', label.clip + '.still.json')) : null;
   if (still && (still.sha256 !== data.sha256 || still.width !== data.width ||
       still.height !== data.height || still.fps !== data.fps)) throw Error('Still pass mismatch');
   const windows = label.anchors.map(({frame}) => [-2,-1,0,1,2].map(offset => {

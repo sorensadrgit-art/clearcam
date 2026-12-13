@@ -16,7 +16,7 @@ test('projection CLI reads the dataset workspace with optional second pass', t =
   writeFileSync(join(cwd,'all-clips.json'),JSON.stringify([label]));
   for (const [dir,kind] of [['projdata','native'],['stills','still']]) {
     mkdirSync(join(cwd,dir));
-    writeFileSync(join(cwd,dir,'sample.'+kind+'.json'),JSON.stringify({sha256:'sample',rows:[]}));
+    writeFileSync(join(cwd,dir,'sample.'+kind+'.json'),JSON.stringify({sha256:'sample',rows:[null,null,null,{i:3,t:100,image:[]}]}));
   }
   for (const args of [[],['--stills']]) {
     const result=run(...args);
