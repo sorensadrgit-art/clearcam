@@ -8,9 +8,9 @@ const TORSO_INDICES = new Set([11, 12, 23, 24]);
 // Framing tuning, in uncropped-video coordinates: grow the subject to this share of the
 // view, never zoom out past 1 (the whole frame) and never past MAX_ZOOM, where a preview
 // built from a low-resolution webcam stream goes soft.
-const TARGET_FILL = 0.80;
+const TARGET_FILL = 0.65;
 const MIN_ZOOM = 1;
-const MAX_ZOOM = 2;
+const MAX_ZOOM = 1.25;
 
 export function subjectBounds(landmarks, threshold) {
   if (!landmarks) return null;

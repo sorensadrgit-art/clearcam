@@ -4,10 +4,10 @@ import { followTransform, subjectBounds } from '../src/tracking/auto-frame.mjs';
 
 test('follows a moving torso and reverses horizontal travel in a mirrored preview', () => {
   const bounds = { left: 0.15, right: 0.35, top: 0.35, bottom: 0.65, torsoPoints: 4 };
-  assert.equal(followTransform(bounds, 1, 1, false), 'translate(50.00%, 0.00%) scale(2.000)');
-  assert.equal(followTransform(bounds, 1, 2, true), 'translate(-25.00%, 0.00%) scale(2.000)');
+  assert.equal(followTransform(bounds, 1, 1, false), 'translate(12.50%, 0.00%) scale(1.250)');
+  assert.equal(followTransform(bounds, 1, 2, true), 'translate(-6.25%, 0.00%) scale(1.250)');
   assert.equal(followTransform({ ...bounds, left: 0.65, right: 0.85 }, 1, 1, false),
-    'translate(-50.00%, 0.00%) scale(2.000)');
+    'translate(-12.50%, 0.00%) scale(1.250)');
 });
 
 test('ignores unreliable outliers and requires torso evidence to acquire a subject', () => {
@@ -63,10 +63,16 @@ test('refuses to frame before the video has dimensions', () => {
 // Every case above centres the subject at y 0.5, which makes dy constant zero and leaves the
 // vertical path untested. Mirror is not applied to y: only x flips.
 test('follows vertical movement inside the available travel', () => {
-  // zoom 2 -> halfTravel 0.5. Subject centred at y 0.2 -> y 0.3, y*zoom 0.6 clamps to 0.5.
+  // At 1.25x, travel is limited to 12.5% on each axis.
   assert.equal(followTransform({ left: 0.3, right: 0.5, top: 0.1, bottom: 0.3, torsoPoints: 4 }, 1, 1, false),
-    'translate(20.00%, 50.00%) scale(2.000)');
-  // A short offset stays unsaturated: y 0.15 -> dy 30, and x is centred so dx stays 0.
-  assert.equal(followTransform({ left: 0.4, right: 0.6, top: 0.25, bottom: 0.45, torsoPoints: 4 }, 1, 1, false),
-    'translate(0.00%, 30.00%) scale(2.000)');
+    'translate(12.50%, 12.50%) scale(1.250)');
+  // A short offset stays unsaturated: y 0.05 -> dy 6.25, and x is centred so dx stays 0.
+  assert.equal(followTransform({ left: 0.4, right: 0.6, top: 0.35, bottom: 0.55, torsoPoints: 4 }, 1, 1, false),
+    'translate(0.00%, 6.25%) scale(1.250)');
+});
+
+test('leaves room for movement and limits magnification when limbs disappear', () => {
+  const bounds = { left: .4, right: .6, top: .15, bottom: .85, torsoPoints: 4 };
+  assert.match(followTransform(bounds, 1, 1, false), /scale\(1\.000\)$/);
+  assert.match(followTransform({ ...bounds, top: .4, bottom: .6 }, 1, 1, false), /scale\(1\.250\)$/);
 });
