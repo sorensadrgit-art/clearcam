@@ -35,8 +35,11 @@ test('v4_defaults_off: all validated Motion choices survive and V4 cannot opt in
   const legacy = { version: 4, ...v4Motion, anatomy: { enabled: true, mode: 'anatomy', replayConsent: true } };
   const { version, anatomy, ...motion } = validateSettings(legacy);
   assert.equal(version, 5);
-  // precisionMode did not exist in v4: every stored choice survives and the new key takes its default.
-  assert.deepEqual(motion, { ...v4Motion, tracking: { ...v4Motion.tracking, precisionMode: 'maximum' } });
+  // Legacy preferences survive. Missing display and precision controls use their defaults.
+  assert.deepEqual(motion, { ...v4Motion,
+    overlays: { ...v4Motion.overlays, angleSize: 'auto', angleContrast: false },
+    tracking: { ...v4Motion.tracking, precisionMode: 'maximum' },
+  });
   assert.deepEqual(anatomy, off);
 });
 

@@ -61,3 +61,17 @@ test('an off-frame ankle cannot be used to triangulate lateral lunge depth', () 
   assert.equal(result.angles.leftKnee,null);
   assert.equal(result.sources.leftKnee,null);
 });
+
+test('a rejected depth on the counted leg makes the span provisional even for a brief gap', () => {
+  for (const saved of [false,true]) {
+    const frames = series(null,3,saved);
+    frames[3].rejectedAngles = ['leftKnee'];
+    frames[3].angles.leftKnee = null;
+    const [rep] = analyzeReps(frames,'lunge');
+    assert.equal(rep.quality,'low-confidence');
+    assert.equal(rep.extremeAngle,84);
+    frames[3].rejectedAngles = ['rightKnee'];
+    frames[3].angles.leftKnee = 45;
+    assert.equal(analyzeReps(frames,'lunge')[0].quality,'ok');
+  }
+});

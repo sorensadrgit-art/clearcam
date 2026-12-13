@@ -947,7 +947,7 @@ function switchExercise(exerciseId) {
   }
 }
 
-function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trackingQuality, held = false, rejected = false, kneeEstimates = null, summaryAngles = angles) {
+function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trackingQuality, held = false, rejected = false, kneeEstimates = null, summaryAngles = angles, rejectedAngles = []) {
   if (!appState.activeExerciseInstance) return;
 
   const prevState = appState.exerciseState;
@@ -977,7 +977,7 @@ function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trac
 
   const finishedRep = repTracker.update({
     angles: summaryAngles, landmarks, timestampMs, reps: nextState.reps, status: nextState.status, repSide: nextState.completedSide,
-    repStartMs: nextState.completedStartMs, rejected,
+    repStartMs: nextState.completedStartMs, rejected, rejectedAngles,
   });
   if (finishedRep) renderRepLog(finishedRep);
 
@@ -1334,7 +1334,7 @@ function processFrame(video, callNow, metadata) {
     }
     const dispatch = precision.dispatch(verdict, { timed });
     handleExerciseFrame(smoothedLandmarks, angles, video.videoWidth, video.videoHeight, now,
-      dispatch.lost ? 'lost' : quality, dispatch.held, dispatch.rejected, angleFrame.kneeEstimates, summaryAngles);
+      dispatch.lost ? 'lost' : quality, dispatch.held, dispatch.rejected, angleFrame.kneeEstimates, summaryAngles, view.projectionRisks);
     if (appState.uiDue) safeUi(() => guidedRom.update({
       live: true, starting: false, recording: recorder.isRecording, exerciseId: activeExerciseId,
       angles, landmarks: rawResult.landmarks, view, usable: verdict.usable,
@@ -2155,26 +2155,18 @@ nodes.calibrationClose?.addEventListener('click', () => nodes.calibrationDialog.
 
 const sizeControl = el('angle-size');
 const contrastControl = el('angle-contrast');
-function applyAngleDisplay() {
-  document.documentElement.dataset.angleSize = sizeControl.value;
-  document.documentElement.dataset.angleContrast = String(contrastControl.checked);
-}
 if (sizeControl && contrastControl) {
-  sizeControl.value = window.matchMedia?.('(max-width: 900px)').matches ? 'large' : 'compact';
-  try {
-    const saved = JSON.parse(localStorage.getItem('kinelab.angleDisplay'));
-    if (['compact', 'large', 'xl'].includes(saved?.size)) sizeControl.value = saved.size;
-    contrastControl.checked = saved?.contrast === true;
-  } catch { /* Private browsing can disable storage. */ }
-  applyAngleDisplay();
-  for (const input of [sizeControl, contrastControl]) input.addEventListener('change', () => {
-    applyAngleDisplay();
-    try {
-      localStorage.setItem('kinelab.angleDisplay', JSON.stringify({
-        size: sizeControl.value, contrast: contrastControl.checked,
-      }));
-    } catch { /* Keep the in-tab selection. */ }
-  });
+  function applyAngleDisplay({ overlays }) {
+    const auto = window.matchMedia?.('(max-width: 900px)').matches ? 'large' : 'compact';
+    sizeControl.value = overlays.angleSize === 'auto' ? auto : overlays.angleSize;
+    contrastControl.checked = overlays.angleContrast;
+    document.documentElement.dataset.angleSize = sizeControl.value;
+    document.documentElement.dataset.angleContrast = String(contrastControl.checked);
+  }
+  applyAngleDisplay(settings.get());
+  settings.subscribe(applyAngleDisplay);
+  sizeControl.addEventListener('change', () => settings.update({ overlays: { angleSize: sizeControl.value } }));
+  contrastControl.addEventListener('change', () => settings.update({ overlays: { angleContrast: contrastControl.checked } }));
 }
 
 nodes.showAngles.addEventListener('change', () => {

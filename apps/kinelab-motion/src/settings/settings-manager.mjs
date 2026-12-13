@@ -19,9 +19,19 @@ export class SettingsManager {
     if (!this.storage) return createDefaultSettings();
     try {
       const serialized = this.storage.getItem(STORAGE_KEY);
-      if (!serialized) return createDefaultSettings();
-      const parsed = JSON.parse(serialized);
-      return validateSettings(parsed);
+      const parsed = serialized ? JSON.parse(serialized) : null;
+      const current = validateSettings(parsed);
+      if (parsed?.overlays?.angleSize != null) return current;
+      try {
+        const legacy = JSON.parse(this.storage.getItem('kinelab.angleDisplay') || 'null');
+        if (legacy) {
+          const migrated = validateSettings({ ...current, overlays: { ...current.overlays,
+            angleSize: legacy.size, angleContrast: legacy.contrast } });
+          if (this.persist(migrated)) this.storage.removeItem?.('kinelab.angleDisplay');
+          return migrated;
+        }
+      } catch { /* Ignore unreadable legacy preferences. */ }
+      return current;
     } catch (err) {
       console.warn('Failed to parse stored settings, restoring defaults:', err);
       return createDefaultSettings();

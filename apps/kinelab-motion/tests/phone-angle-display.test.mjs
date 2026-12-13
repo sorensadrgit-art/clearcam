@@ -30,3 +30,21 @@ test('large phone arcs stay inside short projected limb segments', () => {
   assert.equal(radii.length, 2);
   assert.ok(radii.every(r => r > 0 && r <= 10));
 });
+
+import { SettingsManager } from '../src/settings/settings-manager.mjs';
+
+test('angle options migrate, reset and restore through the settings backup', () => {
+  const data = new Map([['kinelab.angleDisplay', JSON.stringify({size:'xl',contrast:true})]]);
+  const storage = {getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  const settings = new SettingsManager({storage});
+  const saved = settings.get();
+  assert.equal(saved.overlays.angleSize,'xl');
+  assert.equal(saved.overlays.angleContrast,true);
+  settings.reset();
+  const fresh = new SettingsManager({storage});
+  assert.equal(fresh.get().overlays.angleSize,'auto');
+  assert.equal(fresh.get().overlays.angleContrast,false);
+  assert.ok(fresh.restoreFromBackup(saved));
+  assert.equal(fresh.get().overlays.angleSize,'xl');
+  assert.equal(fresh.get().overlays.angleContrast,true);
+});

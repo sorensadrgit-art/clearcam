@@ -93,7 +93,7 @@ function asVisibilityLandmarks(landmarks) {
  * Reduces one frame to the primary angle for the exercise plus its confidence.
  * @returns {{ t: number, angle: number|null, conf: number|null, reps: number }}
  */
-export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampMs, reps = 0, status = null, repSide = null, repStartMs, frameIndex, repStartFrame, rejected = false }) {
+export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampMs, reps = 0, status = null, repSide = null, repStartMs, frameIndex, repStartFrame, rejectedAngles, rejected = false }) {
   // A frame the measurement gate rejected (swap, jump, implausible limb length, …) counts as
   // zero confidence, so it is excluded from depth/ROM/tempo exactly like a low-visibility frame.
   const lm = rejected ? (Array.isArray(landmarks) ? landmarks.map(p => (p ? { visibility: 0 } : p)) : landmarks) : asVisibilityLandmarks(landmarks);
@@ -101,8 +101,11 @@ export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampM
   const confidence = indices => profile === REP_PROFILES.lunge && Array.isArray(lm)
     ? Math.min(...indices.map(i => landmarkConfidence(lm[i])))
     : sideConfidence(lm, indices);
-  const l = angles?.[`left${profile.joint}`];
-  const r = angles?.[`right${profile.joint}`];
+  const blocked = key => profile === REP_PROFILES.lunge &&
+    Array.isArray(rejectedAngles) && rejectedAngles.includes(key);
+  const leftBlocked = blocked('leftKnee'), rightBlocked = blocked('rightKnee');
+  const l = leftBlocked ? null : angles?.[`left${profile.joint}`];
+  const r = rightBlocked ? null : angles?.[`right${profile.joint}`];
   const pts = JOINT_POINTS[profile.joint];
   let angle = null;
   let conf = null;
@@ -142,8 +145,8 @@ export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampM
       // A count can identify the arm or knee only after the movement.
       // Keep both samples so the complete window uses the confirmed side.
       bySide: {
-        left: { angle: !rejected && Number.isFinite(l) ? l : null, conf: confidence(pts.left) },
-        right: { angle: !rejected && Number.isFinite(r) ? r : null, conf: confidence(pts.right) },
+        left: { angle: !rejected && Number.isFinite(l) ? l : null, conf: confidence(pts.left), blocked: leftBlocked },
+        right: { angle: !rejected && Number.isFinite(r) ? r : null, conf: confidence(pts.right), blocked: rightBlocked },
       },
       liveShoulders: liveAngles && !rejected ? { left: liveAngles.leftShoulder, right: liveAngles.rightShoulder } : null,
       repSide: repSide === 'left' || repSide === 'right' ? repSide : null,
@@ -558,7 +561,7 @@ export function analyzeReps(frames, exerciseId, options = {}) {
     tracker.update({
       angles: f.angles, liveAngles: f.liveAngles, landmarks: f.landmarks, timestampMs: f.timestampMs ?? f.timeMs,
       reps: f.reps ?? 0, status: f.status, repSide: f.repSide, repStartMs: f.repStartMs,
-      frameIndex, repStartFrame: f.repStartFrame, rejected: f.rejected === 1 || f.rejected === true,
+      frameIndex, rejectedAngles: f.rejectedAngles, repStartFrame: f.repStartFrame, rejected: f.rejected === 1 || f.rejected === true,
     });
   }
   tracker.flush();
@@ -727,6 +730,9 @@ export class RepTracker {
     this.openStart = false;
     if (!rep) return null;
     const entry = { set: this.set, index, ...rep };
+    // A masked working knee can hide the true depth even for one frame.
+    if (this.profile === REP_PROFILES.lunge &&
+        samples.slice(start.idx, endIdx + 1).some(s => s.blocked)) partial = true;
     if (partial) {
       entry.quality = 'low-confidence';
       entry.partial = true;
