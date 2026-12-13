@@ -2,8 +2,8 @@
 
 > **Current state (2026-12-13) — read this first.** `main` is `5fa6a8b7` (PRs #84–#91 merged; post-merge CI and
 > SonarCloud pass at that checkpoint). Artifact `81f78cce…` was qualified on staging `ae2afb9e`. The local candidate
-> on `docs/kinelab-product-finalization` (code `d5ef0861`, artifact `ec8c3db1…`) passed the full local regression and independent code re-review.
-> Exact PR checks and formal qualification are separate; it has not been deployed. At the checkpoint: Anatomy `5043898d`, Motion recovery `09b452f0` (Cloudflare, unchanged); Render
+> on `docs/kinelab-product-finalization` (code `e5feb28f`, artifact `e85ed263…`) addresses PR #93 review findings.
+> Candidate regression and re-review are tracked in the receipt; formal qualification is separate. It has not been deployed. At the checkpoint: Anatomy `5043898d`, Motion recovery `09b452f0` (Cloudflare, unchanged); Render
 > `cam-tracker` serves `7262a974` (rollback `d0fae6c3`; Auto-Deploy believed off, dashboard unverified). T36 **HOLD**.
 > Current evidence: [product finalization receipt](evidence/2026-12-13-product-finalization/README.md). Remaining
 > work: [one owner checklist](owner-packet/T36_REMAINING_HUMAN_CHECKS.md). Everything below this note is a
