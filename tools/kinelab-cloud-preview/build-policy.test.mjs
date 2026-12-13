@@ -86,6 +86,33 @@ test('build refuses an existing output directory without deleting any content', 
   } finally { rmSync(tmp, {recursive: true, force: true}); }
 });
 
+test('build packages only the byte-pinned source atlas and its attribution', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'kinelab-reference-build-test-'));
+  try {
+    const output = join(tmp, 'artifact');
+    const result = build(output);
+    assert.equal(result.status, 0, result.stderr);
+    const git = spawnSync('git', ['show', 'HEAD:tools/kinelab-anatomy-offline/reference-atlas/runtime-files.json'], {cwd: root, encoding: 'utf8'});
+    assert.equal(git.status, 0, git.stderr);
+    const inventory = JSON.parse(git.stdout);
+    const built = JSON.parse(readFileSync(output + '-manifest.json', 'utf8'));
+    const packed = Object.keys(built.files).filter(path => path.startsWith('assets/anatomy/bodyparts3d-4-0/'));
+    assert.deepEqual(packed.sort(), inventory.files.map(row => row.path).sort());
+    assert.equal(packed.filter(path => path.endsWith('.glb')).length, 32);
+    for (const pin of inventory.files) {
+      const bytes = readFileSync(join(output, pin.path));
+      assert.equal(bytes.length, pin.bytes, pin.path);
+      assert.equal(createHash('sha256').update(bytes).digest('hex'), pin.sha256, pin.path);
+      assert.equal(built.files[pin.path], pin.sha256, pin.path);
+      assert.ok(bytes.length < 25 * 1024 * 1024, 'each static asset fits the deployment file limit');
+    }
+    assert.match(readFileSync(join(output, 'assets/anatomy/bodyparts3d-4-0/CREDITS.md'), 'utf8'), /CC.*(?:BY|Attribution).*4\.0/i);
+    for (const path of Object.keys(built.files)) {
+      assert.doesNotMatch(path, /(?:\.zip$|\.obj$|(?:^|\/)input\/|(?:^|\/)qa\/|reference-atlas\/prepare\.py$)/);
+    }
+  } finally { rmSync(tmp, {recursive: true, force: true}); }
+});
+
 test('build hardens the export page: no framing, no camera or sensors, site-wide policy detached first', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'kinelab-build-test-'));
   try {

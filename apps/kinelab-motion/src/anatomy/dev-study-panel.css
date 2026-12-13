@@ -137,6 +137,67 @@
 .dev-study .dev-study__validation { color: #ffd3a8; }
 .dev-study .dev-study__validation:empty { block-size: 0; }
 
+/* The source atlas has its own content and resource lifecycle. No video or
+   Motion controls are repositioned by these rules. */
+.dev-study .dev-study__reference-entry {
+  display: grid;
+  gap: .8rem;
+  padding: clamp(.8rem, 2vw, 1.25rem);
+  border: 1px solid var(--study-accent);
+  border-radius: .9rem;
+  background: linear-gradient(135deg, #132d36, var(--study-deep) 70%);
+  min-inline-size: 0;
+}
+.reference-atlas { display: grid; gap: 1rem; min-inline-size: 0; }
+.reference-atlas [hidden] { display: none !important; }
+.reference-atlas :is(.reference-atlas__heading, .reference-atlas__details, .reference-atlas__sources,
+  .reference-atlas__field, .reference-atlas__viewport) { display: grid; gap: .5rem; min-inline-size: 0; }
+.reference-atlas :is(.reference-atlas__toolbar, .reference-atlas__controls, .reference-atlas__layers) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .65rem;
+}
+.reference-atlas .reference-atlas__toolbar { align-items: end; }
+.reference-atlas .reference-atlas__field { flex: 1 1 9rem; font-weight: 650; }
+.reference-atlas .reference-atlas__content {
+  display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(13rem, 1fr); gap: 1rem; align-items: start;
+}
+.reference-atlas .reference-atlas__canvas {
+  display: block; inline-size: 100%; block-size: auto; aspect-ratio: 4 / 3;
+  min-inline-size: 0; border: 1px solid var(--study-line); border-radius: .75rem;
+  background: radial-gradient(ellipse at 45% 40%, #203646, #0b1320 75%);
+  touch-action: none; cursor: grab;
+}
+.reference-atlas .reference-atlas__canvas:active { cursor: grabbing; }
+.reference-atlas .reference-atlas__controls { justify-content: flex-start; }
+.reference-atlas .reference-atlas__controls button { min-inline-size: 2.75rem; text-align: center; }
+.reference-atlas :is(.reference-atlas__notice, .reference-atlas__status, .reference-atlas__fallback) {
+  color: var(--study-muted); font-size: .94rem; line-height: 1.5;
+}
+.reference-atlas .reference-atlas__notice {
+  border-inline-start: .2rem solid var(--study-accent); padding: .65rem .8rem; background: var(--study-deep);
+}
+.reference-atlas .reference-atlas__layers {
+  border: 1px solid var(--study-line); border-radius: .5rem; margin: 0; padding: .55rem .75rem;
+}
+.reference-atlas .reference-atlas__layers label { display: inline-flex; align-items: center; gap: .5rem; min-block-size: 2.75rem; }
+.reference-atlas .reference-atlas__structures { display: grid; gap: .4rem; padding: 0; margin: 0; list-style: none; }
+.reference-atlas .reference-atlas__structures button { inline-size: 100%; text-align: start; }
+.reference-atlas .reference-atlas__details { padding: .85rem; border-radius: .65rem; background: var(--study-raised); }
+.reference-atlas .reference-atlas__sources { border-block-start: 1px solid var(--study-line); padding-block-start: .65rem; }
+.reference-atlas a { color: var(--study-accent); text-decoration-thickness: .08em; text-underline-offset: .15em; }
+.reference-atlas a:focus-visible { outline: 3px solid var(--study-accent); outline-offset: 3px; }
+.reference-atlas .reference-atlas__fallback { padding: .85rem; border: 1px dashed var(--study-line); border-radius: .65rem; }
+
+@media (max-width: 54rem) {
+  .reference-atlas .reference-atlas__content { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 36rem) {
+  /* Long-bone regions need vertical space to remain inspectable on a phone. */
+  .reference-atlas .reference-atlas__canvas { aspect-ratio: 3 / 4; min-block-size: 18rem; }
+}
+@media (forced-colors: active) {
+  .dev-study .dev-study__reference-entry, .reference-atlas .reference-atlas__canvas { background: Canvas; }
+}
+
 @media (max-width: 54rem) {
   .dev-study .dev-study__layout { grid-template-columns: minmax(0, 1fr); }
 }

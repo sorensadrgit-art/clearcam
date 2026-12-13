@@ -1,0 +1,176 @@
+{
+  "version": 1,
+  "pack": "bodyparts3d-4-0-regions-v1",
+  "files": [
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/CREDITS.md",
+      "bytes": 2621,
+      "sha256": "51953476a45819ed16b3bcefad3e0891f7b36fffac3cfbe7063faf98769f5d5d"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/asset-metadata.json",
+      "bytes": 78181,
+      "sha256": "1de957f9982f955861472c10a030c1c6e8bfb71afc49110cfc5065773b14a641"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-left-biceps-femoris-long-head.glb",
+      "bytes": 100100,
+      "sha256": "d1b5c5389536f96e80da9794a82a568a9586d797988619c5a2b519b3539b2462"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-left-biceps-long-head.glb",
+      "bytes": 34824,
+      "sha256": "688ced2f558b037479e10cea541a848941334bef0bee5f5f84ce90b902118428"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-left-biceps-short-head.glb",
+      "bytes": 54304,
+      "sha256": "3fbb2bf6cce547d81d6e9e1e01b31f8349afa5f0891b843fcf85f3b5a84b8a57"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-left-femur.glb",
+      "bytes": 59460,
+      "sha256": "90ffe8415f973f8aa093385efe9dfb89339e185bf456379df23d025666099248"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-left-fibula.glb",
+      "bytes": 21880,
+      "sha256": "26e2657ae0ba10a7b147812aa20298c0ec4b76c59859f1777acd06aa96caf410"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-left-humerus.glb",
+      "bytes": 74108,
+      "sha256": "93778ade2b3cefd8613f4c82aefaffd79bd6ec39c2c9c80e7475d597bab5c3a0"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-left-patella.glb",
+      "bytes": 7464,
+      "sha256": "a0cab4f431deac883272aff7415adea84da46dbb148d9ee66e7931c9e3157b02"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-left-radius.glb",
+      "bytes": 13904,
+      "sha256": "31b02926d64cb10cc19e515d64d870f0ec74a66960899e24448c6c627577aede"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-left-rectus-femoris.glb",
+      "bytes": 115268,
+      "sha256": "0352168c8b21011a776c0c9f239386f0041f446bb737541530a6cc6946e661f0"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-left-semitendinosus.glb",
+      "bytes": 60984,
+      "sha256": "80d135bfedb9d1878ea8c96ae9f3560e6a331da9e2b4da4a1c91ae767f366c6e"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-left-tibia.glb",
+      "bytes": 32560,
+      "sha256": "164bc8b6b0981da6cb485fdbfc29f066d6719cd3898ce660eb2bcee84e4aaf74"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-left-triceps-lateral-head.glb",
+      "bytes": 57204,
+      "sha256": "3055927fc208cb71d7b48d3b59865eb3edfc7ca34794a252f236833f70d1745d"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-left-triceps-long-head.glb",
+      "bytes": 37480,
+      "sha256": "c7283b712c50ef6d3f634204318ad070074f3bbf0e9851011679ed75ec8cc941"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-left-triceps-medial-head.glb",
+      "bytes": 21136,
+      "sha256": "5e91e31c8ad125a3644bd7b26e230588abf4f053a9f11c2fd2abd758c4823b5f"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-left-ulna.glb",
+      "bytes": 18124,
+      "sha256": "5dde2ffec520badd06eec738721a6d994f0e76b8e98ed8b18c0026863dbde06a"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-left-vastus-lateralis.glb",
+      "bytes": 136828,
+      "sha256": "4f1fabf7e2a41c6c75d93593cfb9e8be32893107b1c3c6224f22d012c5a6c437"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-right-biceps-femoris-long-head.glb",
+      "bytes": 100128,
+      "sha256": "afbe9b7c876d5e1ccc780304e3c24ab4f4573b61fb1244503ed2ea74116dbb4d"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-right-biceps-long-head.glb",
+      "bytes": 35164,
+      "sha256": "4295e7a2d41ef018cf4fcaa43245be02bf3b8b29dba3b4ba4b0a3ea5706caa32"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-right-biceps-short-head.glb",
+      "bytes": 54212,
+      "sha256": "93af1aaae016e4201a58a26562d46a36d50f359c6fcb9c5fbe4e5b2ff81cc8d0"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-right-femur.glb",
+      "bytes": 57680,
+      "sha256": "ed8cdc8ed94043143bece109d43eb88d7a1882042f100c4b451008a5397ffbeb"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-right-fibula.glb",
+      "bytes": 22376,
+      "sha256": "270a724e661f1213a75e9d486e28346c4e334d78cb8dc9ad5e6abb29eb7e6986"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-right-humerus.glb",
+      "bytes": 77592,
+      "sha256": "49fd0111fd34835f96f402783e16b1a20ab864342ec107fb3eb6b2a7f188e1e2"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-right-patella.glb",
+      "bytes": 7396,
+      "sha256": "d7c0d4e2b3b3e4648ca5268d0730d850acf5261cf44cfab71947f52a1951db65"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-right-radius.glb",
+      "bytes": 14632,
+      "sha256": "1298a8fb15a5d3872540f1760ce3face29fbf767be3c373650822908ff095cc7"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-right-rectus-femoris.glb",
+      "bytes": 115276,
+      "sha256": "4898f4db137cb5e6183e7d05f8900e60512a619a69af6187670846b31415282d"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-right-semitendinosus.glb",
+      "bytes": 61084,
+      "sha256": "2b997a315f1690450847f3e64b2e791dfc6fe170542a26d8749e9ff57048db05"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-right-tibia.glb",
+      "bytes": 31844,
+      "sha256": "37b53b927c919c19c8d927d157ccccd4c0388a9cb47721a41a2deea0693bbc36"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-right-triceps-lateral-head.glb",
+      "bytes": 57260,
+      "sha256": "2035c9a27b10bf849acaa4aa375da014171c067ca62ce438e3f47d0c18bb9d59"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-right-triceps-long-head.glb",
+      "bytes": 37388,
+      "sha256": "918c7be042c159c16cee8a9ea3b96d4bc54267d60f7bcb94061ddf068173f03c"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-right-triceps-medial-head.glb",
+      "bytes": 21212,
+      "sha256": "0cbb1f6f9b13fc0c0c066f022433e9131329ddbda976edaffbf45852bdfe9621"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-right-ulna.glb",
+      "bytes": 18284,
+      "sha256": "f79521cc0a25a71e5f74765154c42150bd75261e94fbfda9c8ef0e15b6fccabe"
+    },
+    {
+      "path": "assets/anatomy/bodyparts3d-4-0/bp3d-right-vastus-lateralis.glb",
+      "bytes": 136860,
+      "sha256": "c34af8f51839a4313e23ec96b5168ee4039b1f6b254250ac87bb9ce1ba8bc0a1"
+    }
+  ]
+}
