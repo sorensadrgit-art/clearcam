@@ -75,12 +75,14 @@ export class PoseFilter {
 
       const vis = raw.visibility ?? 1.0;
       const pres = raw.presence ?? 1.0;
-      const isReliable = vis >= this.minVisibility && pres >= this.minVisibility;
+      // Out-of-frame leg predictions must not seed smoothing or jump rejection on return.
+      const outsideLeg = i >= 23 && i <= 32 && (raw.x < 0 || raw.x > 1 || raw.y < 0 || raw.y > 1);
+      const isReliable = !outsideLeg && vis >= this.minVisibility && pres >= this.minVisibility;
 
       if (!isReliable) {
         // Occluded or low-confidence: do not feed into One Euro filter to avoid dragging
         this.resetLandmark(i);
-        filtered[i] = { ...raw, isFiltered: false, isReliable: false };
+        filtered[i] = { ...raw, ...(outsideLeg ? { visibility: 0 } : {}), isFiltered: false, isReliable: false };
         continue;
       }
 

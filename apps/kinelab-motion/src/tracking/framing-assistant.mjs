@@ -3,6 +3,7 @@
  * and positioning to guide the user into the optimal exercise tracking zone.
  */
 
+import { ANGLE_DEFINITIONS, observedChain } from '../biomechanics/angle-calculations.mjs';
 import { JOINTS, LANDMARKS } from '../biomechanics/landmark-indices.mjs';
 import { LEVEL_TOLERANCE_DEG, PITCH_TOLERANCE_DEG } from './device-level.mjs';
 
@@ -25,6 +26,23 @@ export const EXERCISE_REQUIREMENTS = Object.freeze({
   'shoulder_abduction': ['upperBody', 'torso', 'arms'],
   'free': ['upperBody'],
 });
+
+// Free mode has no exercise-specific framing preset. Match the guided joint
+// and its 0.70 observation floor without changing any measured angle.
+function freeJointCue(landmarks, joint, side) {
+  if (!['Knee', 'Hip', 'Elbow', 'Shoulder'].includes(joint)) return null;
+  const selected = side === 'left' || side === 'right' ? side : null;
+  const chains = ANGLE_DEFINITIONS.filter(d => d.key.endsWith(joint) && (!selected || d.key.startsWith(selected)));
+  if (chains.some(def => observedChain(def, landmarks))) return null;
+  const name = (selected ? selected + ' ' : '') + joint.toLowerCase();
+  if (joint === 'Knee' && chains.every(d =>
+    [d.from, d.joint, d.to].some(i => Number.isFinite(landmarks[i]?.y) && landmarks[i].y > 1))) {
+    return 'Tilt the camera down or move it farther away until hip, knee and ankle fit.';
+  }
+  const ends = { Knee: 'hip and ankle', Hip: 'shoulder and knee',
+    Elbow: 'shoulder and wrist', Shoulder: 'elbow and hip' };
+  return 'Show your ' + name + ' with the ' + ends[joint] + ' on the same side.';
+}
 
 export class FramingAssistant {
   constructor({ minVisibility = 0.5 } = {}) {
@@ -62,7 +80,7 @@ export class FramingAssistant {
    * @param {'side'|'front'|'any'} [view.recommendedView] the exercise's camera recommendation
    * @param {{rollDeg:number, pitchDeg:number}|null} [view.tilt] phone tilt (device-level.mjs)
    */
-  evaluate(landmarks, exerciseId = 'free', { yawDeg = null, recommendedView = 'any', tilt = null, setupGuidance = true, aspect = 1 } = {}) {
+  evaluate(landmarks, exerciseId = 'free', { yawDeg = null, recommendedView = 'any', tilt = null, setupGuidance = true, aspect = 1, joint, side } = {}) {
     if (!Array.isArray(landmarks) || landmarks.length === 0) {
       return {
         status: 'inadequate',
@@ -90,6 +108,10 @@ export class FramingAssistant {
     const required = EXERCISE_REQUIREMENTS[normalizedKey] ||
       EXERCISE_REQUIREMENTS[normalizedKey.replace(/_/g, '-')] ||
       EXERCISE_REQUIREMENTS.free;
+    if (normalizedKey === 'free') {
+      const guidance = freeJointCue(landmarks, joint, side);
+      if (guidance) return { status: 'inadequate', missingSegments: ['selectedJoint'], segments, guidance };
+    }
     const missingSegments = required.filter(seg => !segments[seg]);
 
     const prettyName = normalizedKey.replace(/[_-]/g, ' ');
@@ -191,3 +213,36 @@ export class FramingAssistant {
 }
 
 export const defaultFramingAssistant = new FramingAssistant();
+
+// Optional speech only. A brief occlusion or a suspended tab is not a sustained warning.
+export class FramingCoach {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.last = this.since = this.spokenAt = -Infinity;
+    this.current = null;
+    this.warned = false;
+  }
+
+  update(framing, now) {
+    if (!Number.isFinite(now) || !framing) { this.reset(); return null; }
+    if (now < this.last || now - this.last > 600) this.reset();
+    this.last = now;
+    const message = framing.status === 'optimal' ? '' : framing.guidance;
+    if (message !== this.current) {
+      this.current = message;
+      this.since = now;
+    }
+    if (this.last - this.since < (message ? 1000 : 800)) return null;
+    if (message && now - this.spokenAt >= 8000) {
+      this.spokenAt = now;
+      this.warned = true;
+      return message;
+    }
+    if (!message && this.warned && now - this.spokenAt >= 3000) {
+      this.warned = false;
+      return 'Camera framing restored.';
+    }
+    return null;
+  }
+}

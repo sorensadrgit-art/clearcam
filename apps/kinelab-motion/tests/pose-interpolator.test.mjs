@@ -39,3 +39,30 @@ test('PoseInterpolator snaps immediately on large teleport jumps to prevent drag
   const pStep = interpolator.step(34.0);
   assert.equal(pStep[0].x, 0.8, 'Expected immediate snap on teleport');
 });
+
+test('loss and reacquisition do not interpolate a reliable knee from its hidden location', () => {
+  const interp = new PoseInterpolator({ lambda: 32, predictionMs: 40 });
+  const leg = (x, reliable) => Array.from({ length: 33 }, (_, i) => i === 25
+    ? { x, y: .55, isReliable: reliable, visibility: reliable ? 1 : 0 } : null);
+  interp.setTarget(leg(.4, true), 0);
+  interp.step(10);
+  interp.setTarget(leg(.51, false), 33);
+  interp.step(45);
+  interp.setTarget(leg(.43, true), 66);
+  assert.equal(interp.step(80)[25].x, .43);
+  interp.setTarget(null, 99);
+  interp.setTarget(leg(.53, true), 132);
+  assert.equal(interp.step(140)[25].x, .53);
+});
+
+test('steady motion stays within 3 ms of the projected target at 60, 90 and 120 Hz', () => {
+  for (const hz of [60, 90, 120]) {
+    const interp = new PoseInterpolator({ lambda: 32, predictionMs: 40 });
+    for (let i = 0; i < hz; i++) {
+      const t = i * 1000 / hz;
+      if (i % (hz / 30) === 0) interp.setTarget([{ x: .2 + t * .0004, y: .4, visibility: 1 }], t);
+      const errorMs = Math.abs(interp.step(t)[0].x - (.2 + t * .0004)) / .0004;
+      if (t > 300) assert.ok(errorMs < 3, hz + ' Hz lag ' + errorMs);
+    }
+  }
+});

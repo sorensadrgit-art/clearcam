@@ -63,14 +63,24 @@ export function angleUncertainty(a, b, c) {
   return Math.max(0, Math.min(1, 1 - avg));
 }
 
+function sagittalImageWidth(width, view) {
+  // Oblique views shorten horizontal displacement in the sagittal plane by cos(yaw).
+  return view?.sagittal2DWeight > 0 && Number.isFinite(view.yawDeg)
+    ? width / Math.cos(Math.min(55, Math.abs(view.yawDeg)) * Math.PI / 180) : width;
+}
+
+/** Horizontal scale shared by direct, recovered and cross-checked knee projections. */
+export function kneeImageWidth(width, view) {
+  const sagittalWidth = sagittalImageWidth(width, view);
+  return width + (sagittalWidth - width) * (view?.kneeProjectionWeight ?? 1);
+}
+
 /**
  * Calculates joint angles for all 8 standard definitions.
  */
 export function getJointAngles(landmarks, width, height, threshold = 0.55, view = null) {
-  // Oblique views shorten horizontal displacement in the sagittal plane by cos(yaw).
-  const sagittalWidth = view?.sagittal2DWeight > 0 && Number.isFinite(view.yawDeg)
-    ? width / Math.cos(Math.min(55, Math.abs(view.yawDeg)) * Math.PI / 180) : width;
-  const kneeWidth = width + (sagittalWidth - width) * (view?.kneeProjectionWeight ?? 1);
+  const sagittalWidth = sagittalImageWidth(width, view);
+  const kneeWidth = kneeImageWidth(width, view);
   return Object.fromEntries(
     ANGLE_DEFINITIONS.map(def => [
       def.key,
@@ -364,4 +374,16 @@ export function bilateralSide(angles, landmarks, joint = 'Knee', margin = 0.12) 
   const vr = sides ? meanVisibility(landmarks, sides.right) : null;
   if (vl !== null && vr !== null && Math.abs(vl - vr) >= margin) return vl > vr ? 'left' : 'right';
   return 'both';
+}
+
+/** All three endpoints must be genuinely visible; a mean confidence is insufficient. */
+export function observedChain(def, landmarks) {
+  return [def.from, def.joint, def.to].every(index => {
+    const point = landmarks?.[index];
+    return point && Number.isFinite(point.x) && Number.isFinite(point.y) &&
+      point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1 &&
+      Math.min(point.visibility ?? point.presence ?? 0, point.presence ?? point.visibility ?? 0) >= 0.7 &&
+      point.isReliable !== false && !point.held && !point.predicted && !point.isStale &&
+      !point.displayOnly && !point.isHeld && !point.isPredicted && point.observed !== false;
+  });
 }

@@ -21,6 +21,11 @@ const MAX_PREDICTED_OFFSET = 0.05;
 /** Gaps longer than this reset velocity (missed frames, occlusion). */
 const MAX_VELOCITY_GAP_MS = 150;
 
+function fresh(point) {
+  return point && point.isReliable !== false && !point.isStale && !point.displayOnly &&
+    !point.wasOutlier && !point.isInterpolated && (point.visibility ?? 1) >= .55 && (point.presence ?? 1) >= .55;
+}
+
 export class PoseInterpolator {
   /**
    * @param {Object} [options]
@@ -51,12 +56,16 @@ export class PoseInterpolator {
    */
   setTarget(targetLandmarks, timestampMs) {
     if (!Array.isArray(targetLandmarks) || targetLandmarks.length === 0) {
-      this.target = null;
-      this.targetTime = null;
-      this.velocity = null;
+      this.reset();
       return;
     }
 
+    if (this.current) {
+      // Even a hidden frame between display ticks must retire the old position.
+      for (let i = 0; i < targetLandmarks.length; i++) {
+        if (!fresh(this.target?.[i]) || !fresh(targetLandmarks[i])) this.current[i] = null;
+      }
+    }
     this._updateVelocity(targetLandmarks, timestampMs);
     this.target = targetLandmarks;
     this.targetTime = timestampMs;
@@ -92,6 +101,7 @@ export class PoseInterpolator {
     // Decay factor: 1 - e^(-lambda * dt)
     const factor = 1.0 - Math.exp(-(predicting ? Math.max(this.lambda, PREDICTIVE_LAMBDA) : this.lambda) * dt);
 
+    const fastFactor = predicting ? Math.max(factor, 1 - Math.exp(-180 * dt)) : factor;
     for (let i = 0; i < this.target.length; i++) {
       const tgt = horizon > 0 ? this._predict(i, horizon) : this.target[i];
       let cur = this.current[i];
@@ -106,6 +116,7 @@ export class PoseInterpolator {
         continue;
       }
 
+      const blend = predicting && this.velocity[i]?.steady ? fastFactor : factor;
       const dx = tgt.x - cur.x;
       const dy = tgt.y - cur.y;
       const dz = (tgt.z ?? 0) - (cur.z ?? 0);
@@ -117,9 +128,9 @@ export class PoseInterpolator {
         cur.y = tgt.y;
         cur.z = tgt.z ?? 0;
       } else {
-        cur.x += dx * factor;
-        cur.y += dy * factor;
-        cur.z = (cur.z ?? 0) + dz * factor;
+        cur.x += dx * blend;
+        cur.y += dy * blend;
+        cur.z = (cur.z ?? 0) + dz * blend;
       }
 
       cur.visibility = tgt.visibility;
@@ -158,13 +169,17 @@ export class PoseInterpolator {
     const old = this.velocity;
     this.velocity = next.map((p, i) => {
       const q = prev[i];
-      if (!p || !q) return null;
+      if (!fresh(p) || !fresh(q)) return null;
       const raw = { vx: (p.x - q.x) / gap, vy: (p.y - q.y) / gap, vz: ((p.z ?? 0) - (q.z ?? 0)) / gap };
       // Snap-sized jumps are tracking glitches, not motion.
       if (Math.hypot(p.x - q.x, p.y - q.y) > this.maxSnapDistance) return null;
       const o = old?.[i];
+      // Faster display convergence only after two consistent moving samples.
+      // At rest or direction changes retain the ordinary damping.
+      const steady = o && raw.vx * o.vx + raw.vy * o.vy > 1e-8 &&
+        Math.hypot(raw.vx - o.vx, raw.vy - o.vy) < .5 * Math.hypot(raw.vx, raw.vy);
       // Light EMA: keeps a fresh estimate without amplifying frame-to-frame jitter.
-      return o ? { vx: 0.5 * (raw.vx + o.vx), vy: 0.5 * (raw.vy + o.vy), vz: 0.5 * (raw.vz + o.vz) } : raw;
+      return o ? { steady, vx: 0.5 * (raw.vx + o.vx), vy: 0.5 * (raw.vy + o.vy), vz: 0.5 * (raw.vz + o.vz) } : raw;
     });
   }
 

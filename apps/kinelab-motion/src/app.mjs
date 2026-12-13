@@ -24,9 +24,9 @@ import {
   bilateralSide,
 } from './biomechanics/angle-calculations.mjs';
 import { ViewOrientationEstimator, blendAnglesByView } from './biomechanics/view-orientation.mjs';
-import { computeFrameAngles } from './biomechanics/frame-angles.mjs';
+import { computeFrameAngles, lungeProjectionRisks } from './biomechanics/frame-angles.mjs';
 import { WorldPoseFilter } from './filters/world-pose-filter.mjs';
-import { defaultFramingAssistant } from './tracking/framing-assistant.mjs';
+import { defaultFramingAssistant, FramingCoach } from './tracking/framing-assistant.mjs';
 import { analyzeSymmetry } from './biomechanics/symmetry-analyzer.mjs';
 import { PoseFilter } from './filters/pose-filter.mjs';
 import { KinematicBoneFilter } from './filters/kinematic-filter.mjs';
@@ -60,7 +60,7 @@ import { defaultVideoStore } from './sessions/video-store.mjs';
 import { readAnatomySurfaceAuthorization } from './anatomy/preview-gate.mjs';
 import { anatomyLockReason, isAnatomyCapabilityAvailable, resolveAnatomyCapabilities, ANATOMY_CAPABILITIES } from './anatomy/capability-gate.mjs';
 import { PrecisionEngine } from './precision/precision-engine.mjs';
-import { assessImageQuality } from './precision/image-quality.mjs';
+import { assessImageQuality, scheduleLighting } from './precision/image-quality.mjs';
 import { enhanceFrame } from './precision/image-enhance.mjs';
 import { CalibrationCheck } from './precision/calibration-check.mjs';
 import { measurementKind, frameAngleSource } from './precision/measurement-gate.mjs';
@@ -261,6 +261,7 @@ const videoStore = defaultVideoStore;
 const player = new TimelinePlayer();
 const chart = new ChartRenderer(nodes.chartCanvas);
 const audio = defaultAudioSynthesizer;
+const framingCoach = new FramingCoach();
 
 // Application State
 const appState = {
@@ -911,6 +912,7 @@ function renderRepLog(rep) {
 }
 
 function switchExercise(exerciseId) {
+  framingCoach.reset();
   angleGuard.reset();
   continuity.reset();
   guidedRom.reset({ exerciseId, live: appState.active, starting: appState.starting });
@@ -945,7 +947,7 @@ function switchExercise(exerciseId) {
   }
 }
 
-function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trackingQuality, held = false, rejected = false, kneeEstimates = null) {
+function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trackingQuality, held = false, rejected = false, kneeEstimates = null, summaryAngles = angles, rejectedAngles = []) {
   if (!appState.activeExerciseInstance) return;
 
   const prevState = appState.exerciseState;
@@ -974,8 +976,8 @@ function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trac
   appState.exerciseState = nextState;
 
   const finishedRep = repTracker.update({
-    angles, landmarks, timestampMs, reps: nextState.reps, status: nextState.status, repSide: nextState.completedSide,
-    repStartMs: nextState.completedStartMs, rejected,
+    angles: summaryAngles, landmarks, timestampMs, reps: nextState.reps, status: nextState.status, repSide: nextState.completedSide,
+    repStartMs: nextState.completedStartMs, rejected, rejectedAngles,
   });
   if (finishedRep) renderRepLog(finishedRep);
 
@@ -1014,10 +1016,19 @@ function frameLoop(callbackTime) {
   if (typeof callbackTime === 'number') anatomyTimingTap?.record('render-callback');
 
   const video = nodes.video;
-  const now = performance.now();
+  let now = performance.now();
+  // Poll before drawing so newly measured joints reach this paint on browsers
+  // without video frame callbacks. Keep rendering between camera frames.
+  if (!appState.useVideoFrameCallback && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+      video.currentTime !== appState.lastVideoTime && now - appState.lastInferenceAt >= appState.FRAME_INTERVAL_MS) {
+    appState.lastVideoTime = video.currentTime;
+    processFrame(video, now, null);
+    if (!appState.active) return;
+    now = performance.now();
+  }
   const cfg = settings.get();
 
-  // 1. Decoupled 60/120 FPS High-Fluidity Overlay Rendering
+  // Decoupled 60/120 FPS High-Fluidity Overlay Rendering
   interpolator.setPrediction(cfg.overlays.predictiveOverlay ? OVERLAY_PREDICTION_MS : 0);
   const continuityFrame = precision.mode === 'maximum'
     ? continuity.sample(now, interpolator.step(now))
@@ -1039,10 +1050,12 @@ function frameLoop(callbackTime) {
       timestampMs: now,
       framing: appState.lastFraming,
     }, {
+      angleSize: sizeControl?.value,
+      highContrast: contrastControl?.checked,
       showSkeleton: cfg.overlays.showSkeleton,
       showJointMarkers: cfg.overlays.showJointMarkers,
-      showDegreeLabels: !continuityFrame.hasStale && cfg.overlays.showDegreeLabels && nodes.showAngles.checked,
-      showAngleArcs: !continuityFrame.hasStale && cfg.overlays.showAngleArcs && nodes.showArcs.checked,
+      showDegreeLabels: cfg.overlays.showDegreeLabels && nodes.showAngles.checked,
+      showAngleArcs: cfg.overlays.showAngleArcs && nodes.showArcs.checked,
       showMotionTrails: !continuityFrame.hasStale && cfg.overlays.showMotionTrails,
       showDirection: !continuityFrame.hasStale && cfg.overlays.showDirection,
       showGhost: cfg.overlays.showGhost,
@@ -1068,16 +1081,6 @@ function frameLoop(callbackTime) {
       disableAnatomyBridge(error);
     }
   }
-
-  // 2. Fallback inference scheduling: poll for a new video frame (bounded at ~35 FPS).
-  if (appState.useVideoFrameCallback) return;
-  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
-      video.currentTime === appState.lastVideoTime ||
-      now - appState.lastInferenceAt < appState.FRAME_INTERVAL_MS) {
-    return;
-  }
-  appState.lastVideoTime = video.currentTime;
-  processFrame(video, now, null);
 }
 
 /** requestVideoFrameCallback handler: runs once per new camera frame. */
@@ -1101,7 +1104,44 @@ function onVideoFrame(token, metadata) {
  * @param {number} callNow performance.now() when processing started (UI throttling)
  * @param {Object|null} metadata VideoFrameCallbackMetadata, or null when polling
  */
+function sizeCameraOverlay(width, height) {
+  nodes.stage.style.aspectRatio = `${width} / ${height}`;
+  nodes.canvas.width = width;
+  nodes.canvas.height = height;
+}
+
+function resetPoseSource(geometryChanged) {
+  filter.reset();
+  worldFilter.reset();
+  kinematicFilter.reset();
+  rawKinematicFilter.reset();
+  viewEstimator.reset();
+  precision.validator.reset();
+  precision.validity = null;
+  angleGuard.reset();
+  continuity.reset();
+  interpolator.reset();
+  appState.pendingOverlay = null;
+  appState.lastAngles = null;
+  if (appState.activeExerciseInstance && (geometryChanged || precision.mode === 'maximum')) {
+    appState.exerciseState = restartObservedMovement(appState.activeExerciseInstance, appState.exerciseState);
+    repTracker.update({ angles: {}, landmarks: null, timestampMs: appState.lastFrameTime,
+      reps: appState.exerciseState.reps ?? 0, status: 'tracking-lost', rejected: true });
+  }
+  guidedRom.update({ usable: false, rejected: true, angles: {} });
+}
+
 function processFrame(video, callNow, metadata) {
+  // A phone may change its intrinsic stream dimensions without replacing the track.
+  if (!video.videoWidth || !video.videoHeight) return;
+  if (nodes.canvas.width !== video.videoWidth || nodes.canvas.height !== video.videoHeight) {
+    sizeCameraOverlay(video.videoWidth, video.videoHeight);
+    resetPoseSource(true);
+    overlay.clear();
+    overlay.prevLandmarks = null;
+    overlay.prevTimestampMs = null;
+    nodes.followLayer.style.transform = '';
+  }
   const sessionToken = appState.sessionToken;
   const cfg = settings.get();
   appState.lastInferenceAt = callNow;
@@ -1120,7 +1160,11 @@ function processFrame(video, callNow, metadata) {
   }
   if (callNow - appState.lastQualityAt >= QUALITY_SAMPLE_MS) {
     appState.lastQualityAt = callNow;
-    sampleImageQuality(video, appState.lastBounds, callNow);
+    scheduleLighting(appState, () => {
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !document.hidden) {
+        sampleImageQuality(video, appState.lastBounds, performance.now());
+      }
+    }, window.requestIdleCallback?.bind(window) ?? (fn => window.setTimeout(fn, 0)));
   }
   syncEnhancer();
   const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 1;
@@ -1139,8 +1183,8 @@ function processFrame(video, callNow, metadata) {
       attempt.poseDetected = !!rawResult.landmarks;
     }
 
-    const metrics = perf.getMetrics();
     appState.uiDue = callNow - appState.lastUiAt >= UI_INTERVAL_MS;
+    const metrics = perf.getMetrics(appState.uiDue);
     if (appState.uiDue) {
       appState.lastUiAt = callNow;
       nodes.inferenceFps.textContent = String(metrics.inferenceFps);
@@ -1205,6 +1249,8 @@ function processFrame(video, callNow, metadata) {
     const tilt = deviceLevel.tilt();
     appState.lastTilt = tilt;
     const framing = defaultFramingAssistant.evaluate(smoothedLandmarks, activeExerciseId, {
+      joint: el('guided-joint')?.value,
+      side: el('guided-side')?.value,
       yawDeg: view.yawDeg,
       recommendedView: appState.activeExerciseInstance?.recommendedCamera,
       tilt: cfg.tracking.levelGuidance ? tilt : null,
@@ -1212,6 +1258,12 @@ function processFrame(video, callNow, metadata) {
       aspect,
     });
     appState.lastFraming = framing;
+    if (cfg.exercise.voiceCoach && cfg.exercise.audioCues && !document.hidden) {
+      const prompt = framingCoach.update(framing, callNow);
+      if (prompt) audio.speak(prompt);
+    } else {
+      framingCoach.reset();
+    }
 
     // Angles: 'auto' blends precise 2D image angles (side views) with 3D world angles
     // (oblique views) per joint; '3d' and '2d' force one source. Selection (and the
@@ -1233,6 +1285,9 @@ function processFrame(video, callNow, metadata) {
       timeMs: now, threshold: cfg.tracking.confidenceThreshold, sources: angleFrame.sources,
     }) : { angles: angleFrame.angles, rejectedKeys: [] };
     const angles = guarded.angles;
+    if (activeExerciseId === 'lunge') {
+      view.projectionRisks = lungeProjectionRisks(smoothedLandmarks, video.videoWidth, video.videoHeight, angles);
+    }
     const use3DSegments = mode === '3d' || (mode === 'auto' && view.sagittal2DWeight < 0.5);
 
     // Is this frame a measurement? A brief failure is held out of counting; a sustained one
@@ -1262,7 +1317,12 @@ function processFrame(video, callNow, metadata) {
     appState.pendingOverlay = smoothedLandmarks ? { timeMs: now, clock: frame.clock } : null;
     if (tap) anatomyTimingOverlay = appState.pendingOverlay ? attempt.attemptId : null;
 
-    appState.lastAngles = angles;
+    // Keep the counter continuous, but exclude unresolved foreshortening
+    // from both live ROM endpoints and the recorded replay.
+    const rejectedAngles = [...guarded.rejectedKeys, ...(view.projectionRisks ?? [])];
+    const summaryAngles = view.projectionRisks?.length ? { ...angles } : angles;
+    for (const key of view.projectionRisks ?? []) summaryAngles[key] = null;
+    appState.lastAngles = summaryAngles;
     if (appState.uiDue) {
       renderTelemetry(angles, smoothedLandmarks, constrainedWorldLandmarks, use3DSegments, video.videoWidth, video.videoHeight);
       renderSymmetry(angles);
@@ -1275,7 +1335,7 @@ function processFrame(video, callNow, metadata) {
     }
     const dispatch = precision.dispatch(verdict, { timed });
     handleExerciseFrame(smoothedLandmarks, angles, video.videoWidth, video.videoHeight, now,
-      dispatch.lost ? 'lost' : quality, dispatch.held, dispatch.rejected, angleFrame.kneeEstimates);
+      dispatch.lost ? 'lost' : quality, dispatch.held, dispatch.rejected, angleFrame.kneeEstimates, summaryAngles, rejectedAngles);
     if (appState.uiDue) safeUi(() => guidedRom.update({
       live: true, starting: false, recording: recorder.isRecording, exerciseId: activeExerciseId,
       angles, landmarks: rawResult.landmarks, view, usable: verdict.usable,
@@ -1297,7 +1357,7 @@ function processFrame(video, callNow, metadata) {
         landmarks: smoothedLandmarks,
         angles,
         rawAngles: rawJointAngles(rawResult, video, cfg, view, now),
-        rejectedAngles: guarded.rejectedKeys,
+        rejectedAngles,
         timestampMs: now,
         phase: appState.exerciseState?.phase ?? 'tracking',
         status: appState.exerciseState?.status ?? 'active',
@@ -1353,24 +1413,7 @@ function switchToFallbackModel(reason, nextModel = 'full', direction = 'down') {
       // on the old one.
       precision.restartEnhancementTrial();
       if (runner.activeModel !== from) {
-        filter.reset();
-        worldFilter.reset();
-        kinematicFilter.reset();
-        rawKinematicFilter.reset();
-        viewEstimator.reset();
-        precision.validator.reset();
-        precision.validity = null;
-        angleGuard.reset();
-        continuity.reset();
-        interpolator.reset();
-        appState.pendingOverlay = null;
-        appState.lastAngles = null;
-        if (appState.activeExerciseInstance && precision.mode === 'maximum') {
-          appState.exerciseState = restartObservedMovement(appState.activeExerciseInstance, appState.exerciseState);
-          repTracker.update({ angles: {}, landmarks: null, timestampMs: appState.lastFrameTime,
-            reps: appState.exerciseState.reps ?? 0, status: 'tracking-lost', rejected: true });
-        }
-        guidedRom.update({ usable: false, rejected: true, angles: {} });
+        resetPoseSource(false);
       }
       adaptive.noteSwitch(runner.activeModel, performance.now());
       perf.resetInferenceStats(); // measure the new model on its own samples
@@ -1501,6 +1544,7 @@ function stopCamera() {
   adaptive.reset();
   appState.lastAngles = null;
   appState.lastFraming = null;
+  framingCoach.reset();
   appState.lastTilt = null;
   deviceLevel.stop();
   appState.lastVideoTime = -1;
@@ -1589,9 +1633,7 @@ async function startCamera() {
     await nodes.video.play();
     if (appState.sessionToken !== currentToken) return;
 
-    nodes.stage.style.aspectRatio = `${nodes.video.videoWidth || 16} / ${nodes.video.videoHeight || 9}`;
-    nodes.canvas.width = nodes.video.videoWidth || 1280;
-    nodes.canvas.height = nodes.video.videoHeight || 720;
+    sizeCameraOverlay(nodes.video.videoWidth || 1280, nodes.video.videoHeight || 720);
 
     filter.setPreset(cfg.tracking.smoothing);
     filter.setVisibilityThreshold(cfg.tracking.confidenceThreshold);
@@ -2111,6 +2153,22 @@ nodes.precisionMode?.addEventListener('change', () => {
 nodes.calibrationBtn?.addEventListener('click', startCalibration);
 nodes.calibrationRetry?.addEventListener('click', startCalibration);
 nodes.calibrationClose?.addEventListener('click', () => nodes.calibrationDialog.close());
+
+const sizeControl = el('angle-size');
+const contrastControl = el('angle-contrast');
+if (sizeControl && contrastControl) {
+  function applyAngleDisplay({ overlays }) {
+    const auto = window.matchMedia?.('(max-width: 900px)').matches ? 'large' : 'compact';
+    sizeControl.value = overlays.angleSize === 'auto' ? auto : overlays.angleSize;
+    contrastControl.checked = overlays.angleContrast;
+    document.documentElement.dataset.angleSize = sizeControl.value;
+    document.documentElement.dataset.angleContrast = String(contrastControl.checked);
+  }
+  applyAngleDisplay(settings.get());
+  settings.subscribe(applyAngleDisplay);
+  sizeControl.addEventListener('change', () => settings.update({ overlays: { angleSize: sizeControl.value } }));
+  contrastControl.addEventListener('change', () => settings.update({ overlays: { angleContrast: contrastControl.checked } }));
+}
 
 nodes.showAngles.addEventListener('change', () => {
   settings.update({ overlays: { showDegreeLabels: nodes.showAngles.checked } });

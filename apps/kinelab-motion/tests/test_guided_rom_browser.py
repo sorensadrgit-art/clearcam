@@ -162,7 +162,13 @@ class GuidedRomBrowser(unittest.TestCase):
             expect(page.locator('#guided-current')).to_have_text('—')
             expect(page.locator('#record-button')).to_be_disabled()
 
+    def test_polling_browser_draws_pose_in_same_animation_frame(self):
+        self.run_synthetic_session(polling=True)
+
     def test_full_app_with_synthetic_stream_and_stub_estimator(self):
+        self.run_synthetic_session(polling=False)
+
+    def run_synthetic_session(self, polling):
         """Exercises app wiring, not the MediaPipe model or physical-camera accuracy."""
         with self.open_app(1440, 900) as page:
             page.evaluate('''async () => {
@@ -188,14 +194,35 @@ class GuidedRomBrowser(unittest.TestCase):
               const draw=()=>{for(let x=0;x<1280;x+=32){ctx.fillStyle=(x/32)%2?'#bebebe':'#3c3c3c';ctx.fillRect(x,0,32,720);}
                 ctx.fillStyle=++tick%2?'#808080':'#909090';ctx.fillRect(0,0,3,3);};
               draw(); window.syntheticDrawTimer=setInterval(draw,33);
-              window.syntheticStream=canvas.captureStream(30);
+              window.syntheticCamera=canvas; window.syntheticStream=canvas.captureStream(30);
               navigator.mediaDevices.getUserMedia=async()=>syntheticStream;
             }''')
+            if polling:
+                page.evaluate('''async () => {
+                  const video = document.querySelector('#camera-video');
+                  Object.defineProperty(video, 'requestVideoFrameCallback', {value:undefined});
+                  const { PerformanceMonitor } = await import('./src/tracking/performance-monitor.mjs');
+                  const proto = PerformanceMonitor.prototype;
+                  const record = proto.recordPipelineLatency;
+                  window.paintGaps = [];
+                  let tick = 0, inferred = -1;
+                  const raf = window.requestAnimationFrame.bind(window);
+                  const count = () => { tick++; raf(count); };
+                  raf(count);
+                  proto.recordPipelineLatency = function(stage, ms, clock) {
+                    if (stage === 'landmarks') inferred = tick;
+                    if (stage === 'overlay') paintGaps.push(tick - inferred);
+                    return record.call(this, stage, ms, clock);
+                  };
+                }''')
             page.locator('#guided-target').fill('30')
             page.get_by_role('button', name='Start ROM session').click()
             expect(page.locator('#stop-button')).to_be_enabled()
             expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=10000)
             page.wait_for_function('syntheticPoseCalls > 3')
+            if polling:
+                page.wait_for_function('paintGaps.length >= 3')
+                self.assertEqual(page.evaluate('Math.max(...paintGaps)'), 0)
             self.assertNotEqual(page.locator('#guided-current').inner_text(), '—')
             self.assertGreater(float(page.locator('#guided-current').inner_text()), 30)
             expect(page.locator('#guided-progress-text')).to_have_text('Practice target reached')
@@ -208,6 +235,17 @@ class GuidedRomBrowser(unittest.TestCase):
             self.assertIsNone(page.locator('#guided-progress').get_attribute('aria-valuenow'))
             page.evaluate("window.syntheticPoseMode='valid'")
             expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=5000)
+            # A mobile camera can renegotiate dimensions without restarting the track.
+            page.set_viewport_size({'width': 390, 'height': 844})
+            for width, height in [(720, 1280), (1280, 720)]:
+                page.evaluate('([w,h]) => { syntheticCamera.width=w; syntheticCamera.height=h; }', [width, height])
+                page.wait_for_function('''([w,h]) => {
+                  const video = document.querySelector('#camera-video');
+                  return video.videoWidth === w && video.videoHeight === h;
+                }''', arg=[width, height], timeout=5000)
+                expect(page.locator('#pose-canvas')).to_have_attribute('width', str(width), timeout=2000)
+                expect(page.locator('#pose-canvas')).to_have_attribute('height', str(height))
+                self.assertEqual(page.locator('#video-stage').evaluate('el => el.style.aspectRatio'), f'{width} / {height}')
             page.locator('#stop-button').click()
             expect(page.get_by_role('button', name='Start ROM session')).to_be_enabled()
             expect(page.locator('#guided-current')).to_have_text('—')

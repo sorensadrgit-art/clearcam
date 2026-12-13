@@ -706,3 +706,27 @@ summary:focus-visible { outline: 2px solid #88f5df; outline-offset: 3px; border-
 .anatomy-tools > summary { cursor: pointer; min-height: 44px; padding: 13px; color: #b7cadd; font-size: 12px; line-height: 1.5; }
 .anatomy-tools .anatomy-development { margin: 0; border-top: 1px solid #2a3e51; }
 .guided-rom:not([data-state="observed"]) .gauge-fill, .guided-rom[data-target="unset"] .gauge-fill { opacity: 0; }
+
+.angle-display { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-top:10px; font-size:13px; color:#d4e8ed; }
+.angle-display label { display:flex; align-items:center; min-height:44px; gap:6px; }
+.angle-display select { min-height:44px; background:#132735; color:white; border:1px solid #476274; border-radius:8px; padding:0 8px; }
+.angle-display input { width:20px; height:20px; accent-color:#84f1d8; }
+:root[data-angle-size="large"] { --readout:42px; --joint:23px; --stat:32px; }
+:root[data-angle-size="xl"] { --readout:52px; --joint:28px; --stat:38px; }
+[data-angle-size]:not([data-angle-size="compact"]) .angle-row .angle-value { font-size:var(--joint); font-variant-numeric:tabular-nums; }
+.guided-stats div strong { font-size:var(--stat,26px); }
+@media (max-width:900px) {
+  .camera-angle-strip { grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); }
+  .camera-angle-strip > div { flex-direction:column; align-items:flex-start; gap:3px; }
+  .camera-angle-strip span, .camera-angle-strip p { font-size:13px; }
+  .camera-angle-strip strong { font-size:min(var(--readout,27px),13vw); line-height:1.14; letter-spacing:-.045em; overflow-wrap:anywhere; }
+  .camera-angle-strip > div:nth-child(2) strong { font-size:min(var(--joint,18px),6.3vw); }
+  .angle-row .angle-label { font-size:12px; }
+}
+[data-angle-contrast="true"] :is(.camera-angle-strip,.guided-reading,.angle-row,.guided-stats) { background:#000; }
+[data-angle-contrast="true"] :is(#guided-camera-angle,.guided-reading strong,.angle-value:not(.unavailable),.guided-stats strong) { color:#ffed65; }
+
+/* The tracking pill above the camera already carries status on phones. */
+@media (max-width:900px) {
+  .stage .hud-top-left { display:none; }
+}

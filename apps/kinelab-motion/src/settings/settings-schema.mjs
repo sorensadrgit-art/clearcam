@@ -33,6 +33,8 @@ export const DEFAULT_SETTINGS = deepFreeze({
     showSkeleton: true,
     showJointMarkers: true,
     showDegreeLabels: true,
+    angleSize: 'auto',
+    angleContrast: false,
     showAngleArcs: true,
     showMotionTrails: false,
     showDirection: false,
@@ -142,6 +144,9 @@ export function validateSettings(raw) {
   };
 
   const overlays = {
+    angleSize: ['compact', 'large', 'xl'].includes(raw.overlays?.angleSize)
+      ? raw.overlays.angleSize : DEFAULT_SETTINGS.overlays.angleSize,
+    angleContrast: raw.overlays?.angleContrast === true,
     showSkeleton: Boolean(raw.overlays?.showSkeleton ?? DEFAULT_SETTINGS.overlays.showSkeleton),
     showJointMarkers: Boolean(raw.overlays?.showJointMarkers ?? DEFAULT_SETTINGS.overlays.showJointMarkers),
     showDegreeLabels: Boolean(raw.overlays?.showDegreeLabels ?? DEFAULT_SETTINGS.overlays.showDegreeLabels),

@@ -37,7 +37,9 @@ export function angleReliability(angles, landmarks, view) {
       ? (conf(landmarks[def.from]) + conf(landmarks[def.joint]) + conf(landmarks[def.to])) / 3
       : 1;
     let reason = null;
-    if (sideOn && (nearSide[joint] === 'left' || nearSide[joint] === 'right') && nearSide[joint] !== side) {
+    if (view?.projectionRisks?.includes(def.key)) {
+      reason = 'Foreshortened leg. Move the camera to the side to check knee bend.';
+    } else if (sideOn && (nearSide[joint] === 'left' || nearSide[joint] === 'right') && nearSide[joint] !== side) {
       reason = 'Far-side limb: partly hidden side-on, larger error';
     } else if (mean < LOW_CONFIDENCE) {
       reason = `Low landmark confidence (${Math.round(mean * 100)}%)`;

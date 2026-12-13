@@ -29,6 +29,17 @@ for(const mode of ['main','export','error','broken']){
  if(mode==='main')await page.evaluate(async()=>{
   const f=window.fixture,{nodes:n,settings,appState:s,runner}=f;
   function check(val,msg){if(!val)throw Error(msg)}
+  const {buildBundle,sanitizeImportedSettings}=await import('/src/sessions/continuity-bundle.mjs');
+  const size=document.getElementById('angle-size'), contrast=document.getElementById('angle-contrast');
+  size.value='xl';
+  size.dispatchEvent(new Event('change'));
+  contrast.click();
+  const backup=await buildBundle({storage:localStorage,sessionStorage:f.storage});
+  n.resetDefaultsBtn.click();
+  check(size.value!=='xl'&&!contrast.checked,'angle display reset');
+  settings.restoreFromBackup(sanitizeImportedSettings(backup.bundle.settings));
+  check(size.value==='xl'&&contrast.checked,'angle display backup');
+  settings.reset();
   const fire=(el,type='click')=>el.dispatchEvent(new Event(type,{bubbles:true}));
   for(const key of ['analysisMode','modelChoice','precisionMode','showAngles','showArcs'])fire(n[key],'change');
   fire(n.resetReps);check(n.repCount.textContent==='00','rep reset');

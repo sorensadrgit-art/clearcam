@@ -125,6 +125,15 @@
           <div class="camera-angle-strip" aria-label="Movement at a glance">
             <div><span>Current</span><strong id="guided-camera-angle">—</strong></div><div><span>Practice target</span><strong id="guided-camera-target">Optional</strong></div><p id="guided-camera-status">Start your camera</p>
           </div>
+          <div class="angle-display">
+            <label for="angle-size">Angle size</label>
+            <select id="angle-size">
+              <option value="compact">Compact</option>
+              <option value="large">Large</option>
+              <option value="xl">Extra large</option>
+            </select>
+            <label><input type="checkbox" id="angle-contrast" /> High contrast</label>
+          </div>
           <details class="advanced-controls">
             <summary>Camera &amp; tracking options <span id="release-profile-badge">Maximum enhancement</span></summary>
             <div class="diagnostic-readout">
@@ -702,7 +711,7 @@
               <label class="setting-row">
                 <div class="setting-info">
                   <span class="setting-name">Voice Coach</span>
-                  <span class="setting-desc">Spoken repetition counting and form cues via Web Speech</span>
+                  <span class="setting-desc">Spoken rep counts and camera positioning cues after one second. Requires audio cues and browser speech support.</span>
                 </div>
                 <input type="checkbox" id="cfg-exercise-voice" />
               </label>
