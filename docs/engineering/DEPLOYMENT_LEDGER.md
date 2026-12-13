@@ -400,6 +400,7 @@ was published to any hosted target and no camera, NVR process or real recording 
 | `a466ef3` | PR #92 review findings: single in-lock publish at every call site, no reader on a dead source, bounded runtime camera add, harness/AST/privacy test repairs |
 | `76fd98a` | docs only (this record and checklist row E11) — CI green, run 49071075449: stub `Ran 15 tests in 7.395s`, real ffmpeg `Ran 3 tests in 41.537s`, privacy `Ran 4 tests in 0.006s`, no warnings, no errors |
 | `cf89f2a` | docs only: final CI evidence (run 49071383945, all four jobs success) |
+| `8294c3e` | second review pass: the dotenv-template exemption no longer waives every secret pattern (`secrets/aws.example` is flagged again), ledger rows put in commit order — **current head, CI green run 49071762404** |
 
 Measured at head (`python3` 3.14.9, system interpreter, no venv): stream-restart stub suite **Ran 15 tests,
 OK** in 7.0 s; synthetic FFmpeg/HLS suite **Ran 3 tests, OK** in 35.8 s against `/opt/clearcam/bin/ffmpeg`
