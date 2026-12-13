@@ -135,15 +135,43 @@ measurement-regression check.
 
 ## Verification record
 
-Local verification on this implementation: **1,691 motion/JavaScript tests**, **261
-offline anatomy/PR0 JavaScript tests**, and **six real-source conversion tests**
-passed, with no failures. The frozen biomechanics output remains exactly 9,165
-bytes with SHA-256
+The first complete hosted qualification passed on runtime commit
+[`b44ef0b9`](https://github.com/sorensadrgit-art/clearcam/commit/b44ef0b9f57abc9c8b2bb7c1c544b40d8feaef4d),
+[CI run 49127400526](https://github.com/sorensadrgit-art/clearcam/actions/runs/49127400526).
+All four jobs passed: Node 24, Node 26, Python and Chromium.
+
+| Verification | Result |
+|---|---|
+| Motion JavaScript suite | 1,692 tests passed on both Node versions. |
+| Offline anatomy and PR0 JavaScript | 261 tests passed on both Node versions. |
+| Real-source conversion | Six tests passed locally and in hosted Python. |
+| Build/deployment policy | Nine tests passed; no deployment executed. |
+| Reproducible preview build | Two builds produced identical manifests, 205 files each. |
+| Hosted Chromium | 152 tests passed across ten suites, with no skips. |
+| Atlas-specific browser tests | Five passed: rendered pixels/rotation, region/side/reflow/disposal, altered asset rejection, no-WebGL fallback, graphics loss/recovery. |
+| Full application integration | Study opens the actual atlas on demand and returns without restarting the camera. |
+
+Chromium version in that run: `160.0.8195.19`. The first browser run exposed an
+ambiguous programmatic name on the joint/side selects. The controls now explicitly
+reference their short label spans; exact accessible-name assertions pass.
+
+The frozen biomechanics output remains exactly 9,165 bytes with SHA-256
 `145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e`.
-Hosted-browser and committed-build evidence will be recorded after the feature
-commit's CI completes. The local browser host prohibits process socket creation;
-its browser launch attempts executed **zero** tests and are not recorded as a
-pass. The hosted Chromium suite is the required rendering check for this change.
+The local browser host prohibited process socket creation; its launch attempts
+executed **zero** tests. Browser evidence comes from the hosted run above.
+
+[Desktop screenshot from the passing real-geometry test](qa/reference-atlas-desktop.png).
+This is the source-atlas component in an isolated browser fixture, not a physical
+camera recording or a deployed-site screenshot. Model attribution:
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution
+4.0 International. KineLab supplies the viewer/UI and conversion described above.
+
+Visual review of the initial 320px screenshot led to a taller phone viewport.
+At narrow widths the canvas now uses a 3:4 aspect ratio with an 18rem minimum
+height. The browser regression requires at least 280px of displayed canvas and
+at least 220 CSS pixels of actual opaque model height, while retaining the
+no-horizontal-overflow assertion. Subsequent results are recorded in the
+[feature branch's CI history](https://github.com/sorensadrgit-art/clearcam/actions?query=branch%3Afeat%2Fkinelab-reference-atlas).
 
 Commands used for reproducible engineering checks:
 

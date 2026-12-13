@@ -190,6 +190,10 @@
 @media (max-width: 54rem) {
   .reference-atlas .reference-atlas__content { grid-template-columns: minmax(0, 1fr); }
 }
+@media (max-width: 36rem) {
+  /* Long-bone regions need vertical space to remain inspectable on a phone. */
+  .reference-atlas .reference-atlas__canvas { aspect-ratio: 3 / 4; min-block-size: 18rem; }
+}
 @media (forced-colors: active) {
   .dev-study .dev-study__reference-entry, .reference-atlas .reference-atlas__canvas { background: Canvas; }
 }

@@ -128,13 +128,24 @@ class ReferenceAtlasBrowser(unittest.TestCase):
           const ctx = copy.getContext('2d');
           ctx.drawImage(source, 0, 0);
           const data = ctx.getImageData(0, 0, copy.width, copy.height).data;
-          let bright = 0;
+          let bright = 0, firstRow = copy.height, lastRow = -1;
           for (let i = 0; i < data.length; i += 4) {
-            if (data[i + 3] > 200 && Math.min(data[i], data[i + 1], data[i + 2]) > 85) bright++;
+            if (data[i + 3] <= 200) continue;
+            const row = Math.floor(i / (copy.width * 4));
+            firstRow = Math.min(firstRow, row); lastRow = Math.max(lastRow, row);
+            if (Math.min(data[i], data[i + 1], data[i + 2]) > 85) bright++;
           }
-          return bright;
+          // Alpha measures the model only; the CSS gradient is not copied.
+          // Convert buffer rows to displayed CSS pixels for a readable-size check.
+          return {
+            bright,
+            geometryHeight: lastRow < firstRow ? 0 : (lastRow - firstRow + 1) * source.clientHeight / copy.height,
+            canvasHeight: source.getBoundingClientRect().height,
+            viewportHeight: source.parentElement.getBoundingClientRect().height
+          };
         }''')
-        self.assertGreater(pixels, minimum, 'actual bone geometry must occupy visible canvas pixels')
+        self.assertGreater(pixels['bright'], minimum, 'actual bone geometry must occupy visible canvas pixels')
+        return pixels
 
     def test_actual_anatomy_renders_and_controls_change_the_visible_geometry(self):
         page, reads, external, errors = self.open()
@@ -168,7 +179,10 @@ class ReferenceAtlasBrowser(unittest.TestCase):
         self.assertIn('right', page.locator('.reference-atlas__canvas').get_attribute('aria-label').lower())
         self.assertIn('knee', page.locator('.reference-atlas__canvas').get_attribute('aria-label').lower())
         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), 320)
-        self.assert_visible_model(page)
+        pixels = self.assert_visible_model(page)
+        self.assertGreaterEqual(pixels['viewportHeight'], 280, 'mobile reference viewport needs readable height')
+        self.assertGreaterEqual(pixels['canvasHeight'], 280, 'mobile reference canvas needs readable height')
+        self.assertGreaterEqual(pixels['geometryHeight'], 220, 'actual mobile knee geometry must remain large enough to inspect')
         self.save_evidence(page, 'bodyparts3d-knee-reference-320.png')
         page.get_by_role('button', name='Reset view', exact=True).focus()
         page.keyboard.press('Enter')
