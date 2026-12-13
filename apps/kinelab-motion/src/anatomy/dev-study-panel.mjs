@@ -307,8 +307,9 @@ export function mountDevelopmentStudy({ host, stopLive, onReturn = () => {},
         const { mountReferenceAtlasPanel, release } = await loadReferenceAtlas();
         if (current !== entry || entry.abort.signal.aborted) return;
         const panel = mountReferenceAtlasPanel({ host: viewport, release, signal: entry.abort.signal });
-        if (!panel || typeof panel.dispose !== 'function' || !panel.ready) throw new Error('Reference viewer unavailable');
+        if (typeof panel?.dispose !== 'function') throw new Error('Reference viewer unavailable');
         entry.atlas = panel;
+        if (typeof panel.ready?.then !== 'function') throw new Error('Reference viewer unavailable');
         const ready = await panel.ready;
         if (current !== entry || entry.abort.signal.aborted) return;
         entry.atlasNeedsRetry = ready !== true;

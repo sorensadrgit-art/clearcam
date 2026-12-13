@@ -842,3 +842,19 @@ test('a rejected source panel and a failing cleanup cannot trap the Study user',
   assert.doesNotThrow(() => panel.close());
   assert.equal(host.children.length, 0);
 });
+
+test('a malformed synchronous atlas result cannot announce a loaded viewer', async () => {
+  const { host } = fixture();
+  let disposed = 0;
+  const panel = mountDevelopmentStudy({ host, stopLive() {}, referenceAtlasEnabled: true,
+    loadReferenceAtlas: async () => ({ release: {}, mountReferenceAtlasPanel() {
+      return { ready: true, dispose() { disposed++; } };
+    } }) });
+  await panel.open();
+  dispatch(button(host, 'Open reference anatomy'), 'click');
+  await turn();
+  assert.match(status(host), /could not load/);
+  assert.equal(disposed, 1);
+  assert.ok(button(host, 'Retry reference anatomy'));
+  panel.dispose();
+});

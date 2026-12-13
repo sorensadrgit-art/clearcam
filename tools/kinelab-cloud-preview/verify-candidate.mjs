@@ -22,5 +22,5 @@ test('Pages preview matches every committed runtime asset', async () => {
     }
   }
   await Promise.all(Array.from({ length: 6 }, check));
-  assert.deepEqual(failures.sort(), []);
+  assert.deepEqual(failures.sort((a, b) => a.localeCompare(b)), []);
 });
