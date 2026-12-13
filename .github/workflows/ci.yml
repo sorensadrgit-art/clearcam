@@ -115,6 +115,10 @@ jobs:
         run: |
           python -m pip install --only-binary=:all: --require-hashes -r .github/requirements-browser-ci.txt
           python -m playwright install --with-deps chromium
+      - name: Supplemental JavaScript behavior and coverage
+        run: |
+          CHROME=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python tools/kinelab-js-regression/run.py "$CHROME"
       - name: Anatomy development lifecycle
         env:
           # A GitHub-hosted runner cannot provide the Chromium sandbox, so the
