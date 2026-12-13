@@ -295,7 +295,14 @@ class VideoCapture:
     # self.hls_proc/self.proc assignment loses. Blocking callers queue behind the restart;
     # frame_loop tries non-blocking so it stands down instead of restarting work already happening.
     with self.ffmpeg_lock.setdefault(cam_name, threading.RLock()):
-      return self._restart_stream(cam_name, fresh_wait)
+      procs = self._restart_stream(cam_name, fresh_wait)
+      # Publish while still holding the lock. Callers assign the same pair again (harmless: same
+      # objects), but without this the window between returning and their assignment lets the next
+      # queued restart enter _restart_stream while the previous pair is still absent from the dicts,
+      # so it kills nothing and that writer keeps appending to the day's playlist forever.
+      if procs and procs[0] is not None:
+        self.hls_proc[cam_name], self.proc[cam_name] = procs
+      return procs
 
   def _restart_async(self, cam_name, fresh_wait=MAIN_LOOP_FRESH_WAIT):
     # Restart without blocking the caller. Used by the main-loop paths (source change in the camera

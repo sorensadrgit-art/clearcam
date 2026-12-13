@@ -12,7 +12,12 @@ flight) needs the numpy/cv2 frame machinery and is not exercised here. Nothing h
 
 Run: python test/test_stream_restart.py
 """
-import os, sys, tempfile, threading, time
+import ast
+import os
+import sys
+import tempfile
+import threading
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -196,6 +201,37 @@ def test_main_loop_hand_off_never_blocks_the_caller():
     while time.time() < end and len(stub.calls) < 2: time.sleep(0.05)
     assert roles(stub) == ["writer", "reader"], roles(stub)
     assert isinstance(vc.proc.get("cam"), FakeProc), "worker never published the new reader"
+
+
+def test_nothing_bypasses_the_locked_wrapper():
+  """Only _open_ffmpeg may call _restart_stream; every other entry point would skip the per-camera lock."""
+  tree = ast.parse(SOURCE.read_text())
+  spans = {n.name: (n.lineno, n.end_lineno) for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+  lo, hi = spans["_open_ffmpeg"]
+  outside = [n.lineno for n in ast.walk(tree)
+             if isinstance(n, ast.Call) and getattr(n.func, "attr", None) == "_restart_stream"
+             and not lo <= n.lineno <= hi]
+  assert not outside, f"_restart_stream called directly outside the lock at lines {outside}"
+
+
+def test_the_restart_publishes_before_it_releases_the_lock():
+  """A slow caller must not be able to hide a live pair from the next restart.
+
+  _open_ffmpeg returns the pair and every call site assigns it, but if that assignment is what makes
+  the pair visible, the next queued restart can enter while the dicts are still empty: it kills
+  nothing, and the previous writer appends to the day's playlist forever. So the publish happens
+  inside the lock, and the caller's assignment is a redundant write of the same objects.
+  """
+  with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
+    vc, stub, pl, printed = build(Path(td), "cam", ready="now")
+    hls, proc = vc._open_ffmpeg("cam")
+    assert roles(stub) == ["writer", "reader"], roles(stub)
+    assert vc.hls_proc.get("cam") is hls and vc.proc.get("cam") is proc, \
+        "the pair is not published by the time the lock is free"
+    del stub.calls[:]
+    vc._open_ffmpeg("cam")
+    assert hls.killed == 1 and proc.killed == 1, (hls.killed, proc.killed)
+    assert hls.waits == [5], f"the reap was not bounded and logged: {hls.waits}"
 
 
 if __name__ == "__main__":
