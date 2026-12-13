@@ -414,6 +414,22 @@ class StreamRestartTests(TestCase):
       ns["time"], ns["np"] = clock, _FakeNumpy
       return clock, lambda: ns.update(time=real_time, np=real_np)
 
+    def capture_without_a_reader(self, tmp, cam="cam"):
+      """Builds a camera whose stream has no published processes at all.
+
+      This is the state every frame_loop recovery case starts from: `_open_ffmpeg` publishes nothing when
+      the writer exits before muxing a first segment, so both dicts are empty for the camera. The directory
+      is created because `frame_loop` only runs while it exists - retiring it is how the driven thread is
+      ended. Returns (vc, stubs, playlist, printed, camera_dir) so a case can vary the state further.
+      """
+      root = Path(tmp)
+      camera_dir = root / "cameras" / cam
+      camera_dir.mkdir(parents=True)
+      vc, stub, pl, printed = build(root, cam, ready="never")
+      vc.proc.pop(cam, None)
+      vc.hls_proc.pop(cam, None)
+      return vc, stub, pl, printed, camera_dir
+
     def drive_frame_loop(self, tmp, vc, wait_for_restart=True, limit=4000):
       """Run the shipped frame_loop on a virtual clock with no reader published, and report what it did.
 
@@ -452,10 +468,7 @@ class StreamRestartTests(TestCase):
       """
       with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
         tmp = Path(td)
-        (tmp / "cameras" / "cam").mkdir(parents=True)   # frame_loop's liveness condition
-        vc, stub, pl, printed = build(tmp, "cam", ready="never")
-        vc.proc.pop("cam", None)
-        vc.hls_proc.pop("cam", None)
+        vc, stub, pl, printed, _dir = self.capture_without_a_reader(tmp)
         restarts, clock, thread = self.drive_frame_loop(tmp, vc)
         self.assertFalse(thread.is_alive(), "frame_loop kept running after the camera directory went away")
         # The virtual clock makes each recovery cycle nearly free, so the loop can restart more than
@@ -479,10 +492,7 @@ class StreamRestartTests(TestCase):
       """
       with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
         tmp = Path(td)
-        (tmp / "cameras" / "cam").mkdir(parents=True)
-        vc, stub, pl, printed = build(tmp, "cam", ready="never")
-        vc.proc.pop("cam", None)
-        vc.hls_proc.pop("cam", None)
+        vc, stub, pl, printed, _dir = self.capture_without_a_reader(tmp)
         vc.vod["cam"] = True
         restarts, clock, thread = self.drive_frame_loop(tmp, vc, wait_for_restart=False, limit=1500)
         self.assertFalse(thread.is_alive(), "frame_loop did not exit when the camera directory went away")
@@ -501,11 +511,7 @@ class StreamRestartTests(TestCase):
       """
       with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
         tmp = Path(td)
-        camera_dir = tmp / "cameras" / "cam"
-        camera_dir.mkdir(parents=True)
-        vc, stub, pl, printed = build(tmp, "cam", ready="never")
-        vc.proc.pop("cam", None)
-        vc.hls_proc.pop("cam", None)
+        vc, stub, pl, printed, camera_dir = self.capture_without_a_reader(tmp)
         ns = type(vc).frame_loop.__globals__
         clock, restore = self.fake_clock(ns, camera_dir, limit=20000)
         restarts = []
