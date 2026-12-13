@@ -5,6 +5,14 @@
 import { formatAngle } from '../biomechanics/angle-convention.mjs';
 import { ANGLE_DEFINITIONS, reliable } from '../biomechanics/angle-calculations.mjs';
 
+// A held skeleton point is display-only. Check the entire triplet for each reading.
+function measuredTriplet(landmarks, def, threshold) {
+  return [def.from, def.joint, def.to].every(index => {
+    const p = landmarks[index];
+    return reliable(p, threshold) && !p.isStale && !p.displayOnly && p.isReliable !== false;
+  });
+}
+
 export class AngleArcRenderer {
   /**
    * Draws circular angle sweep arcs at joints with measured angles.
@@ -26,9 +34,7 @@ export class AngleArcRenderer {
       const pJoint = landmarks[def.joint];
       const pTo = landmarks[def.to];
 
-      if (!reliable(pFrom, minVisibility) ||
-          !reliable(pJoint, minVisibility) ||
-          !reliable(pTo, minVisibility)) continue;
+      if (!measuredTriplet(landmarks, def, minVisibility)) continue;
 
       const pj = project(pJoint);
       const pf = project(pFrom);
@@ -92,7 +98,7 @@ export class AngleArcRenderer {
       if (!Number.isFinite(angle)) continue;
 
       const pJoint = landmarks[def.joint];
-      if (!reliable(pJoint, minVisibility)) continue;
+      if (!measuredTriplet(landmarks, def, minVisibility)) continue;
 
       const pj = project(pJoint);
       const text = formatAngle(def.key, angle);
