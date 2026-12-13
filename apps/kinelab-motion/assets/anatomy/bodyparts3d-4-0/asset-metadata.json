@@ -2369,7 +2369,7 @@
       "vertices": 2838
     }
   ],
-  "converterSha256": "2245bb333a6b0f5429213d24e9c4a2bbabd1c6a1f15f1a9509f514549595da16",
+  "converterSha256": "14fccc0fdf3c08c83f6d53e159f7874e5f7dd8f65a37151daad4463adf9d77a5",
   "coordinates": {
     "jointFrames": "Not calibrated or supplied; live retargeting unavailable for this pack",
     "laterality": "Source-labelled left remains +X and right remains -X; no new mirroring",

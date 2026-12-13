@@ -59,6 +59,14 @@ class ActualSourcePreservation(unittest.TestCase):
         cls.meshes.close()
         cls.temp.cleanup()
 
+    def test_generated_metadata_matches_the_release_inventory(self):
+        inventory = json.loads((HERE / "runtime-files.json").read_bytes())
+        pin = next(row for row in inventory["files"] if row["path"].endswith("/asset-metadata.json"))
+        generated = (self.out / "asset-metadata.json").read_bytes()
+        self.assertEqual(prepare.sha256(generated), pin["sha256"])
+        self.assertEqual(len(generated), pin["bytes"])
+        self.assertEqual(generated, (prepare.DEFAULT_OUTPUT / "asset-metadata.json").read_bytes())
+
     def test_real_structures_have_matching_source_ids_units_side_and_geometry(self):
         self.assertEqual(len(self.report["assets"]), 32)
         self.assertEqual({r["id"] for r in self.report["regions"]},

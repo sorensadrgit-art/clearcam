@@ -242,7 +242,7 @@ def prepare(source_dir: Path, output: Path, selection_path: Path = HERE / "selec
                          "anatomicalExpertReview": "pending", "clinicalValidation": "not performed",
                          "patientRegistration": "not performed", "originalPublisherReduction": "obj_99 archive retained without further decimation"},
               "regions": regions, "assets": assets}
-    (output / "asset-metadata.json").write_text(json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n")
+    (output / "asset-metadata.json").write_text(json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
     return report
 
 
