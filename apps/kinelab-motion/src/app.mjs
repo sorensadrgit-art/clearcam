@@ -228,7 +228,6 @@ const nodes = {
 
 // Subsystem Instances
 const settings = defaultSettingsManager;
-let cameraTone = 'balanced';
 const filter = new PoseFilter();
 const worldFilter = new WorldPoseFilter();
 const kinematicFilter = new KinematicBoneFilter();
@@ -300,6 +299,7 @@ const appState = {
   captureFellBack: false, // a later rung of the capture ladder was used (size refused, or camera busy)
   modelNote: '', // why the running model differs from the one asked for
   enhancerArm: 'none', // enhancement currently installed on the runner
+  cameraTone: 'balanced',
   lastQualityAt: -Infinity,
   lastBounds: null,
   calibration: null, // { check, startedAt } while a setup check is running
@@ -340,7 +340,7 @@ function sampleImageQuality(video, bounds, timeMs) {
     }
     qualityCtx.drawImage(video, 0, 0, w, h);
     const quality = assessImageQuality(qualityCtx.getImageData(0, 0, w, h).data, w, h, { subjectBox: bounds });
-    cameraTone = previewTone(quality, cameraTone);
+    appState.cameraTone = previewTone(quality, appState.cameraTone);
     precision.noteImageQuality(quality);
     // Compare image transforms under one camera exposure. A successful hardware
     // adjustment invalidates that comparison, even if the luma change is small.
@@ -1036,7 +1036,7 @@ function frameLoop(callbackTime) {
     ? continuity.sample(now, interpolator.step(now))
     : { landmarks: interpolator.step(now), hasStale: false };
   const renderedLandmarks = continuityFrame.landmarks;
-  const background = previewBackground(cfg.overlays.background, cameraTone,
+  const background = previewBackground(cfg.overlays.background, appState.cameraTone,
     renderedLandmarks && appState.lastAngles && (cfg.overlays.showSkeleton || cfg.overlays.showJointMarkers));
   if (nodes.followLayer.dataset.background !== background) nodes.followLayer.dataset.background = background;
   if (!renderedLandmarks) {
@@ -1528,7 +1528,7 @@ function stopCamera() {
     track.stop();
   }
   appState.stream = null;
-  cameraTone = 'balanced';
+  appState.cameraTone = 'balanced';
   delete nodes.followLayer.dataset.background;
 
   nodes.followLayer.style.transform = '';
