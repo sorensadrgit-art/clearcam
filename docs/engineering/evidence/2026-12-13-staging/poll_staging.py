@@ -1,12 +1,12 @@
 """Poll the staging alias for one path for N seconds; log which deployment's bytes it serves.
 
 Usage: poll_staging.py <seconds> <path> <labelA>=<deploymentA> <labelB>=<deploymentB>
-Writes rehearsal-poll.jsonl next to this script (fixed output path).
+Writes a new rehearsal-poll-<UTC timestamp>.jsonl next to this script; never overwrites an existing log.
 """
 import hashlib, json, pathlib, re, sys, time, urllib.request
 
 HOST = 'kinelab-qualification-staging.pages.dev'
-LOG = pathlib.Path(__file__).resolve().parent / 'rehearsal-poll.jsonl'
+LOG = pathlib.Path(__file__).resolve().parent / time.strftime('rehearsal-poll-%Y%m%dT%H%M%SZ.jsonl', time.gmtime())
 UA = {'User-Agent': 'Mozilla/5.0 Chrome/158.0', 'Cache-Control': 'no-cache'}
 secs, path = float(sys.argv[1]), sys.argv[2].lstrip('/')
 
@@ -30,7 +30,7 @@ for arg in sys.argv[3:]:
     ref[digest] = label
 if len(ref) != 2:
     sys.exit(f'the two deployments must serve different bytes for {path}')
-with LOG.open('w') as log:
+with LOG.open('x') as log:
     end = time.time() + secs
     while time.time() < end:
         t = time.time()

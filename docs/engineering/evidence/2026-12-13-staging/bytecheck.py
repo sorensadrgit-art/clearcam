@@ -1,7 +1,8 @@
 """Byte-check every artifact path served by one or more Pages hosts.
 
 Usage: bytecheck.py <baseline|candidate> <https-base> [<https-base> ...]
-Reads the build output for that label from a fixed directory next to this script (no arbitrary paths).
+Reads the build output for that label from a fixed directory next to this script (no arbitrary paths); build it
+there first with tools/kinelab-cloud-preview/build.sh. A missing or empty artifact fails the check.
 """
 import concurrent.futures as cf, hashlib, pathlib, sys, urllib.error, urllib.request
 from urllib.parse import urljoin, urlsplit
@@ -10,6 +11,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 ARTIFACTS = {'baseline': HERE / 'baseline', 'candidate': HERE / 'candidate'}
 A = ARTIFACTS[sys.argv[1]]  # KeyError for anything outside the allowlist
 PATHS = sorted(p.relative_to(A).as_posix() for p in A.rglob('*') if p.is_file() and p.name != '_headers')
+if not PATHS:
+    sys.exit(f'no artifact files in {A}; build the {sys.argv[1]} artifact there first')
 UA = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/158.0 Safari/537.36', 'Cache-Control': 'no-cache'}
 
 

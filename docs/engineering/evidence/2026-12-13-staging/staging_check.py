@@ -4,7 +4,7 @@ Usage: staging_check.py <https-base> <label> [--expect-hardened|--expect-baselin
 Checks raw response headers, then in Chrome and Edge: app load, gated Anatomy stays off on this host, synthetic camera
 on the app origin, export-page permission policy, JSON export of telemetry-only sessions, cross-origin framing denial,
 import into a fresh profile with settings unchecked, duplicate re-import, and source storage unchanged.
-Video export limits are covered by the local browser suites, not here (the seeded sessions have no video).
+Oversized video exports are covered only by the Node continuity-bundle tests, not here (seeded sessions have no video).
 """
 import json, pathlib, sys, tempfile, urllib.error, urllib.request
 from urllib.parse import urljoin, urlsplit

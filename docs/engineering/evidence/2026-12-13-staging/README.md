@@ -44,7 +44,8 @@ second identical path rule to a release `_headers` file.
   `Permissions-Policy` (camera, microphone, geolocation, accelerometer, gyroscope, magnetometer denied), the exact
   CSP and `X-Frame-Options: DENY`; framing from an opaque origin is blocked by an explicit `frame-ancestors` denial;
   a synthetic fake-device camera opens on the app origin; JSON export of two telemetry-only synthetic sessions
-  leaves source storage unchanged (video export limits are covered by the local browser suites, not here); a fresh
+  leaves source storage unchanged (oversized video exports are covered only by the Node `continuity-bundle` tests,
+  not by any hosted or browser check); a fresh
   profile imports 2, a duplicate re-import adds 0,
   telemetry reads back, settings are unchanged with **Also restore settings** unchecked; no outbound request and no
   page error. The baseline matches today's live export behavior (no export hardening).
@@ -61,7 +62,7 @@ second identical path rule to a release `_headers` file.
 The three scripts were tightened after review on PR #88 (fixed allowlisted paths, same-origin redirect check, network
 errors and a missing framing denial recorded as failures). The byte and hosted results above were re-run with the
 committed versions. The rehearsal poll log was captured with the earlier argument handling; its polling logic is
-unchanged.
+unchanged. New runs write a new timestamped log and never overwrite this one.
 
 Physical cameras and devices, iOS/Android, assistive technology, the Render origin, the legacy Motion origin, real
 recordings and any formal acceptance. T36 remains HOLD.
