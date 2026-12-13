@@ -1155,7 +1155,7 @@ function processFrame(video, callNow, metadata) {
     } else {
       worldFilter.reset();
     }
-    const view = viewEstimator.update(constrainedWorldLandmarks, now);
+    const view = viewEstimator.update(constrainedWorldLandmarks, now, cfg.exercise.activeExercise);
     appState.lastView = view;
     appState.lastHasWorld = Boolean(constrainedWorldLandmarks);
 
@@ -1185,6 +1185,7 @@ function processFrame(video, callNow, metadata) {
       threshold: cfg.tracking.confidenceThreshold,
       mode,
       view,
+      exerciseId: activeExerciseId,
       includeSources: false, // hot path: live frames don't consume the source map
     });
     const use3DSegments = mode === '3d' || (mode === 'auto' && view.sagittal2DWeight < 0.5);
@@ -1577,7 +1578,7 @@ function rawJointAngles(rawResult, video, cfg, view, now) {
     mode === 'auto' && rawResult.worldLandmarks ? view : null);
   if (mode === '2d' || !rawResult.worldLandmarks) return a2;
   const a3 = getJointAngles3D(rawKinematicFilter.filter(rawResult.worldLandmarks, now), thr);
-  if (mode === 'auto') return blendAnglesByView(a2, a3, view);
+  if (mode === 'auto') return blendAnglesByView(a2, a3, view, cfg.exercise.activeExercise);
   const out = { ...a2 };
   for (const [k, v] of Object.entries(a3)) if (Number.isFinite(v)) out[k] = v;
   return out;

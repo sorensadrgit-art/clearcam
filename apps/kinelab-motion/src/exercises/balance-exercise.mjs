@@ -4,11 +4,32 @@
  */
 
 import { BaseExercise } from './exercise-base.mjs';
-import { JOINTS } from '../biomechanics/landmark-indices.mjs';
+import { JOINTS, LANDMARKS } from '../biomechanics/landmark-indices.mjs';
 import { reliable } from '../biomechanics/angle-calculations.mjs';
 
 /** Longer gaps between observed frames end a hold; unobserved time is never credited. */
 export const MAX_UNOBSERVED_GAP_MS = 400;
+
+// Vertical separations are fractions of the frame height.
+const LIFT_THRESHOLD = 0.055;
+const NEUTRAL_MARGIN = 0.01;
+const MAX_LEAD_MS = 500;
+
+// The far ankle can be occluded at lift-off in a side view. Heels can
+// corroborate onset, but never arm, start or sustain a hold on their own.
+function heelObservation(previous, landmarks, time) {
+  const left = landmarks[LANDMARKS.LEFT_HEEL], right = landmarks[LANDMARKS.RIGHT_HEEL];
+  if (!reliable(left) || !reliable(right)) return null;
+  const difference = right.y - left.y;
+  const height = Math.abs(difference);
+  if (!previous || time <= previous.time || time - previous.time > MAX_UNOBSERVED_GAP_MS) {
+    return height < LIFT_THRESHOLD ? { time, neutral: height } : null;
+  }
+  const shift = height - previous.neutral;
+  if (shift < NEUTRAL_MARGIN) return { time, neutral: previous.neutral + 0.1 * shift };
+  const stance = difference > 0 ? 'right' : 'left';
+  return { time, neutral: previous.neutral, stance, at: previous.stance === stance ? previous.at : time };
+}
 
 export class SingleLegBalanceExercise extends BaseExercise {
   constructor(options = {}) {
@@ -41,11 +62,14 @@ export class SingleLegBalanceExercise extends BaseExercise {
       // loss, gap or leg switch.
       feetDownObserved: false,
       lastObservedAt: null,
+      neutralDiff: null,
+      pendingLift: null,
+      heel: null,
     };
   }
 
   update(state, { landmarks, timestampMs, trackingQuality }) {
-    const next = { ...state };
+    const next = { ...state, neutralDiff: null, pendingLift: null, heel: null };
 
     if (trackingQuality === 'lost' || !Array.isArray(landmarks)) {
       if (state.phase === 'holding') {
@@ -64,6 +88,10 @@ export class SingleLegBalanceExercise extends BaseExercise {
     const ra = landmarks[JOINTS.rightAnkle];
     const lh = landmarks[JOINTS.leftHip];
     const rh = landmarks[JOINTS.rightHip];
+
+    const heel = reliable(lh) && reliable(rh) && state.phase !== 'holding'
+      ? heelObservation(state.heel, landmarks, timestampMs) : null;
+    next.heel = heel;
 
     if (!reliable(la) || !reliable(ra) || !reliable(lh) || !reliable(rh)) {
       if (state.phase === 'holding') {
@@ -88,7 +116,7 @@ export class SingleLegBalanceExercise extends BaseExercise {
     } else if (gap) {
       prev = { ...state, feetDownObserved: false };
     }
-    Object.assign(next, prev, { lastObservedAt: timestampMs });
+    Object.assign(next, prev, { lastObservedAt: timestampMs, heel: gap ? null : heel });
 
     // In screen coordinates: y is 0 at top, 1 at bottom.
     // Higher foot on screen has smaller y.
@@ -97,10 +125,18 @@ export class SingleLegBalanceExercise extends BaseExercise {
     const absDiff = Math.abs(yDiff);
     next.ankleElevationDiff = Math.round(absDiff * 1000) / 1000;
 
-    const liftThreshold = 0.055; // ~5.5% of frame height
-
-    if (absDiff >= liftThreshold) {
-      const activeStance = yDiff > 0 ? 'right' : 'left'; // if left is lifted, stance is right
+    const activeStance = yDiff > 0 ? 'right' : 'left';
+    // Keep the original confirmation threshold. Measure onset relative to the
+    // observed two-foot offset so stance perspective alone cannot start a hold.
+    const neutral = gap ? null : prev.neutralDiff;
+    const excursion = absDiff - (neutral ?? 0);
+    const pending = !gap && prev.pendingLift?.stance === activeStance ? prev.pendingLift : null;
+    next.pendingLift = null;
+    next.neutralDiff = neutral;
+    // Hysteresis lets the descending foot approach the floor before touchdown.
+    const stillRaised = prev.phase === 'holding' && prev.stanceLeg === activeStance &&
+      absDiff > 0.02 && excursion >= NEUTRAL_MARGIN;
+    if (absDiff >= LIFT_THRESHOLD || stillRaised) {
 
       if ((prev.phase === 'two_feet' || prev.phase === 'touchdown') && prev.feetDownObserved === false) {
         // Legacy states without the flag may start; others must first see both feet down.
@@ -109,8 +145,16 @@ export class SingleLegBalanceExercise extends BaseExercise {
         // Began single-leg hold
         next.phase = 'holding';
         next.stanceLeg = activeStance;
+        // Credit only a short, continuously observed lead-in on the same side.
         next.holdStartedAt = timestampMs;
-        next.currentHoldSec = 0;
+        for (const candidate of [pending, next.heel]) {
+          if (candidate?.stance === activeStance && timestampMs - candidate.at <= MAX_LEAD_MS) {
+            next.holdStartedAt = Math.min(next.holdStartedAt, candidate.at);
+          }
+        }
+        next.heel = null;
+        next.currentHoldSec = Math.round((timestampMs - next.holdStartedAt) / 100) / 10;
+        next.bestHoldSec = Math.max(prev.bestHoldSec, next.currentHoldSec);
         next.status = 'holding';
       } else if (prev.phase === 'holding') {
         if (prev.stanceLeg === activeStance) {
@@ -129,6 +173,13 @@ export class SingleLegBalanceExercise extends BaseExercise {
         }
       }
     } else {
+      if (prev.phase !== 'holding' && prev.feetDownObserved && neutral !== null && excursion >= NEUTRAL_MARGIN) {
+        next.pendingLift = pending ?? { at: timestampMs, stance: activeStance };
+      } else {
+        // Slow baseline updates keep a gradual lift from moving its own reference.
+        next.neutralDiff = neutral === null || prev.phase === 'holding' || !prev.feetDownObserved
+          ? absDiff : neutral + 0.1 * (absDiff - neutral);
+      }
       // Both feet on the ground
       next.feetDownObserved = true;
       if (prev.phase === 'holding') {
