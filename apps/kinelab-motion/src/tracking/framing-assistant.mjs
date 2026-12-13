@@ -3,7 +3,7 @@
  * and positioning to guide the user into the optimal exercise tracking zone.
  */
 
-import { JOINTS } from '../biomechanics/landmark-indices.mjs';
+import { JOINTS, LANDMARKS } from '../biomechanics/landmark-indices.mjs';
 import { LEVEL_TOLERANCE_DEG, PITCH_TOLERANCE_DEG } from './device-level.mjs';
 
 /** Body height as a fraction of the frame: below this the person is too far away. */
@@ -19,10 +19,10 @@ export const EXERCISE_REQUIREMENTS = Object.freeze({
   'lunge': ['upperBody', 'torso', 'lowerBody'],
   'single-leg-balance': ['upperBody', 'torso', 'lowerBody'],
   'single_leg_balance': ['upperBody', 'torso', 'lowerBody'],
-  'shoulder-flexion': ['upperBody', 'torso'],
-  'shoulder_flexion': ['upperBody', 'torso'],
-  'shoulder-abduction': ['upperBody', 'torso'],
-  'shoulder_abduction': ['upperBody', 'torso'],
+  'shoulder-flexion': ['upperBody', 'torso', 'arms'],
+  'shoulder_flexion': ['upperBody', 'torso', 'arms'],
+  'shoulder-abduction': ['upperBody', 'torso', 'arms'],
+  'shoulder_abduction': ['upperBody', 'torso', 'arms'],
   'free': ['upperBody'],
 });
 
@@ -36,6 +36,8 @@ export class FramingAssistant {
       pt &&
       Number.isFinite(pt.x) &&
       Number.isFinite(pt.y) &&
+      pt.x >= 0 && pt.x <= 1 && pt.y >= 0 && pt.y <= 1 &&
+      pt.isReliable !== false && !pt.isStale && !pt.displayOnly &&
       (pt.visibility === undefined || pt.visibility >= this.minVisibility) &&
       (pt.presence === undefined || pt.presence >= this.minVisibility)
     );
@@ -46,6 +48,10 @@ export class FramingAssistant {
     // Segment is present if at least half of the key indices are reliably detected
     const count = indices.filter(idx => this._isReliable(landmarks[idx])).length;
     return count >= Math.max(1, Math.floor(indices.length / 2));
+  }
+
+  _completeChain(landmarks, indices) {
+    return indices.every(idx => this._isReliable(landmarks[idx]));
   }
 
   /**
@@ -62,16 +68,22 @@ export class FramingAssistant {
         status: 'inadequate',
         missingSegments: ['all'],
         guidance: 'Step into camera view — No body detected',
-        segments: { head: false, upperBody: false, torso: false, lowerBody: false },
+        segments: { head: false, upperBody: false, arms: false, torso: false, lowerBody: false },
       };
     }
 
     const segments = {
-      head: this._checkSegment(landmarks, [JOINTS.nose, JOINTS.leftEar, JOINTS.rightEar]),
+      head: this._checkSegment(landmarks, [LANDMARKS.NOSE, LANDMARKS.LEFT_EAR, LANDMARKS.RIGHT_EAR]),
       upperBody: this._checkSegment(landmarks, [JOINTS.leftShoulder, JOINTS.rightShoulder]),
-      arms: this._checkSegment(landmarks, [JOINTS.leftElbow, JOINTS.rightElbow, JOINTS.leftWrist, JOINTS.rightWrist]),
+      // One complete same-side chain supports a side view. Opposite-side fragments
+      // cannot be combined into a usable shoulder or leg measurement.
+      arms: [[JOINTS.leftHip, JOINTS.leftShoulder, JOINTS.leftElbow, JOINTS.leftWrist],
+        [JOINTS.rightHip, JOINTS.rightShoulder, JOINTS.rightElbow, JOINTS.rightWrist]]
+        .some(ids => this._completeChain(landmarks, ids)),
       torso: this._checkSegment(landmarks, [JOINTS.leftHip, JOINTS.rightHip]),
-      lowerBody: this._checkSegment(landmarks, [JOINTS.leftKnee, JOINTS.rightKnee, JOINTS.leftAnkle, JOINTS.rightAnkle]),
+      lowerBody: [[JOINTS.leftHip, JOINTS.leftKnee, JOINTS.leftAnkle],
+        [JOINTS.rightHip, JOINTS.rightKnee, JOINTS.rightAnkle]]
+        .some(ids => this._completeChain(landmarks, ids)),
     };
 
     const normalizedKey = String(exerciseId || 'free').toLowerCase();
@@ -87,7 +99,14 @@ export class FramingAssistant {
     if (missingSegments.length > 0) {
       if (missingSegments.includes('lowerBody')) {
         status = 'inadequate';
-        guidance = `Step back: Knees and feet needed for ${prettyName}`;
+        const belowFrame = [JOINTS.leftKnee, JOINTS.rightKnee, JOINTS.leftAnkle, JOINTS.rightAnkle]
+          .some(i => Number.isFinite(landmarks[i]?.y) && landmarks[i].y > 1);
+        guidance = belowFrame
+          ? `Lower or tilt the camera down: show your hip, knee and foot for ${prettyName}`
+          : `Reposition the camera: show one complete hip, knee and foot for ${prettyName}`;
+      } else if (missingSegments.includes('arms')) {
+        status = 'inadequate';
+        guidance = 'Show one complete arm: shoulder, elbow and hand, with your hip in view';
       } else if (missingSegments.includes('upperBody') || missingSegments.includes('torso')) {
         status = 'inadequate';
         guidance = `Move into frame: Torso and shoulders needed`;
@@ -133,12 +152,14 @@ export class FramingAssistant {
       return `Level the phone: tilted ${Math.round(Math.abs(tilt.rollDeg))}° sideways`;
     }
     if (!required.includes('lowerBody') || !this._standingUpright(landmarks, aspect)) return null;
-    const ys = [JOINTS.nose, JOINTS.leftEar, JOINTS.rightEar, JOINTS.leftAnkle, JOINTS.rightAnkle]
+    const headVisible = [LANDMARKS.NOSE, LANDMARKS.LEFT_EAR, LANDMARKS.RIGHT_EAR]
+      .some(i => this._isReliable(landmarks[i]));
+    const ys = [LANDMARKS.NOSE, LANDMARKS.LEFT_EAR, LANDMARKS.RIGHT_EAR, JOINTS.leftAnkle, JOINTS.rightAnkle]
       .map(i => landmarks[i]).filter(p => this._isReliable(p)).map(p => p.y);
-    if (ys.length >= 3 && Math.max(...ys) - Math.min(...ys) < MIN_BODY_FRACTION) {
-      return 'Move closer: about 2–3 m away, whole body filling most of the frame';
+    if (headVisible && ys.length >= 2 && Math.max(...ys) - Math.min(...ys) < MIN_BODY_FRACTION) {
+      return 'Move closer a little, keeping your head and feet inside the camera view';
     }
-    if (tilt && tilt.pitchDeg < PITCH_TOLERANCE_DEG) {
+    if (tilt && Math.abs(tilt.pitchDeg) < PITCH_TOLERANCE_DEG) {
       const hips = [landmarks[JOINTS.leftHip], landmarks[JOINTS.rightHip]].filter(p => this._isReliable(p));
       if (hips.length) {
         const hipY = hips.reduce((s, p) => s + p.y, 0) / hips.length;

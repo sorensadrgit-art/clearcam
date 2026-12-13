@@ -19,7 +19,7 @@ const ORDER = ['1080p', '720p', '480p'];
 export function buildConstraintLadder({ facingMode = 'environment', resolution = '720p' } = {}) {
   let start = ORDER.indexOf(resolution);
   if (start < 0) start = ORDER.indexOf('720p');
-  const base = { facingMode: { ideal: facingMode }, frameRate: { ideal: 30, max: 60 } };
+  const base = { facingMode: { ideal: facingMode }, frameRate: { ideal: 30, max: 60 }, resizeMode: { ideal: 'none' } };
   const ladder = ORDER.slice(start).map(key => ({
     audio: false,
     video: { ...base, width: { ideal: SIZES[key].width }, height: { ideal: SIZES[key].height } },
@@ -56,6 +56,10 @@ const supports = (caps, key, value) => Array.isArray(caps?.[key]) && caps[key].i
 export function planTrackTuning(capabilities, mode = 'adaptive') {
   const caps = capabilities && typeof capabilities === 'object' ? capabilities : {};
   const plan = [];
+  // Preserve the physical field of view. Unsupported controls are simply omitted.
+  if (Number.isFinite(caps.zoom?.min) && Number.isFinite(caps.zoom?.max) && caps.zoom.min >= 0 && caps.zoom.max >= caps.zoom.min) {
+    plan.push({ control: 'zoom', constraint: { advanced: [{ zoom: caps.zoom.min }] } });
+  }
   for (const control of ['focusMode', 'exposureMode', 'whiteBalanceMode']) {
     if (supports(caps, control, 'continuous')) plan.push({ control, constraint: { advanced: [{ [control]: 'continuous' }] } });
   }

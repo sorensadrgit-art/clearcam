@@ -1,0 +1,206 @@
+"""Guided-ROM UI checks with deterministic measurement input, not camera qualification."""
+import os
+import sys
+import unittest
+from contextlib import contextmanager
+from functools import partial
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import expect, sync_playwright
+
+TESTS = Path(__file__).resolve().parent
+APP = TESTS.parent
+sys.path[:0] = [str(TESTS), str(APP)]
+from browser_launch import chromium_launch_args, chromium_sandbox_enabled
+from serve import AnatomyDevelopmentHandler
+
+
+class FixtureHandler(AnatomyDevelopmentHandler):
+    def log_message(self, format, *args):
+        pass
+
+    def end_headers(self):
+        self.send_header('Permissions-Policy', 'camera=(), microphone=()')
+        super().end_headers()
+
+
+class GuidedRomBrowser(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        server = ThreadingHTTPServer(('127.0.0.1', 0), partial(FixtureHandler, directory=str(APP)))
+        cls.addClassCleanup(server.server_close)
+        cls.origin = f'http://127.0.0.1:{server.server_port}'
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        cls.addClassCleanup(worker.join)
+        cls.addClassCleanup(server.shutdown)
+        pw = sync_playwright().start()
+        cls.addClassCleanup(pw.stop)
+        cls.browser = pw.chromium.launch(
+            executable_path=os.environ.get('KINELAB_FIXTURE_CHROME') or None,
+            chromium_sandbox=chromium_sandbox_enabled(), headless=True,
+            args=chromium_launch_args(['--disable-background-networking']),
+        )
+        cls.addClassCleanup(cls.browser.close)
+
+    @contextmanager
+    def open_app(self, width=390, height=844):
+        context = self.browser.new_context(service_workers='block', permissions=[],
+                                          viewport={'width': width, 'height': height})
+        try:
+            errors, blocked = [], []
+
+            def local_only(route):
+                if route.request.url.startswith(self.origin + '/'):
+                    route.continue_()
+                else:
+                    blocked.append(route.request.url)
+                    route.abort()
+
+            context.route('**/*', local_only)
+            page = context.new_page()
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            response = page.goto(self.origin + '/', wait_until='networkidle')
+            self.assertTrue(response and response.ok)
+            expect(page.locator('#angle-list .angle-value').first).to_be_attached()
+            yield page
+            self.assertEqual(errors, [], 'uncaught app errors')
+            self.assertEqual(blocked, [], 'unexpected outbound requests')
+        finally:
+            context.close()
+
+    def install_observation_fixture(self, page, stale_ms=10000):
+        page.evaluate('''async staleMs => {
+          const { GuidedRomController } = await import('./src/ui/guided-rom.mjs');
+          window.guidedFixture = new GuidedRomController({document, staleAfterMs: staleMs});
+          window.guidedObservation = {live:true, usable:true, exerciseId:'squat',
+            angles:{leftKnee:120}, landmarks:Array.from({length:33},()=>({x:.5,y:.5,visibility:.95,presence:.95})),
+            repCount:2, framing:{status:'optimal'}};
+          guidedFixture.update(guidedObservation);
+        }''', stale_ms)
+
+    def test_start_action_and_movement_are_discoverable_at_phone_sizes(self):
+        for width, height in ((320, 640), (390, 844), (768, 1024), (1440, 900)):
+            with self.subTest(width=width), self.open_app(width, height) as page:
+                start = page.get_by_role('button', name='Start ROM session')
+                expect(start).to_be_visible()
+                box = start.bounding_box()
+                self.assertLessEqual(box['y'] + box['height'], height, 'primary action below initial viewport')
+                expect(page.locator('#analysis-mode')).to_be_visible()
+                expect(page.locator('.advanced-controls')).not_to_have_attribute('open', '')
+                expect(page.locator('#guided-current')).to_have_text('—')
+                if width <= 900:
+                    strip = page.locator('.camera-angle-strip').bounding_box()
+                    stage = page.locator('#video-stage').bounding_box()
+                    self.assertLessEqual(strip['y'] - (stage['y'] + stage['height']), 12)
+                self.assertEqual(page.evaluate('document.documentElement.scrollWidth > innerWidth'), False)
+
+    def test_target_current_and_occlusion_states_are_readable(self):
+        with self.open_app() as page:
+            self.install_observation_fixture(page)
+            expect(page.locator('#guided-current')).to_have_text('60')
+            expect(page.locator('#guided-target')).to_have_value('')
+            target = page.get_by_label('Your practice target', exact=True)
+            target.fill('60')
+            expect(page.locator('#guided-progress-text')).to_have_text('Practice target reached')
+            expect(page.locator('#guided-progress')).to_have_attribute('aria-valuenow', '60')
+            expect(page.locator('#guided-camera-angle')).to_have_text('60°')
+            page.evaluate('guidedFixture.update({...guidedObservation, held:true, angles:{leftKnee:20}})')
+            expect(page.locator('#guided-current')).to_have_text('—')
+            expect(page.locator('#guided-status')).to_have_text('Tracking paused')
+            expect(page.locator('#guided-progress')).not_to_have_attribute('aria-valuenow', '60')
+            expect(page.locator('#guided-best')).to_have_text('60°')
+            expect(page.locator('#guided-camera-angle')).to_have_text('—')
+            expect(page.locator('#guided-cue')).to_contain_text('paused')
+
+    def test_fresh_observations_expire_without_new_camera_frames(self):
+        with self.open_app() as page:
+            self.install_observation_fixture(page, stale_ms=150)
+            expect(page.locator('#guided-current')).to_have_text('60')
+            expect(page.locator('#guided-current')).to_have_text('—', timeout=1000)
+            expect(page.locator('#guided-status')).to_have_text('Tracking paused')
+
+    def test_disclosure_controls_and_target_are_keyboard_accessible(self):
+        with self.open_app(320, 640) as page:
+            summary = page.locator('.advanced-controls > summary')
+            summary.focus()
+            page.keyboard.press('Enter')
+            expect(page.locator('#precision-mode')).to_be_visible()
+            expect(page.locator('#precision-mode')).to_have_value('maximum')
+            target = page.locator('#guided-target')
+            target.focus()
+            expect(target).to_be_focused()
+            self.assertTrue(target.evaluate("el => getComputedStyle(el).outlineStyle !== 'none'"))
+            page.keyboard.type('80')
+            expect(target).to_have_value('80')
+            page.keyboard.press('Tab')
+            expect(page.locator('#guided-side')).to_be_focused()
+            page.locator('.advanced-telemetry > summary').focus()
+            page.keyboard.press('Enter')
+            expect(page.locator('#angle-list')).to_be_visible()
+
+    def test_denied_camera_keeps_session_retryable(self):
+        with self.open_app() as page:
+            page.get_by_role('button', name='Start ROM session').click()
+            expect(page.locator('#app-message')).to_contain_text('camera', ignore_case=True)
+            expect(page.get_by_role('button', name='Start ROM session')).to_be_enabled()
+            expect(page.locator('#guided-current')).to_have_text('—')
+            expect(page.locator('#record-button')).to_be_disabled()
+
+    def test_full_app_with_synthetic_stream_and_stub_estimator(self):
+        """Exercises app wiring, not the MediaPipe model or physical-camera accuracy."""
+        with self.open_app(1440, 900) as page:
+            page.evaluate('''async () => {
+              const { MediaPipeRunner } = await import('./src/tracking/mediapipe-runner.mjs');
+              const { generateSquatSequence } = await import('./bench/synthetic-pose.mjs');
+              const sample = generateSquatSequence({reps:1,seed:3}).frames[81];
+              window.syntheticPoseMode = 'valid';
+              window.syntheticPoseCalls = 0;
+              MediaPipeRunner.prototype.initialize = async function(model) {
+                this.activeModel = model; this.activeDelegate = 'CPU'; this.isInitializing = false;
+                this.landmarker = {close(){}};
+                return {success:true,model,delegate:'CPU'};
+              };
+              MediaPipeRunner.prototype.detectForVideo = function() {
+                syntheticPoseCalls++;
+                const hide = (p,i) => ({...p,
+                  visibility: syntheticPoseMode === 'occluded' && [23,24,25,26,27,28].includes(i) ? 0 : p.visibility,
+                  presence: syntheticPoseMode === 'occluded' && [23,24,25,26,27,28].includes(i) ? 0 : p.presence});
+                return {landmarks:sample.landmarks.map(hide),worldLandmarks:sample.worldLandmarks.map(hide)};
+              };
+              const canvas = document.createElement('canvas'); canvas.width=1280; canvas.height=720;
+              const ctx=canvas.getContext('2d'); let tick=0;
+              const draw=()=>{for(let x=0;x<1280;x+=32){ctx.fillStyle=(x/32)%2?'#bebebe':'#3c3c3c';ctx.fillRect(x,0,32,720);}
+                ctx.fillStyle=++tick%2?'#808080':'#909090';ctx.fillRect(0,0,3,3);};
+              draw(); window.syntheticDrawTimer=setInterval(draw,33);
+              window.syntheticStream=canvas.captureStream(30);
+              navigator.mediaDevices.getUserMedia=async()=>syntheticStream;
+            }''')
+            page.locator('#guided-target').fill('30')
+            page.get_by_role('button', name='Start ROM session').click()
+            expect(page.locator('#stop-button')).to_be_enabled()
+            expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=10000)
+            page.wait_for_function('syntheticPoseCalls > 3')
+            self.assertNotEqual(page.locator('#guided-current').inner_text(), '—')
+            self.assertGreater(float(page.locator('#guided-current').inner_text()), 30)
+            expect(page.locator('#guided-progress-text')).to_have_text('Practice target reached')
+            expect(page.locator('#precision-mode')).to_have_value('maximum')
+            best = page.locator('#guided-best').inner_text()
+            page.evaluate("window.syntheticPoseMode='occluded'")
+            expect(page.locator('#guided-current')).to_have_text('—', timeout=2000)
+            expect(page.locator('#guided-status')).to_have_text('Tracking paused')
+            expect(page.locator('#guided-best')).to_have_text(best)
+            self.assertIsNone(page.locator('#guided-progress').get_attribute('aria-valuenow'))
+            page.evaluate("window.syntheticPoseMode='valid'")
+            expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=5000)
+            page.locator('#stop-button').click()
+            expect(page.get_by_role('button', name='Start ROM session')).to_be_enabled()
+            expect(page.locator('#guided-current')).to_have_text('—')
+            self.assertTrue(page.evaluate("syntheticStream.getTracks().every(t=>t.readyState==='ended')"))
+            page.evaluate('clearInterval(syntheticDrawTimer)')
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

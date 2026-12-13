@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#080c16" />
   <meta name="referrer" content="no-referrer" />
-  <meta name="description" content="KineLab Motion 2.0: Modular, real-time, single-camera motion intelligence, multi-exercise recognition, and movement analytics." />
-  <title>KineLab Motion 2.0 — Motion Intelligence Studio</title>
+  <meta name="description" content="KineLab guided movement: clear range-of-motion feedback, personal angle targets, and private camera sessions." />
+  <title>KineLab — Guided Movement Studio</title>
   <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="./styles.css?v=2.6" />
-  <script type="module" src="./src/app.mjs?v=2.6"></script>
+  <link rel="stylesheet" href="./styles.css?v=3.0" />
+  <script type="module" src="./src/app.mjs?v=3.0"></script>
 </head>
 <body>
   <div class="ambient ambient-a" aria-hidden="true"></div>
@@ -21,7 +21,7 @@
         <span class="brand-symbol" aria-hidden="true">
           <svg viewBox="0 0 36 36" fill="none"><path d="M8 27V9m20 18V9M8 18h20M13 9l10 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </span>
-        <span class="brand-name">KINE<span>LAB</span><small> / MOTION 2.0</small></span>
+        <span class="brand-name">KINE<span>LAB</span><small> / MOVEMENT STUDIO</small></span>
       </a>
       <nav class="module-nav" aria-label="KineLab modules">
         <a class="module-nav-item active" href="./" aria-current="page">Motion</a>
@@ -43,13 +43,30 @@
     <main>
       <section class="hero" aria-labelledby="page-heading">
         <div>
-          <p class="eyebrow"><span class="dash"></span> MOTION INTELLIGENCE 2.0 · SINGLE CAMERA</p>
-          <h1 id="page-heading">Make movement <em>visible.</em></h1>
-          <p class="subhead">One camera. 33 landmarks. Modular exercise recognition and local analytics.</p>
+          <p class="eyebrow"><span class="dash"></span> YOUR SPACE. YOUR PACE.</p>
+          <h1 id="page-heading">Move with <em>clarity.</em></h1>
+          <p class="subhead">Choose a movement. Find your position. Follow your range in real time.</p>
         </div>
         <div class="hero-index" aria-hidden="true">
-          <span class="index-number">2.0</span><span>LOCAL STUDIO</span>
+          <span class="release-marker"></span><span>ENHANCED PREVIEW<br/><small>Private, on-device sessions</small></span>
         </div>
+      </section>
+
+      <section class="session-setup" aria-label="Three steps to your movement session">
+            <label class="input-field movement-field">
+              <span><b class="step-number">01</b> Choose your movement</span>
+              <select id="analysis-mode">
+                <option value="squat">Squat · knee bend</option>
+                <option value="sit_to_stand">Sit-to-Stand</option>
+                <option value="lunge">Lunge</option>
+                <option value="shoulder_abduction">Arm raise · to the side</option>
+              <option value="shoulder_flexion">Arm raise · forward</option>
+                <option value="single_leg_balance">Single-Leg Balance</option>
+                <option value="free">Free movement · choose a joint</option>
+              </select>
+            </label>
+        <div class="setup-step" id="guide-step-position"><span><b class="step-number">02</b> Find your position</span><p id="guided-setup">Turn side-on. Keep your hip, knee and ankle in view.</p></div>
+        <div class="setup-step" id="guide-step-move"><span><b class="step-number">03</b> Follow your range</span><p>Move at your own pace. Your live angle appears beside the camera.</p></div>
       </section>
 
       <section class="workspace" aria-label="Single-camera movement studio">
@@ -58,13 +75,24 @@
           <div class="panel-heading">
             <div class="heading-with-icon">
               <span class="panel-icon" aria-hidden="true">◈</span>
-              <h2>Live canvas</h2>
-              <span class="subtle-text">/ Camera 01</span>
+              <h2>Your camera</h2>
+              <span class="subtle-text">Full view</span>
             </div>
             <div class="heading-actions">
               <span id="recording-indicator" class="rec-pill" hidden><span class="rec-pulse"></span>REC <span id="rec-timer">00:00</span></span>
               <span class="capture-label" id="capture-label"><span class="status-dot"></span><span>OFFLINE</span></span>
             </div>
+          </div>
+
+          <!-- Stage Controls -->
+          <div class="stage-controls">
+            <div class="action-buttons">
+              <button type="button" id="start-button" class="btn btn-primary"><span class="button-mark" aria-hidden="true">◉</span> Start ROM session</button>
+              <button type="button" id="stop-button" class="btn btn-secondary" disabled>Stop</button>
+              <button type="button" id="switch-button" class="btn btn-ghost" disabled>⇄ <span>Flip</span></button>
+              <button type="button" id="record-button" class="btn btn-record" disabled><span class="rec-dot">●</span> <span>Record session</span></button>
+            </div>
+            <div class="tiny-status" id="tracking-pill"><span class="tiny-dot"></span>Waiting for camera</div>
           </div>
 
           <div class="stage" id="video-stage">
@@ -79,21 +107,13 @@
               <div class="empty-visual" aria-hidden="true">
                 <svg viewBox="0 0 200 200" fill="none"><circle cx="100" cy="100" r="74" stroke="currentColor" stroke-dasharray="2 9" opacity=".4"/><circle cx="100" cy="100" r="51" stroke="currentColor" opacity=".2"/><path d="M81 71a19 19 0 1 1 38 0 19 19 0 0 1-38 0zm19 21v39m0-23-27 17m27-17 27 17m-27 6-18 32m18-32 18 32" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><circle cx="100" cy="100" r="3" fill="currentColor"/></svg>
               </div>
-              <p class="empty-title">Your movement canvas awaits.</p>
-              <p class="empty-caption">Start your camera to visualize live skeletal tracking.<br/>Processed privately in this browser. Nothing uploaded.</p>
-              <span class="helper-hint">✳ &nbsp; Position camera at hip height and keep full body visible</span>
+              <p class="empty-title">A little space. A clearer view.</p>
+              <p class="empty-caption">Start your session to see your movement.<br/>Camera frames stay in this browser.</p>
+              <span class="helper-hint">Keep the moving joint and its connected segments visible</span>
             </div>
 
             <!-- In-Canvas HUD -->
             <div class="hud hud-top-left"><span class="hud-led"></span><span id="hud-state">STANDBY</span></div>
-            <div class="hud hud-top-right">
-              <span id="inference-fps">--</span> FPS <span class="hud-sep">/</span>
-              <span id="model-name">HEAVY</span> <span class="hud-sep">·</span>
-              <span id="latency-display">--ms</span> <span class="hud-sep">·</span>
-              <span id="e2e-latency" title="Camera → overlay latency (p50)">--ms</span> E2E <span class="hud-sep">·</span>
-              <span id="render-fps">--</span> RENDER <span class="hud-sep">·</span>
-              <span id="dropped-frames">0</span> DROPPED
-            </div>
             <div class="hud hud-bottom-left">33 BODY LANDMARKS <span class="hud-sep">·</span> 1€ SMOOTHED <span class="hud-sep">·</span> <span id="hud-angle-mode">AUTO VIEW</span></div>
 
             <div class="frame-corner top-left" aria-hidden="true"></div>
@@ -102,35 +122,26 @@
             <div class="frame-corner bottom-right" aria-hidden="true"></div>
           </div>
 
-          <!-- Stage Controls -->
-          <div class="stage-controls">
-            <div class="action-buttons">
-              <button type="button" id="start-button" class="btn btn-primary"><span class="button-mark" aria-hidden="true">◉</span> Start camera</button>
-              <button type="button" id="stop-button" class="btn btn-secondary" disabled>Stop</button>
-              <button type="button" id="switch-button" class="btn btn-ghost" disabled>⇄ <span>Flip</span></button>
-              <button type="button" id="record-button" class="btn btn-record" disabled><span class="rec-dot">●</span> <span>Record</span></button>
-            </div>
-            <div class="tiny-status" id="tracking-pill"><span class="tiny-dot"></span>Waiting for camera</div>
+          <div class="camera-angle-strip" aria-label="Movement at a glance">
+            <div><span>Current</span><strong id="guided-camera-angle">—</strong></div><div><span>Practice target</span><strong id="guided-camera-target">Optional</strong></div><p id="guided-camera-status">Start your camera</p>
           </div>
-
+          <details class="advanced-controls">
+            <summary>Camera &amp; tracking options <span id="release-profile-badge">Maximum enhancement</span></summary>
+            <div class="diagnostic-readout">
+              <span id="inference-fps">--</span> FPS <span class="hud-sep">/</span>
+              <span id="model-name">HEAVY</span> <span class="hud-sep">·</span>
+              <span id="latency-display">--ms</span> <span class="hud-sep">·</span>
+              <span id="e2e-latency" title="Camera → overlay latency (p50)">--ms</span> E2E <span class="hud-sep">·</span>
+              <span id="render-fps">--</span> RENDER <span class="hud-sep">·</span>
+              <span id="dropped-frames">0</span> DROPPED
+            </div>
           <!-- Quick Controls Bar -->
           <div class="controls-row">
-            <label class="input-field">
-              <span>EXERCISE MODULE</span>
-              <select id="analysis-mode">
-                <option value="squat">Squat</option>
-                <option value="sit_to_stand">Sit-to-Stand</option>
-                <option value="lunge">Lunge</option>
-                <option value="shoulder_abduction">Shoulder Abduction</option>
-              <option value="shoulder_flexion">Shoulder Flexion</option>
-                <option value="single_leg_balance">Single-Leg Balance</option>
-                <option value="free">Free tracking</option>
-              </select>
-            </label>
+
             <label class="input-field">
               <span>TRACKER MODEL</span>
               <select id="model-choice">
-                <option value="auto">Auto · Full on phones, Heavy on desktop</option>
+                <option value="auto">Auto · best model the device can sustain</option>
                 <option value="heavy">High accuracy · Heavy</option>
                 <option value="full">Faster · Full</option>
                 <option value="lite">Fastest · Lite</option>
@@ -139,6 +150,7 @@
             <label class="input-field">
               <span>MEASUREMENT MODE</span>
               <select id="precision-mode" aria-describedby="precision-mode-note">
+                <option value="maximum" selected>Maximum enhancement · recommended</option>
                 <option value="adaptive">Adaptive · balanced</option>
                 <option value="precision">Precision · strictest checks</option>
                 <option value="lowLight">Low Light · tests enhancement</option>
@@ -154,8 +166,11 @@
             </label>
           </div>
 
+          </details>
+
           <div id="app-message" class="app-message" role="status" aria-live="polite">Ready. Allow camera access when prompted.</div>
 
+          <details class="quality-disclosure"><summary>Setup &amp; tracking quality</summary>
           <!-- Live measurement quality: categories and plain reasons, never an accuracy figure -->
           <section class="quality-panel" id="quality-panel" aria-labelledby="quality-title">
             <div class="quality-head">
@@ -174,10 +189,33 @@
             <p id="quality-note" class="quality-note" role="status" aria-atomic="true"></p>
             <p id="precision-mode-note" class="quality-mode-note"></p>
           </section>
+          </details>
         </div>
 
         <!-- Telemetry & Exercise Sidebar -->
-        <aside class="telemetry-panel" aria-labelledby="telemetry-title">
+        <aside class="telemetry-panel" aria-labelledby="guided-rom-title">
+          <section class="guided-rom" id="guided-rom" data-state="waiting" aria-labelledby="guided-rom-title">
+            <div class="guided-heading"><p class="side-eyebrow">YOUR RANGE, RIGHT NOW</p><span id="guided-status" class="guided-status">Ready when you are</span></div>
+            <h2 id="guided-rom-title">Knee bend</h2>
+            <div class="guided-gauge" id="guided-progress" role="progressbar" aria-label="Current movement toward your practice target" aria-valuemin="0" aria-valuemax="180" aria-valuetext="Angle unavailable. Progress paused.">
+              <svg viewBox="0 0 240 220" aria-hidden="true"><circle class="gauge-track" cx="120" cy="114" r="91" pathLength="100" stroke-dasharray="75 100" transform="rotate(135 120 114)"/><circle class="gauge-fill" id="guided-progress-fill" cx="120" cy="114" r="91" pathLength="100" stroke-dasharray="0 100" transform="rotate(135 120 114)"/><path class="gauge-target" d="M177 171l14 14"/></svg>
+              <div class="guided-reading"><span class="reading-label">CURRENT</span><strong id="guided-current">—</strong><span id="guided-unit">degrees</span></div>
+              <p id="guided-progress-text">Waiting for a clear observation</p>
+            </div>
+            <div class="guided-target-row" id="guided-target-row">
+              <label for="guided-target"><span id="guided-target-label">Your practice target</span><span class="target-input"><input id="guided-target" type="number" min="5" max="180" step="1" inputmode="decimal" placeholder="Optional" aria-describedby="guided-target-note"/><span aria-hidden="true">°</span></span></label>
+              <p id="guided-target-note">Optional. Use a comfortable target you choose or were given.</p>
+            </div>
+            <div class="guided-cue"><span aria-hidden="true">↗</span><p id="guided-cue" role="status" aria-live="polite" aria-atomic="true">Start your camera, then follow the positioning cue.</p></div>
+            <div class="guided-stats"><div><span id="guided-best-label">Best observed angle</span><strong id="guided-best">—</strong></div><div><span>Repetitions</span><strong id="guided-reps">0</strong></div></div>
+            <div class="guided-selectors">
+              <label for="guided-side">Follow <select id="guided-side"><option value="auto">Clearer side</option><option value="left">Left side</option><option value="right">Right side</option></select></label>
+              <label for="guided-joint" id="guided-joint-row" hidden>Joint <select id="guided-joint"><option value="Knee">Knee bend</option><option value="Hip">Trunk–thigh bend</option><option value="Elbow">Elbow bend</option><option value="Shoulder">Arm elevation</option></select></label>
+            </div>
+            <p class="guided-note">Camera-based estimates. Hidden joints pause the angle and target progress.</p>
+          </section>
+          <details class="advanced-telemetry">
+            <summary>All joint angles &amp; session details</summary>
           <div class="telemetry-heading">
             <div>
               <p class="side-eyebrow">LIVE TELEMETRY</p>
@@ -246,6 +284,7 @@
               <!-- Rendered dynamically -->
             </div>
           </section>
+          </details>
         </aside>
       </section>
 

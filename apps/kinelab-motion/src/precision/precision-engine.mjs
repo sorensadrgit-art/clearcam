@@ -6,7 +6,7 @@
 import { resolvePrecisionProfile, PRECISION_MODES } from './precision-modes.mjs';
 import { LandmarkValidator, CORE_LANDMARKS, UPPER_CORE_LANDMARKS } from './landmark-validity.mjs';
 import { MeasurementGate, GATE_REASON_TEXT } from './measurement-gate.mjs';
-import { EnhancementTrial } from './image-enhance.mjs';
+import { EnhancementTrial, RESPONSIVE_ENHANCEMENT_ARMS } from './image-enhance.mjs';
 
 const RECENT_FRAMES = 90; // ~3 s at 30 fps: long enough to be stable, short enough to follow a fix
 const RETRIAL_LUMA_CHANGE = 30; // 0-255; lighting changed enough that the earlier trial no longer applies
@@ -14,6 +14,15 @@ const RETRIAL_LUMA_CHANGE = 30; // 0-255; lighting changed enough that the earli
 // identical input, so the trial uses longer windows than its default and only treats a large
 // increase as "more jitter". Confidence and valid-landmark counts are the primary evidence.
 const TRIAL_OPTIONS = Object.freeze({ framesPerArm: 45, maxJitterIncrease: 0.3 });
+const RESPONSIVE_TRIAL_OPTIONS = Object.freeze({
+  arms: RESPONSIVE_ENHANCEMENT_ARMS, framesPerArm: 8, minConfidenceGain: 0.025,
+  maxJitterIncrease: 0.4, maxLatencyCostMs: 12, allowRecovery: true,
+});
+const illuminationMeter = q => Number.isFinite(q?.subjectLuma) ? q.subjectLuma : q?.meanLuma;
+const needsLightingHelp = q => Number.isFinite(illuminationMeter(q)) && (
+  illuminationMeter(q) < 85 || illuminationMeter(q) > 190 ||
+  (Number.isFinite(q?.contrast) && q.contrast < 24) || q?.backlightRatio > 2.5
+);
 
 const LEVEL_TEXT = Object.freeze({
   waiting: 'Waiting for a person',
@@ -62,6 +71,7 @@ export class PrecisionEngine {
     this.gate.reset();
     this.validity = null;
     this.imageQuality = null;
+    this.toneQuality = null;
     this.recent = [];
     this.lastReasons = [];
     this.lost = true;
@@ -72,6 +82,8 @@ export class PrecisionEngine {
     this.trial = null;
     this.trialLuma = null; // brightness the running or finished comparison was made in
     this.history = [];
+    this.trialFinishedAt = null;
+    this.scoredKey = null;
   }
 
   /** The model or camera changed: an enhancement comparison made before no longer applies. */
@@ -81,13 +93,41 @@ export class PrecisionEngine {
 
   noteImageQuality(quality) {
     this.imageQuality = quality ?? null;
-    const luma = quality?.meanLuma;
+    const previous = this.toneQuality;
+    const smooth = (current, last) => {
+      if (!Number.isFinite(current)) return null;
+      if (!Number.isFinite(last)) return current;
+      const amount = Math.abs(current - last) > 25 ? 0.65 : 0.3;
+      return last + amount * (current - last);
+    };
+    this.toneQuality = quality ? { ...quality,
+      meanLuma: smooth(quality.meanLuma, previous?.meanLuma),
+      subjectLuma: smooth(quality.subjectLuma, previous?.subjectLuma),
+    } : null;
+    const responsive = this.profile.responsiveLighting;
+    const luma = responsive ? illuminationMeter(quality) : quality?.meanLuma;
+    // Stop processing pixels immediately when the lighting no longer needs help.
+    if (responsive && !needsLightingHelp(quality)) {
+      this.#resetTrial();
+      return;
+    }
     // The light changed: what helped (or did not) before proves nothing now, and arms of a
     // running comparison measured in different light cannot be compared with each other.
     if (this.trial && Number.isFinite(luma) && Number.isFinite(this.trialLuma) &&
-        Math.abs(luma - this.trialLuma) > RETRIAL_LUMA_CHANGE) {
+        Math.abs(luma - this.trialLuma) > (responsive ? 18 : RETRIAL_LUMA_CHANGE)) {
       this.#resetTrial();
     }
+    // Acquisition in a dark scene must not depend on already having a detected pose.
+    // Eight baseline frames are still collected; no valid pose means no measurement.
+    if (responsive && !this.trial && needsLightingHelp(quality)) this.#startResponsiveTrial();
+  }
+
+  #startResponsiveTrial() {
+    this.trial = new EnhancementTrial(RESPONSIVE_TRIAL_OPTIONS);
+    this.trialLuma = illuminationMeter(this.imageQuality);
+    this.history = [];
+    this.scoredKey = null;
+    this.trialFinishedAt = null;
   }
 
   /** Enhancement to apply to the NEXT inference frame. Always 'none' outside Low Light mode. */
@@ -111,11 +151,18 @@ export class PrecisionEngine {
     const armUsed = this.enhancementArm;
     const validity = this.validator.update(raw, timeMs, threshold, aspect);
     this.validity = validity;
-    if (this.profile.enhancement) this.#feedTrial(raw, validity, latencyMs, armUsed);
+    if (this.profile.enhancement) this.#feedTrial(raw, validity, latencyMs, armUsed, timeMs);
     return validity;
   }
 
-  #feedTrial(raw, validity, latencyMs, armUsed) {
+  #feedTrial(raw, validity, latencyMs, armUsed, timeMs) {
+    if (this.profile.responsiveLighting) {
+      if (!needsLightingHelp(this.imageQuality)) return;
+      if (!this.trial || (this.trial.done && this.trialFinishedAt !== null && timeMs - this.trialFinishedAt >= 5000)) {
+        this.#startResponsiveTrial();
+        return;
+      }
+    }
     if (!this.trial) {
       // An empty room says nothing about tracking; start once someone is in view.
       // Gamma is chosen from the unprocessed frame's brightness, so wait for a sample of it.
@@ -149,7 +196,10 @@ export class PrecisionEngine {
       meanConfidence: validity.coreMeanConfidence, validFraction: validity.coreValidFraction, jitterPx: jitter, latencyMs,
     });
     if (this.trial.currentArm !== armUsed) this.history = []; // next arm: do not difference across arms
-    if (this.trial.done) this.trialLuma = this.imageQuality?.meanLuma ?? this.trialLuma;
+    if (this.trial.done) {
+      this.trialLuma = (this.profile.responsiveLighting ? illuminationMeter(this.imageQuality) : this.imageQuality?.meanLuma) ?? this.trialLuma;
+      this.trialFinishedAt = timeMs;
+    }
   }
 
   /**
