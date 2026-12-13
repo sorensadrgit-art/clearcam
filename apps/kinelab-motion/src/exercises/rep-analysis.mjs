@@ -153,6 +153,38 @@ export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampM
 const round1 = v => Math.round(v * 10) / 10;
 
 /**
+ * Estimate an explicitly marked rest-to-depth span in synchronized lunge footage.
+ * Both cameras supply [rest, depth] using the same aligned frame IDs and
+ * computeFrameAngles output with source metadata and the corresponding view.
+ * This is a projected or monocular estimate, not a calibrated stereo result.
+ */
+export function pairedLungeSpan(front, sideView, side) {
+  if (!['left', 'right'].includes(side) ||
+      ![front, sideView].every(pair => Array.isArray(pair) && pair.length === 2)) return null;
+  for (const i of [0, 1]) {
+    const id = front[i]?.frame;
+    if (!Number.isSafeInteger(id) || id < 0 || id !== sideView[i]?.frame) return null;
+  }
+  if (front[0].frame >= front[1].frame) return null;
+  const key = side + 'Knee';
+  const usable = (sample, source) => {
+    const angle = sample.angles?.[key];
+    return !sample.rejected && sample.sources?.[key] === source &&
+      Number.isFinite(angle) && angle >= 0 && angle <= 180;
+  };
+  const sagittal = sideView.every(s => usable(s, '2d') && s.view?.sagittal2DWeight === 1);
+  if (!sagittal && !front.every(s => usable(s, '3d'))) return null;
+  const [start, depth] = sagittal ? sideView : front;
+  const span = start.angles[key] - depth.angles[key];
+  if (span < 0) return null;
+  return {
+    romDeg: round1(span),
+    source: sagittal ? 'side-2d' : 'front-3d',
+    quality: sagittal ? 'projected' : 'low-confidence',
+  };
+}
+
+/**
  * Summarizes one repetition from its samples (in time order, rest to rest).
  * @returns {Object|null}
  */
@@ -473,8 +505,10 @@ function stabilizeLunge(samples, gate) {
         // mutually consistent observations on the opposite side of a spike.
         const rest = first.status === 'standing-ready';
         if ((rest ? median - lo : hi - median) > REST_TOLERANCE_DEG) continue;
-        const angle = rest ? Math.min(samples[i].angle, median) : Math.max(samples[i].angle, median);
-        result[i] = { ...samples[i], angle };
+        // Limit outliers only. Replacing every local turn with a median
+        // clips normal extension and shifts the time of maximum flexion.
+        const excursion = rest ? samples[i].angle - median : median - samples[i].angle;
+        if (excursion > REST_TOLERANCE_DEG / 2) result[i] = { ...samples[i], angle: median };
       }
     }
     start = end;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeReps } from '../src/exercises/rep-analysis.mjs';
+import { analyzeReps, pairedLungeSpan } from '../src/exercises/rep-analysis.mjs';
 import { computeFrameAngles } from '../src/biomechanics/frame-angles.mjs';
 
 function summarize(rest, depth, side) {
@@ -79,4 +79,47 @@ test('rapid approach to depth does not erase the observed turn', () => {
 
 test('short holds skip the five-frame estimator', () => {
   assert.equal(summarize([170,170,170], [66,58,63,68], 'left').extremeAngle, 58);
+});
+
+test('walking lunge keeps a supported extension and the observed depth timestamp', () => {
+  const rep = summarize(
+    [165.17,167.65,167.21,168.17,170.24,167.7,165.76,156.96],
+    [60.64,60.52,60.46,60.42,60.52,60.75,61.26], 'left');
+  assert.equal(rep.startAngle, 170.2);
+  assert.equal(rep.extremeAngle, 60.4);
+  assert.equal(rep.extremeMs, 480);
+  assert.equal(rep.romDeg, 109.8);
+});
+
+test('small supported turns survive lower-rate sampling on either side', () => {
+  for (const side of ['left','right']) {
+    const rep = summarize([162,163.66,164.19,161,160], [64,61.6,61.3,61.6,62], side);
+    assert.equal(rep.romDeg, 102.9);
+  }
+});
+
+function endpoint(frame, angle, source = '2d') {
+  return { frame, angles: {rightKnee:angle}, sources:{rightKnee:source},
+    view:{sagittal2DWeight: source === '2d' ? 1 : 0} };
+}
+const front = [endpoint(1,164.57,'3d'), endpoint(8,107.32,'3d')];
+const sideView = [endpoint(1,173.26), endpoint(8,84.4)];
+
+test('paired lunge endpoints prefer a complete sagittal projection', () => {
+  assert.deepEqual(pairedLungeSpan(front, sideView, 'right'), { romDeg:88.9, source:'side-2d', quality:'projected' });
+});
+
+test('occluded rest uses a complete frontal 3D pair without mixing cameras', () => {
+  for (const start of [endpoint(1,null), {...sideView[0],rejected:true},
+    {...sideView[0],view:{sagittal2DWeight:.3}}]) {
+    assert.deepEqual(pairedLungeSpan(front, [start,sideView[1]], 'right'),
+      { romDeg:57.3, source:'front-3d', quality:'low-confidence' });
+  }
+});
+
+test('paired endpoints reject mismatched frames, limbs and reversed motion', () => {
+  assert.equal(pairedLungeSpan(front, [sideView[0],endpoint(9,84)], 'right'), null);
+  assert.equal(pairedLungeSpan(front, sideView, 'left'), null);
+  assert.equal(pairedLungeSpan(front, [endpoint(1,80), endpoint(8,170)], 'right'), null);
+  assert.equal(pairedLungeSpan(front, [...sideView].reverse(), 'right'), null);
 });
