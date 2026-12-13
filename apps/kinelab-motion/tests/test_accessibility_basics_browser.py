@@ -79,6 +79,27 @@ class AccessibilityBasicsBrowser(unittest.TestCase):
         finally:
             context.close()
 
+    def test_home_label_and_caption_contrast(self):
+        for width in (390, 1366):
+            with self.subTest(width=width), self.open_app(width, 844) as page:
+                brand = page.locator('.brand')
+                label = ' '.join(brand.inner_text().lower().split())
+                with self.subTest(check='link name'):
+                    self.assertIn(label, brand.get_attribute('aria-label').lower())
+                ratio = page.locator('.heading-with-icon > .subtle-text').evaluate("""
+                    el => {
+                      function luminance(rgb) {
+                        const channels = rgb.match(/[0-9.]+/g).slice(0, 3).map(v => v / 255)
+                          .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+                        return channels.reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+                      }
+                      const fg = luminance(getComputedStyle(el).color);
+                      const bg = luminance('rgb(15, 21, 34)');
+                      return (fg + 0.05) / (bg + 0.05);
+                    }
+                """)
+                self.assertGreaterEqual(ratio, 4.5)
+
     def tab_to(self, page, target, *, backwards=False):
         for _ in range(40):
             if target.evaluate('el => el === document.activeElement'):
