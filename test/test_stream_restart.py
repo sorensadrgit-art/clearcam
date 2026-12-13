@@ -15,6 +15,8 @@ Run: python test/test_stream_restart.py
 import ast
 import os
 import sys
+import unittest
+from unittest import TestCase
 import tempfile
 import threading
 import time
@@ -38,12 +40,35 @@ class StubSubprocess:
     is_reader = k.get("stdout") is StubSubprocess.PIPE
     proc = FakeProc(rc=None if is_reader else self.rc, raise_on_wait=self.raise_on_wait,
                     role="reader" if is_reader else "writer")
-    if not is_reader and self.ready == "now": self.playlist.write_text("#EXTM3U\n#EXTINF:2,\ns0.m4s\n")
+    if not is_reader and self.ready == "now": self.write_playlist()
     elif not is_reader and self.ready == "delayed":
-      threading.Timer(self.writer_delay,
-                      lambda: self.playlist.write_text("#EXTM3U\n#EXTINF:2,\ns1.m4s\n")).start()
+      threading.Timer(self.writer_delay, self.write_playlist).start()
+    elif not is_reader and self.ready in ("same-tick-size", "same-tick-inode"):
+      self.write_playlist(mode=self.ready)
     self.calls.append(proc)
     return proc
+
+  def write_playlist(self, mode="append-rename"):
+    """Land the playlist the way ffmpeg does, because the freshness rule watches for those effects.
+
+    -hls_flags append_list keeps the existing entries and adds new ones, so a muxed segment grows
+    the file; -hls_flags temp_file writes a temporary file and renames it over the target, so the
+    inode changes. "same-tick-size" and "same-tick-inode" keep the timestamp pinned to whatever it
+    was, which is what a coarse clock does to a writer that muxes within the same tick: the test
+    then has to pass on size or inode alone.
+    """
+    pl, body = self.playlist, "#EXTM3U\n#EXTINF:2,\ns%d.m4s\n" % len(self.calls)
+    before = pl.stat() if pl.exists() else None
+    if mode == "same-tick-inode" and before is not None:
+      tmp = pl.with_name(pl.name + ".tmp3")          # ffmpeg names it stream.m3u8.tmp3
+      tmp.write_text(pl.read_text())
+      os.utime(tmp, ns=(before.st_atime_ns, before.st_mtime_ns))
+      os.replace(tmp, pl)                            # same bytes, same timestamp, new inode
+      return
+    with pl.open("a" if mode != "plain" else "w") as fh:
+      fh.write(body)
+    if mode == "same-tick-size" and before is not None:
+      os.utime(pl, ns=(before.st_atime_ns, before.st_mtime_ns))  # growth without a clock signal
 
 
 def build(tmp, cam, ready="never", rc=None, writer_delay=0.0, raise_on_wait=None, old_procs=False,
@@ -71,177 +96,232 @@ def build(tmp, cam, ready="never", rc=None, writer_delay=0.0, raise_on_wait=None
 def roles(stub): return [p.role for p in stub.calls]
 
 
-def test_stale_same_day_playlist_is_not_accepted():
-  """The bug this path exists for: an old non-empty playlist is not proof of a live stream."""
-  with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
-    tmp = Path(td)
-    stream_dir = tmp / "data" / "cameras" / "cam" / "streams" / "2026-12-12"
-    stream_dir.mkdir(parents=True)
-    pl = stream_dir / "stream.m3u8"
-    pl.write_text("#EXTM3U\n#EXTINF:2,\nold.m4s\n")
-    old = time.time() - 3600
-    os.utime(pl, (old, old))
-    vc, stub, pl, printed = build(tmp, "cam", ready="delayed", writer_delay=1.0)
-    t0 = time.time(); vc._open_ffmpeg("cam"); waited = time.time() - t0
-    out = printed.getvalue()
-    assert waited >= 0.9, f"accepted a stale playlist after only {waited:.2f}s"
-    assert roles(stub) == ["writer", "reader"], roles(stub)
-    assert "not ready" not in out, out
+# The repository's CI discovers unittest suites, so these cases are TestCase methods rather than
+# plain functions; `python test/test_stream_restart.py` runs them directly either way.
+class StreamRestartTests(TestCase):
+    def test_stale_same_day_playlist_is_not_accepted(self):
+      """The bug this path exists for: an old non-empty playlist is not proof of a live stream."""
+      with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
+        tmp = Path(td)
+        stream_dir = tmp / "data" / "cameras" / "cam" / "streams" / "2026-12-12"
+        stream_dir.mkdir(parents=True)
+        pl = stream_dir / "stream.m3u8"
+        pl.write_text("#EXTM3U\n#EXTINF:2,\nold.m4s\n")
+        old = time.time() - 3600
+        os.utime(pl, (old, old))
+        vc, stub, pl, printed = build(tmp, "cam", ready="delayed", writer_delay=1.0)
+        t0 = time.time(); vc._open_ffmpeg("cam"); waited = time.time() - t0
+        out = printed.getvalue()
+        assert waited >= 0.9, f"accepted a stale playlist after only {waited:.2f}s"
+        assert roles(stub) == ["writer", "reader"], roles(stub)
+        assert "not ready" not in out, out
 
 
-def test_first_segment_written_at_restart_instant_is_accepted():
-  """ext4 can stamp mtime ~1-2ms behind time.time(); a wall-clock-only rule stalls 60s here."""
-  with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
-    vc, stub, pl, printed = build(Path(td), "cam", ready="now")
-    t0 = time.time(); vc._open_ffmpeg("cam"); elapsed = time.time() - t0
-    out = printed.getvalue()
-    assert elapsed < 3.0, f"waited {elapsed:.1f}s for a segment written immediately"
-    assert "not ready" not in out, out
+
+    def test_first_segment_written_at_restart_instant_is_accepted(self):
+      """ext4 can stamp mtime ~1-2ms behind time.time(); a wall-clock-only rule stalls 60s here."""
+      with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
+        vc, stub, pl, printed = build(Path(td), "cam", ready="now")
+        t0 = time.time(); vc._open_ffmpeg("cam"); elapsed = time.time() - t0
+        out = printed.getvalue()
+        assert elapsed < 3.0, f"waited {elapsed:.1f}s for a segment written immediately"
+        assert "not ready" not in out, out
 
 
-def test_dead_writer_stops_the_wait_early():
-  with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
-    vc, stub, pl, printed = build(Path(td), "cam", ready="never", rc=1)
-    t0 = time.time(); vc._open_ffmpeg("cam"); elapsed = time.time() - t0
-    out = printed.getvalue()
-    assert elapsed < 3.0, f"waited {elapsed:.1f}s on an exited writer"
-    assert "HLS writer exited (rc=1)" in out, out
+
+    def test_dead_writer_stops_the_wait_early(self):
+      with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
+        vc, stub, pl, printed = build(Path(td), "cam", ready="never", rc=1)
+        t0 = time.time(); vc._open_ffmpeg("cam"); elapsed = time.time() - t0
+        out = printed.getvalue()
+        assert elapsed < 3.0, f"waited {elapsed:.1f}s on an exited writer"
+        assert "HLS writer exited (rc=1)" in out, out
 
 
-def test_wait_budget_is_honoured_and_logged():
-  """The main loop passes a short budget so one dead camera cannot stall every other camera."""
-  with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
-    vc, stub, pl, printed = build(Path(td), "cam", ready="never")
-    t0 = time.time(); vc._open_ffmpeg("cam", 1); elapsed = time.time() - t0
-    out = printed.getvalue()
-    assert 0.9 <= elapsed < 4.0, f"budget of 1s took {elapsed:.2f}s"
-    assert "no segment muxed within 1s" in out, out
-    assert roles(stub) == ["writer", "reader"], "the reader must still start"
+
+    def test_wait_budget_is_honoured_and_logged(self):
+      """The main loop passes a short budget so one dead camera cannot stall every other camera."""
+      with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
+        vc, stub, pl, printed = build(Path(td), "cam", ready="never")
+        t0 = time.time(); vc._open_ffmpeg("cam", 1); elapsed = time.time() - t0
+        out = printed.getvalue()
+        assert 0.9 <= elapsed < 4.0, f"budget of 1s took {elapsed:.2f}s"
+        assert "no segment muxed within 1s" in out, out
+        assert roles(stub) == ["writer", "reader"], "the reader must still start"
 
 
-def test_reader_spawn_failure_does_not_orphan_the_writer():
-  with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
-    vc, stub, pl, printed = build(Path(td), "cam", ready="now", reader_raises=True)
-    err = None
-    try: vc._open_ffmpeg("cam")
-    except BaseException as e: err = e  # noqa: BLE001 - the caller must still see this
-    assert isinstance(err, FileNotFoundError), err
-    writer = [p for p in stub.calls if p.role == "writer"][0]
-    assert writer.terminated == 1, "orphaned writer: it would append to the playlist forever"
+
+    def test_reader_spawn_failure_does_not_orphan_the_writer(self):
+      with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
+        vc, stub, pl, printed = build(Path(td), "cam", ready="now", reader_raises=True)
+        err = None
+        try: vc._open_ffmpeg("cam")
+        except BaseException as e: err = e  # noqa: BLE001 - the caller must still see this
+        assert isinstance(err, FileNotFoundError), err
+        writer = [p for p in stub.calls if p.role == "writer"][0]
+        assert writer.terminated == 1, "orphaned writer: it would append to the playlist forever"
 
 
-def test_old_writer_is_reaped_and_a_stuck_reap_is_reported():
-  with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
-    vc, stub, pl, printed = build(Path(td), "cam", ready="now", old_procs=True,
-                                  raise_on_wait=StubSubprocess.TimeoutExpired)
-    # Capture the previous writer before the restart: _open_ffmpeg publishes its own pair, so the
-    # dict no longer holds this one afterwards.
-    old = vc.hls_proc["cam"]
-    vc._open_ffmpeg("cam")
-    assert old.waits == [5] and old.killed == 1, (old.waits, old.killed)
-    assert "still running after 5s" in printed.getvalue(), printed.getvalue()
+
+    def test_old_writer_is_reaped_and_a_stuck_reap_is_reported(self):
+      with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
+        vc, stub, pl, printed = build(Path(td), "cam", ready="now", old_procs=True,
+                                      raise_on_wait=StubSubprocess.TimeoutExpired)
+        # Capture the previous writer before the restart: _open_ffmpeg publishes its own pair, so the
+        # dict no longer holds this one afterwards.
+        old = vc.hls_proc["cam"]
+        vc._open_ffmpeg("cam")
+        assert old.waits == [5] and old.killed == 1, (old.waits, old.killed)
+        assert "still running after 5s" in printed.getvalue(), printed.getvalue()
 
 
-def test_restarts_of_one_camera_serialise():
-  """No two entry points may be inside kill -> wait -> publish for the same camera at once."""
-  with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
-    vc, stub, pl, printed = build(Path(td), "cam", ready="now")
-    spans, guard = [], threading.Lock()
-    def timed(cam_name):
-      t0 = time.time(); time.sleep(0.4)
-      with guard: spans.append((t0, time.time()))
-      return pl.parent
-    vc._get_new_stream_dir = timed
-    threads = [threading.Thread(target=vc._open_ffmpeg, args=("cam", 0)) for _ in range(3)]
-    [t.start() for t in threads]; [t.join() for t in threads]
-    assert len(spans) == 3, spans
-    s = sorted(spans)
-    assert all(a[1] <= b[0] for a, b in zip(s, s[1:])), f"overlapping restarts: {s}"
+
+    def test_restarts_of_one_camera_serialise(self):
+      """No two entry points may be inside kill -> wait -> publish for the same camera at once."""
+      with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
+        vc, stub, pl, printed = build(Path(td), "cam", ready="now")
+        spans, guard = [], threading.Lock()
+        def timed(cam_name):
+          t0 = time.time(); time.sleep(0.4)
+          with guard: spans.append((t0, time.time()))
+          return pl.parent
+        vc._get_new_stream_dir = timed
+        threads = [threading.Thread(target=vc._open_ffmpeg, args=("cam", 0)) for _ in range(3)]
+        [t.start() for t in threads]; [t.join() for t in threads]
+        assert len(spans) == 3, spans
+        s = sorted(spans)
+        assert all(a[1] <= b[0] for a, b in zip(s, s[1:])), f"overlapping restarts: {s}"
 
 
-def test_another_camera_is_not_queued_behind_a_restart():
-  with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
-    tmp = Path(td)
-    slow, s1, pl1, p1 = build(tmp, "slow", ready="now")
-    fast, s2, pl2, p2 = build(tmp, "fast", ready="now")
-    slow._get_new_stream_dir = lambda c: (time.sleep(1.0), pl1.parent)[1]
-    th = threading.Thread(target=slow._open_ffmpeg, args=("slow", 0)); th.start()
-    time.sleep(0.2)
-    t0 = time.time(); fast._open_ffmpeg("fast"); waited = time.time() - t0
-    th.join()
-    assert waited < 1.0, f"second camera queued {waited:.2f}s behind the first"
+
+    def test_another_camera_is_not_queued_behind_a_restart(self):
+      with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
+        tmp = Path(td)
+        slow, s1, pl1, p1 = build(tmp, "slow", ready="now")
+        fast, s2, pl2, p2 = build(tmp, "fast", ready="now")
+        slow._get_new_stream_dir = lambda c: (time.sleep(1.0), pl1.parent)[1]
+        th = threading.Thread(target=slow._open_ffmpeg, args=("slow", 0)); th.start()
+        time.sleep(0.2)
+        t0 = time.time(); fast._open_ffmpeg("fast"); waited = time.time() - t0
+        th.join()
+        assert waited < 1.0, f"second camera queued {waited:.2f}s behind the first"
 
 
-def test_main_loop_paths_use_the_hand_off():
-  """The stall is a call-site property: the camera loop and process_frame must not wait inline.
 
-  frame_loop (its own thread per camera) and schedule_daily_restart (daemon thread) keep the
-  synchronous full-budget call; init_cam waits but with the short budget.
-  """
-  text = SOURCE.read_text()
-  assert text.count("self._restart_async(cam_name)") == 2, "source change and live-link change"
-  assert text.count("= self._open_ffmpeg(cam_name)") == 1, "only frame_loop waits on the full budget"
-  assert "_open_ffmpeg(cam_name, MAIN_LOOP_FRESH_WAIT)" in text, "init_cam must use the short budget"
+    def test_main_loop_paths_use_the_hand_off(self):
+      """The stall is a call-site property: the camera loop and process_frame must not wait inline.
 
-
-def test_main_loop_hand_off_never_blocks_the_caller():
-  """_restart_async is what the camera loop and process_frame call; the worker publishes instead."""
-  with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
-    vc, stub, pl, printed = build(Path(td), "cam", ready="now")
-    lock = vc.ffmpeg_lock.setdefault("cam", threading.RLock())
-    lock.acquire()
-    try:
-      t0 = time.time(); vc._restart_async("cam", 0); returned = time.time() - t0
-      time.sleep(0.3)
-      assert returned < 0.2, f"caller blocked {returned:.2f}s"
-      assert stub.calls == [], "worker ran while the lock was held"
-    finally:
-      lock.release()
-    end = time.time() + 5
-    while time.time() < end and len(stub.calls) < 2: time.sleep(0.05)
-    assert roles(stub) == ["writer", "reader"], roles(stub)
-    assert isinstance(vc.proc.get("cam"), FakeProc), "worker never published the new reader"
+      frame_loop (its own thread per camera) and schedule_daily_restart (daemon thread) keep the
+      synchronous full-budget call; init_cam waits but with the short budget.
+      """
+      text = SOURCE.read_text()
+      assert text.count("self._restart_async(cam_name)") == 2, "source change and live-link change"
+      assert text.count("= self._open_ffmpeg(cam_name)") == 1, "only frame_loop waits on the full budget"
+      assert "_open_ffmpeg(cam_name, MAIN_LOOP_FRESH_WAIT)" in text, "init_cam must use the short budget"
 
 
-def test_nothing_bypasses_the_locked_wrapper():
-  """Only _open_ffmpeg may call _restart_stream; every other entry point would skip the per-camera lock."""
-  tree = ast.parse(SOURCE.read_text())
-  spans = {n.name: (n.lineno, n.end_lineno) for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
-  lo, hi = spans["_open_ffmpeg"]
-  outside = [n.lineno for n in ast.walk(tree)
-             if isinstance(n, ast.Call) and getattr(n.func, "attr", None) == "_restart_stream"
-             and not lo <= n.lineno <= hi]
-  assert not outside, f"_restart_stream called directly outside the lock at lines {outside}"
+
+    def test_main_loop_hand_off_never_blocks_the_caller(self):
+      """_restart_async is what the camera loop and process_frame call; the worker publishes instead."""
+      with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
+        vc, stub, pl, printed = build(Path(td), "cam", ready="now")
+        lock = vc.ffmpeg_lock.setdefault("cam", threading.RLock())
+        lock.acquire()
+        try:
+          t0 = time.time(); vc._restart_async("cam", 0); returned = time.time() - t0
+          time.sleep(0.3)
+          assert returned < 0.2, f"caller blocked {returned:.2f}s"
+          assert stub.calls == [], "worker ran while the lock was held"
+        finally:
+          lock.release()
+        end = time.time() + 5
+        while time.time() < end and len(stub.calls) < 2: time.sleep(0.05)
+        assert roles(stub) == ["writer", "reader"], roles(stub)
+        assert isinstance(vc.proc.get("cam"), FakeProc), "worker never published the new reader"
 
 
-def test_the_restart_publishes_before_it_releases_the_lock():
-  """A slow caller must not be able to hide a live pair from the next restart.
 
-  _open_ffmpeg returns the pair and every call site assigns it, but if that assignment is what makes
-  the pair visible, the next queued restart can enter while the dicts are still empty: it kills
-  nothing, and the previous writer appends to the day's playlist forever. So the publish happens
-  inside the lock, and the caller's assignment is a redundant write of the same objects.
-  """
-  with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
-    vc, stub, pl, printed = build(Path(td), "cam", ready="now")
-    hls, proc = vc._open_ffmpeg("cam")
-    assert roles(stub) == ["writer", "reader"], roles(stub)
-    assert vc.hls_proc.get("cam") is hls and vc.proc.get("cam") is proc, \
-        "the pair is not published by the time the lock is free"
-    del stub.calls[:]
-    vc._open_ffmpeg("cam")
-    assert hls.killed == 1 and proc.killed == 1, (hls.killed, proc.killed)
-    assert hls.waits == [5], f"the reap was not bounded and logged: {hls.waits}"
+    def test_nothing_bypasses_the_locked_wrapper(self):
+      """Only _open_ffmpeg may call _restart_stream; every other entry point would skip the per-camera lock."""
+      tree = ast.parse(SOURCE.read_text())
+      spans = {n.name: (n.lineno, n.end_lineno) for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+      lo, hi = spans["_open_ffmpeg"]
+      outside = [n.lineno for n in ast.walk(tree)
+                 if isinstance(n, ast.Call) and getattr(n.func, "attr", None) == "_restart_stream"
+                 and not lo <= n.lineno <= hi]
+      assert not outside, f"_restart_stream called directly outside the lock at lines {outside}"
+
+
+
+    def test_a_segment_muxed_within_the_same_clock_tick_is_still_accepted(self):
+      """A writer that muxes inside the mtime tick must not cost the whole wait budget.
+
+      st_mtime comes from a coarse clock (a few ms on ext4, worse on FAT/NFS), so a first segment
+      landing in the same tick as the anchor read leaves a timestamp that never differs from it. The
+      playlist still grows under append_list, and that alone has to be enough proof of a live writer.
+      """
+      with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
+        vc, stub, pl, printed = build(Path(td), "cam", ready="now")
+        vc._open_ffmpeg("cam")
+        before = pl.stat()
+        stub.ready = "same-tick-size"
+        t0 = time.time(); vc._open_ffmpeg("cam"); elapsed = time.time() - t0
+        after = pl.stat()
+        assert after.st_mtime_ns == before.st_mtime_ns, "the stub lost its clock-tick premise"
+        assert after.st_size > before.st_size, "the stub did not grow the playlist"
+        assert elapsed < 3.0, f"waited {elapsed:.1f}s on a playlist that grew but kept its timestamp"
+        assert "not ready" not in printed.getvalue(), printed.getvalue()
+
+    def test_a_renamed_playlist_is_accepted_without_a_clock_or_size_signal(self):
+      """-hls_flags temp_file renames a fresh file over the target: same bytes, same timestamp, new inode."""
+      with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
+        vc, stub, pl, printed = build(Path(td), "cam", ready="now")
+        vc._open_ffmpeg("cam")
+        before = pl.stat()
+        stub.ready = "same-tick-inode"
+        t0 = time.time(); vc._open_ffmpeg("cam"); elapsed = time.time() - t0
+        after = pl.stat()
+        assert (after.st_mtime_ns, after.st_size) == (before.st_mtime_ns, before.st_size), \
+            "the stub lost its same-tick premise"
+        assert after.st_ino != before.st_ino, "the stub did not replace the file"
+        assert elapsed < 3.0, f"waited {elapsed:.1f}s on a playlist that was replaced in place"
+        assert "not ready" not in printed.getvalue(), printed.getvalue()
+
+    def test_a_playlist_that_changed_in_no_way_is_not_accepted(self):
+      """The property the extra change signals must not cost: a leftover playlist with no writer behind it."""
+      with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
+        vc, stub, pl, printed = build(Path(td), "cam", ready="now")
+        vc._open_ffmpeg("cam")
+        before = pl.stat()
+        stub.ready = "never"  # the new writer never muxes anything; the file is exactly as left
+        t0 = time.time(); vc._open_ffmpeg("cam", 2); elapsed = time.time() - t0
+        after = pl.stat()
+        assert (after.st_mtime_ns, after.st_size, after.st_ino) == \
+            (before.st_mtime_ns, before.st_size, before.st_ino), "something wrote the playlist"
+        assert elapsed >= 2.0, f"accepted a playlist nobody touched after {elapsed:.2f}s"
+        assert "not ready" in printed.getvalue(), "the timeout was not reported"
+
+    def test_the_restart_publishes_before_it_releases_the_lock(self):
+      """A slow caller must not be able to hide a live pair from the next restart.
+
+      _open_ffmpeg returns the pair and every call site assigns it, but if that assignment is what makes
+      the pair visible, the next queued restart can enter while the dicts are still empty: it kills
+      nothing, and the previous writer appends to the day's playlist forever. So the publish happens
+      inside the lock, and the caller's assignment is a redundant write of the same objects.
+      """
+      with tempfile.TemporaryDirectory(prefix="clearcam-restart-") as td:
+        vc, stub, pl, printed = build(Path(td), "cam", ready="now")
+        hls, proc = vc._open_ffmpeg("cam")
+        assert roles(stub) == ["writer", "reader"], roles(stub)
+        assert vc.hls_proc.get("cam") is hls and vc.proc.get("cam") is proc, \
+            "the pair is not published by the time the lock is free"
+        del stub.calls[:]
+        vc._open_ffmpeg("cam")
+        assert hls.killed == 1 and proc.killed == 1, (hls.killed, proc.killed)
+        assert hls.waits == [5], f"the reap was not bounded and logged: {hls.waits}"
+
+
 
 
 if __name__ == "__main__":
-  cases = [(k, v) for k, v in sorted(globals().items()) if k.startswith("test_")]
-  failed = 0
-  for name, fn in cases:
-    try:
-      fn(); print(f"PASS  {name}", flush=True)
-    except BaseException as e:  # noqa: BLE001 - report and keep going
-      failed += 1
-      print(f"FAIL  {name}: {type(e).__name__}: {e}", flush=True)
-  print(f"---- {len(cases) - failed}/{len(cases)} passed", flush=True)
-  sys.exit(1 if failed else 0)
+    unittest.main(verbosity=2)

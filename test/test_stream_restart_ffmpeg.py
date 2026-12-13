@@ -18,7 +18,9 @@ import sys
 import tempfile
 import threading
 import time
+import unittest
 from pathlib import Path
+from unittest import SkipTest, TestCase
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from restart_harness import load_capture, new_capture  # noqa: E402
@@ -158,7 +160,7 @@ def with_feeder(ffmpeg, codec, fifo_path, fn):
     thread.join(timeout=5)
 
 
-def test_a_restart_muxes_real_segments_into_the_days_playlist(tmp, ffmpeg, codec):
+def case_muxes_real_segments_into_the_days_playlist(tmp, ffmpeg, codec):
   """The freshness rule waits for a segment; that only means something if ffmpeg really muxes one."""
   procs, stream_dir = [], tmp / CAM / "streams" / "today"
   stream_dir.mkdir(parents=True)
@@ -198,7 +200,7 @@ def test_a_restart_muxes_real_segments_into_the_days_playlist(tmp, ffmpeg, codec
       entry["proc"].wait(timeout=5)
 
 
-def test_same_day_restart_waits_for_this_runs_segment(tmp, ffmpeg, codec):
+def case_waits_for_this_runs_segment(tmp, ffmpeg, codec):
   """A restart must not trust the day's existing playlist; it must see its own writer mux."""
   procs, stream_dir = [], tmp / CAM / "streams" / "today"
   stream_dir.mkdir(parents=True)
@@ -246,7 +248,7 @@ def test_same_day_restart_waits_for_this_runs_segment(tmp, ffmpeg, codec):
       entry["proc"].wait(timeout=5)
 
 
-def test_concurrent_restarts_leave_exactly_one_live_writer_pair(tmp, ffmpeg, codec):
+def case_leaves_exactly_one_live_writer_pair(tmp, ffmpeg, codec):
   """Regression for the concurrency concern: overlapping restarts must not stack up ffmpeg pairs.
 
   Threads race on one camera; the per-camera lock serialises them, so every writer but the last is
@@ -305,36 +307,45 @@ def test_concurrent_restarts_leave_exactly_one_live_writer_pair(tmp, ffmpeg, cod
       entry["proc"].wait(timeout=5)
 
 
-CASES = [test_a_restart_muxes_real_segments_into_the_days_playlist,
-         test_same_day_restart_waits_for_this_runs_segment,
-         test_concurrent_restarts_leave_exactly_one_live_writer_pair]
+CASES = [case_muxes_real_segments_into_the_days_playlist,
+         case_waits_for_this_runs_segment,
+         case_leaves_exactly_one_live_writer_pair]
 
 
-def main():
-  ffmpeg, codec = find_binary()
-  if not ffmpeg:
-    print("SKIP  no usable ffmpeg (needs lavfi + an h264/mpeg4 encoder) for the real-process cases")
-    return 0
-  failed = 0
-  for case in CASES:
+class FfmpegHlsRestartTests(TestCase):
+  """The synthetic HLS cases as a discoverable unittest suite.
+
+  The three cases above are plain functions because they take the resolved toolchain; this class is
+  what CI and `unittest discover` run. setUpClass resolves ffmpeg and its codec once, and skips the
+  whole class when the binary is absent, so a runner without ffmpeg reports skipped rather than
+  failed -- these cases prove semantics a stub cannot, but they are not worth breaking a build over.
+  """
+
+  @classmethod
+  def setUpClass(cls):
+    ffmpeg, codec = find_binary()
+    if not ffmpeg:
+      raise SkipTest("no usable ffmpeg (needs lavfi + an h264/mpeg4 encoder) for the real-process cases")
+    cls.ffmpeg, cls.codec = ffmpeg, codec
+    print(f"[ffmpeg-hls] binary={ffmpeg} codec={codec}")
+
+  def setUp(self):
     del LOG[:]
-    procs = []
-    with tempfile.TemporaryDirectory(prefix="clearcam-ffmpeg-") as raw:
-      tmp = Path(raw)
-      if str(tmp.resolve()) == str(Path("/").resolve()):
-        raise AssertionError("refusing to run against the filesystem root")
-      try:
-        case(tmp, ffmpeg, codec)
-        print(f"PASS  {case.__name__}")
-      except AssertionError as e:
-        failed += 1
-        print(f"FAIL  {case.__name__}: {e}")
-      except Exception as e:  # noqa: BLE001
-        failed += 1
-        print(f"ERROR {case.__name__}: {type(e).__name__}: {e}")
-  print(f"---- ffmpeg {ffmpeg} codec {codec}: {len(CASES) - failed}/{len(CASES)} passed")
-  return 1 if failed else 0
+    holder = tempfile.TemporaryDirectory(prefix="clearcam-ffmpeg-")
+    self.addCleanup(holder.cleanup)
+    self.tmp = Path(holder.name)
+    if str(self.tmp.resolve()) == str(Path("/").resolve()):
+      raise SkipTest("refusing to run against the filesystem root")
+
+  def test_a_restart_muxes_real_segments_into_the_days_playlist(self):
+    case_muxes_real_segments_into_the_days_playlist(self.tmp, self.ffmpeg, self.codec)
+
+  def test_same_day_restart_waits_for_this_runs_segment(self):
+    case_waits_for_this_runs_segment(self.tmp, self.ffmpeg, self.codec)
+
+  def test_concurrent_restarts_leave_exactly_one_live_writer_pair(self):
+    case_leaves_exactly_one_live_writer_pair(self.tmp, self.ffmpeg, self.codec)
 
 
 if __name__ == "__main__":
-  sys.exit(main())
+  unittest.main(verbosity=2)

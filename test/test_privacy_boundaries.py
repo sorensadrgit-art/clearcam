@@ -11,6 +11,8 @@ Run: python test/test_privacy_boundaries.py
 """
 import subprocess
 import sys
+import unittest
+from unittest import TestCase
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,50 +45,47 @@ def git(*args):
   return subprocess.run(("git", "-C", str(ROOT), *args), capture_output=True, text=True)
 
 
-def test_ignore_rules_hide_private_state_and_keep_source_visible():
-  missing, leaked = [], []
-  paths = [p for p, _, _ in CASES]
-  probe = subprocess.run(("git", "-C", str(ROOT), "check-ignore", "--stdin"),
-                         input="\n".join(paths) + "\n", capture_output=True, text=True)
-  if probe.returncode not in (0, 1):
-    raise AssertionError(f"git check-ignore failed ({probe.returncode}): {probe.stderr.strip()}")
-  ignored = set(probe.stdout.split())
-  for path, should_ignore, why in CASES:
-    actual = path in ignored
-    if actual != should_ignore:
-      (missing if should_ignore else leaked).append(f"{path} ({why})")
-  assert not missing, f"private paths NOT ignored, one commit away from leaking: {missing}"
-  assert not leaked, f"source paths wrongly ignored by an over-broad rule: {leaked}"
+# Discoverable by `python -m unittest discover -s test -p "test_privacy*"`, and runnable directly.
+class PrivacyBoundaryTests(TestCase):
+    def test_ignore_rules_hide_private_state_and_keep_source_visible(self):
+      missing, leaked = [], []
+      paths = [p for p, _, _ in CASES]
+      probe = subprocess.run(("git", "-C", str(ROOT), "check-ignore", "--stdin"),
+                             input="\n".join(paths) + "\n", capture_output=True, text=True)
+      if probe.returncode not in (0, 1):
+        raise AssertionError(f"git check-ignore failed ({probe.returncode}): {probe.stderr.strip()}")
+      ignored = set(probe.stdout.split())
+      for path, should_ignore, why in CASES:
+        actual = path in ignored
+        if actual != should_ignore:
+          (missing if should_ignore else leaked).append(f"{path} ({why})")
+      assert not missing, f"private paths NOT ignored, one commit away from leaking: {missing}"
+      assert not leaked, f"source paths wrongly ignored by an over-broad rule: {leaked}"
 
 
-def test_no_private_artifact_is_tracked():
-  """The rules are new; the tree must also be clean of anything already committed."""
-  files = git("ls-files").stdout.split()
-  assert files, "git ls-files returned nothing; is this a checkout?"
-  import re
-  pattern = re.compile("|".join(SECRET_PATTERNS))
-  offenders = [f for f in files if pattern.search(f)]
-  assert not offenders, f"tracked files that look private: {offenders[:10]}"
+
+    def test_no_private_artifact_is_tracked(self):
+      """The rules are new; the tree must also be clean of anything already committed."""
+      files = git("ls-files").stdout.split()
+      assert files, "git ls-files returned nothing; is this a checkout?"
+      import re
+      pattern = re.compile("|".join(SECRET_PATTERNS))
+      offenders = [f for f in files if pattern.search(f)]
+      assert not offenders, f"tracked files that look private: {offenders[:10]}"
 
 
-def test_the_anchoring_is_explicit():
-  """Unanchored data//bin/ patterns are the failure mode this file exists to catch."""
-  rules = {line.strip() for line in (ROOT / ".gitignore").read_text().splitlines()
-           if line.strip() and not line.startswith("#")}
-  assert "/data/" in rules and "/bin/" in rules, \
-      f"recording/binary rules lost their root anchor: {sorted(rules)}"
-  assert "data/" not in rules and "bin/" not in rules, \
-      "an unanchored data/ or bin/ rule would hide real source directories repo-wide"
+
+    def test_the_anchoring_is_explicit(self):
+      """Unanchored data//bin/ patterns are the failure mode this file exists to catch."""
+      rules = {line.strip() for line in (ROOT / ".gitignore").read_text().splitlines()
+               if line.strip() and not line.startswith("#")}
+      assert "/data/" in rules and "/bin/" in rules, \
+          f"recording/binary rules lost their root anchor: {sorted(rules)}"
+      assert "data/" not in rules and "bin/" not in rules, \
+          "an unanchored data/ or bin/ rule would hide real source directories repo-wide"
+
+
 
 
 if __name__ == "__main__":
-  cases = [(k, v) for k, v in sorted(globals().items()) if k.startswith("test_")]
-  failed = 0
-  for name, fn in cases:
-    try:
-      fn(); print(f"PASS  {name}", flush=True)
-    except BaseException as e:  # noqa: BLE001
-      failed += 1
-      print(f"FAIL  {name}: {type(e).__name__}: {e}", flush=True)
-  print(f"---- {len(cases) - failed}/{len(cases)} passed", flush=True)
-  sys.exit(1 if failed else 0)
+    unittest.main(verbosity=2)

@@ -345,8 +345,17 @@ class VideoCapture:
     # only that slack window (1 s, generous for coarse filesystems): it rejects a playlist last
     # touched long before this restart, and it does NOT close the reap-timeout case above -- a
     # late flush from a writer that survived wait(5) is newer than reclaimed_at and reads as ours.
-    try: stale_mtime_ns = (path / "stream.m3u8").stat().st_mtime_ns
-    except OSError: stale_mtime_ns = 0  # no playlist yet (first run of the day)
+    # Anchor on three independent change signals rather than the timestamp alone. st_mtime comes
+    # from a coarse clock (a few ms on ext4, worse on FAT/NFS), so a writer that muxes its first
+    # segment inside the same tick as this read leaves a timestamp that equals the anchor forever.
+    # append_list grows the playlist (st_size) and temp_file renames a newly created file over the
+    # target (st_ino), and neither depends on clock resolution. A leftover playlist with no live
+    # writer changes none of the three, so the stale case stays rejected.
+    try:
+      anchor = (path / "stream.m3u8").stat()
+      stale_mtime_ns, stale_size, stale_ino = anchor.st_mtime_ns, anchor.st_size, anchor.st_ino
+    except OSError:
+      stale_mtime_ns = stale_size = stale_ino = 0  # no playlist yet (first run of the day)
     src = self.src[cam_name]
     if type(src) != str: return # todo, fixes a crash, fix cause
 
@@ -404,12 +413,12 @@ class VideoCapture:
       # Waiting alone is not enough. A live stream's folder is named by date and never
       # cleaned, and -hls_flags append_list keeps whatever playlist is already in it, so
       # on a same-day restart (the frame_loop restart, a source change) a playlist from
-      # the previous run is here before the new writer has muxed anything -- and it is
+      # playlist from the previous run is here before the new writer has muxed anything -- and it is
       # non-empty, so "does the file exist" says ready on the first pass and the reader
       # opens stale segments, which is the bug this wait was meant to close. Accept only a
-      # playlist this writer has touched: its timestamp must differ from the one left behind
-      # above (stale_mtime_ns) and it must not predate the restart by more than the clock
-      # slack noted there.
+      # playlist this writer has touched: it must differ from the anchor taken above in
+      # timestamp, size or inode (any one is enough; see the anchor), and it must not predate the
+      # reclaim by more than the clock slack noted there.
       #
       # Also stop waiting when the writer is gone: an unreachable source exits ffmpeg in
       # a second or two. The wait still blocks the calling thread for up to fresh_wait, which is
@@ -434,8 +443,9 @@ class VideoCapture:
             stat = playlist.stat()
           except OSError:
             stat = None  # the writer has not created it yet
-          if (stat is not None and stat.st_size > 0 and stat.st_mtime_ns != stale_mtime_ns
-              and stat.st_mtime + 1.0 > reclaimed_at):
+          if (stat is not None and stat.st_size > 0 and stat.st_mtime + 1.0 > reclaimed_at
+              and (stat.st_mtime_ns != stale_mtime_ns or stat.st_size != stale_size
+                   or stat.st_ino != stale_ino)):
             ready = True
             break
           time.sleep(0.5)
