@@ -58,7 +58,7 @@ export class KinematicBoneFilter {
     return (
       Number.isFinite(pt.x) &&
       Number.isFinite(pt.y) &&
-      Number.isFinite(pt.z ?? 0) &&
+      Number.isFinite(pt.z) &&
       vis >= this.minVisibility &&
       pres >= this.minVisibility
     );
@@ -100,7 +100,7 @@ export class KinematicBoneFilter {
 
       const dx = pChild.x - pParent.x;
       const dy = pChild.y - pParent.y;
-      const dz = (pChild.z ?? 0) - (pParent.z ?? 0);
+      const dz = pChild.z - pParent.z;
       const measuredDist = Math.hypot(dx, dy, dz);
 
       if (measuredDist < 1e-4) continue;
@@ -123,7 +123,7 @@ export class KinematicBoneFilter {
 
         pChild.x = pParent.x + dx * scale;
         pChild.y = pParent.y + dy * scale;
-        pChild.z = (pParent.z ?? 0) + dz * scale;
+        pChild.z = pParent.z + dz * scale;
       }
     }
 

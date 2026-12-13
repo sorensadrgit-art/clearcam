@@ -81,7 +81,8 @@ export class WorldPoseFilter {
         ...p,
         x: f.x.filter(p.x, timestampMs),
         y: f.y.filter(p.y, timestampMs),
-        z: f.z.filter(p.z ?? 0, timestampMs),
+        // Unavailable depth is passed through as-is (never as 0); 3D angles then refuse the point.
+        z: Number.isFinite(p.z) ? f.z.filter(p.z, timestampMs) : p.z,
       };
     });
   }

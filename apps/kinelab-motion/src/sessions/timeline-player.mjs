@@ -260,7 +260,7 @@ export class TimelinePlayer {
         return {
           x: p[0],
           y: p[1],
-          z: p[2] ?? 0,
+          z: Number.isFinite(p[2]) ? p[2] : null, // unrecorded depth stays unavailable, never zero
           visibility: p[3] ?? 1,
           presence: p[3] ?? 1,
         };

@@ -55,6 +55,24 @@ export class MediaPipeRunner {
 
     this.offscreenCanvas = null;
     this.offscreenCtx = null;
+    this.minSubjectPx = 320;
+    this.enhancer = null;
+    this.enhanceCanvas = null;
+    this.enhanceCtx = null;
+  }
+
+  /** Source pixels to keep on the person for the landmark crop (precision modes ask for more). */
+  setMinSubjectPx(px) {
+    this.minSubjectPx = Number.isFinite(px) && px >= 128 ? px : 320;
+  }
+
+  /**
+   * Optional pixel transform for the INFERENCE copy only: `(imageData) => void`, in place.
+   * The camera element, recordings and the anatomy pose input never see enhanced pixels,
+   * and a whole-frame transform leaves landmark coordinates aligned with the original.
+   */
+  setEnhancer(fn) {
+    this.enhancer = typeof fn === 'function' ? fn : null;
   }
 
   /**
@@ -71,7 +89,7 @@ export class MediaPipeRunner {
 
   /** Target inference height for adaptive mode, quantized to limit canvas reallocations. */
   adaptiveTargetHeight(nativeHeight) {
-    const minSubjectPx = 320;
+    const minSubjectPx = this.minSubjectPx;
     const floor = 288;
     const native = Math.max(floor, nativeHeight || 480);
     if (!this.subjectExtent) return Math.min(native, 480); // no person yet: cheap detection pass
@@ -162,9 +180,12 @@ export class MediaPipeRunner {
       claim.selected = true;
       if (claim.video !== video) claim.invalid = true;
     }
-    if (this.inferencePreset === 'direct' || typeof document === 'undefined') {
-      return video;
+    if (typeof document === 'undefined') return video;
+    if (this.enhancer) {
+      if (claim) claim.invalid = true; // the anatomy pose input is only ever built from unprocessed pixels
+      return this._getEnhancedSource(video) ?? video;
     }
+    if (this.inferencePreset === 'direct') return video;
 
     const sourceWidth = video.videoWidth;
     const sourceHeight = video.videoHeight;
@@ -204,6 +225,37 @@ export class MediaPipeRunner {
     }
     if (eligible) claim.scaled = { canvas, context, sourceWidth, sourceHeight, width: tw, height: th };
     return canvas;
+  }
+
+  /**
+   * Draws the frame to a CPU-backed canvas, applies the enhancer and returns that canvas.
+   * It is a different canvas from the scaling one and is never offered as an anatomy pose
+   * input, so an enhanced frame cannot leave the inference path. Returns null on failure.
+   */
+  _getEnhancedSource(video) {
+    const vw = video.videoWidth || 640;
+    const vh = video.videoHeight || 480;
+    // CPU cost grows with pixel count (bench: ~12-23 ms at 480p on a desktop), so the enhanced
+    // copy is capped whatever the camera delivers.
+    const th = Math.min(vh, 480, this.inferencePreset === 'adaptive' ? this.adaptiveTargetHeight(vh) : 480);
+    const tw = Math.round(th * vw / vh);
+    try {
+      if (!this.enhanceCanvas) {
+        this.enhanceCanvas = document.createElement('canvas');
+        this.enhanceCtx = this.enhanceCanvas.getContext('2d', { willReadFrequently: true });
+      }
+      if (this.enhanceCanvas.width !== tw || this.enhanceCanvas.height !== th) {
+        this.enhanceCanvas.width = tw;
+        this.enhanceCanvas.height = th;
+      }
+      this.enhanceCtx.drawImage(video, 0, 0, tw, th);
+      const image = this.enhanceCtx.getImageData(0, 0, tw, th);
+      this.enhancer(image);
+      this.enhanceCtx.putImageData(image, 0, 0);
+      return this.enhanceCanvas;
+    } catch {
+      return null; // unprocessed input is always a valid fallback
+    }
   }
 
   /**
@@ -248,5 +300,7 @@ export class MediaPipeRunner {
     this.activeDelegate = null;
     this.offscreenCanvas = null;
     this.offscreenCtx = null;
+    this.enhanceCanvas = null;
+    this.enhanceCtx = null;
   }
 }

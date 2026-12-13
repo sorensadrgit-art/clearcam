@@ -93,8 +93,10 @@ function asVisibilityLandmarks(landmarks) {
  * Reduces one frame to the primary angle for the exercise plus its confidence.
  * @returns {{ t: number, angle: number|null, conf: number|null, reps: number }}
  */
-export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampMs, reps = 0, status = null, repSide = null, repStartMs, frameIndex, repStartFrame }) {
-  const lm = asVisibilityLandmarks(landmarks);
+export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampMs, reps = 0, status = null, repSide = null, repStartMs, frameIndex, repStartFrame, rejected = false }) {
+  // A frame the measurement gate rejected (swap, jump, implausible limb length, …) counts as
+  // zero confidence, so it is excluded from depth/ROM/tempo exactly like a low-visibility frame.
+  const lm = rejected ? (Array.isArray(landmarks) ? landmarks.map(p => (p ? { visibility: 0 } : p)) : landmarks) : asVisibilityLandmarks(landmarks);
   const l = angles?.[`left${profile.joint}`];
   const r = angles?.[`right${profile.joint}`];
   const pts = JOINT_POINTS[profile.joint];
@@ -124,7 +126,9 @@ export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampM
   }
   return {
     t: timestampMs,
-    angle: Number.isFinite(angle) ? angle : null,
+    // A rejected frame contributes no angle at all: zero confidence alone would still let a
+    // wrong value set the repetition's depth, range of motion and tempo.
+    angle: !rejected && Number.isFinite(angle) ? angle : null,
     conf,
     reps,
     lost: status === 'tracking-lost',
@@ -134,10 +138,10 @@ export function sampleFrame(profile, { angles, liveAngles, landmarks, timestampM
       // Pre-peak frames do not yet know which arm will earn the count. Keep both
       // samples until the count identifies which arm to use for the whole window.
       bySide: {
-        left: { angle: Number.isFinite(l) ? l : null, conf: sideConfidence(lm, pts.left) },
-        right: { angle: Number.isFinite(r) ? r : null, conf: sideConfidence(lm, pts.right) },
+        left: { angle: !rejected && Number.isFinite(l) ? l : null, conf: sideConfidence(lm, pts.left) },
+        right: { angle: !rejected && Number.isFinite(r) ? r : null, conf: sideConfidence(lm, pts.right) },
       },
-      liveShoulders: liveAngles ? { left: liveAngles.leftShoulder, right: liveAngles.rightShoulder } : null,
+      liveShoulders: liveAngles && !rejected ? { left: liveAngles.leftShoulder, right: liveAngles.rightShoulder } : null,
       repSide: repSide === 'left' || repSide === 'right' ? repSide : null,
       repStartMs,
       frameIndex,
@@ -396,7 +400,7 @@ export function analyzeReps(frames, exerciseId, options = {}) {
     tracker.update({
       angles: f.angles, liveAngles: f.liveAngles, landmarks: f.landmarks, timestampMs: f.timestampMs ?? f.timeMs,
       reps: f.reps ?? 0, status: f.status, repSide: f.repSide, repStartMs: f.repStartMs,
-      frameIndex, repStartFrame: f.repStartFrame,
+      frameIndex, repStartFrame: f.repStartFrame, rejected: f.rejected === 1 || f.rejected === true,
     });
   }
   tracker.flush();
