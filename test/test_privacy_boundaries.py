@@ -42,10 +42,26 @@ CASES = [
 #   ^data/  — recordings live at the repository root; an unanchored /data/ would flag a legitimate
 #             source directory such as apps/kinelab-motion/src/data and make this guard fail the build
 #             for a file that should be committed.
-SECRET_PATTERNS = (r"(^|/)\.env", r"^data/", r"\.db$",
+DOTENV_PATTERN = r"(^|/)\.env"
+SECRET_PATTERNS = (DOTENV_PATTERN, r"^data/", r"\.db$",
                    r"(^|/)(secrets?|credentials?)(/|$)", r"\.pem$", r"id_rsa")
 # A committed template is documentation, not a secret; .gitignore negates it with !.env.example.
 TEMPLATE_SUFFIXES = (".example", ".sample", ".template")
+
+
+def is_private(path):
+  """True when a tracked path is something this repository must never commit.
+
+  The template exemption is scoped to the dotenv pattern on purpose. Exempting every
+  pattern by suffix — an earlier revision did exactly that — lets `secrets/aws.example`
+  or `id_rsa.template` through the guard, and those are the files the exemption was
+  never meant to cover.
+  """
+  import re
+  hits = [p for p in SECRET_PATTERNS if re.search(p, path)]
+  if not hits:
+    return False
+  return not (hits == [DOTENV_PATTERN] and path.endswith(TEMPLATE_SUFFIXES))
 
 def git(*args):
   return subprocess.run(("git", "-C", str(ROOT), *args), capture_output=True, text=True)
@@ -72,11 +88,8 @@ class PrivacyBoundaryTests(TestCase):
     def test_no_private_artifact_is_tracked(self):
       """The rules are new; the tree must also be clean of anything already committed."""
       files = git("ls-files").stdout.split()
-      assert files, "git ls-files returned nothing; is this a checkout?"
-      import re
-      pattern = re.compile("|".join(SECRET_PATTERNS))
-      offenders = [f for f in files if pattern.search(f)
-                   and not f.endswith(TEMPLATE_SUFFIXES)]
+      self.assertTrue(files, "git ls-files returned nothing; is this a checkout?")
+      offenders = [f for f in files if is_private(f)]
       self.assertFalse(offenders, f"tracked files that look private: {offenders[:10]}")
 
     def test_the_patterns_stay_narrower_than_they_look(self):
@@ -84,18 +97,25 @@ class PrivacyBoundaryTests(TestCase):
 
       Both directions are asserted because every case above shares these patterns. An earlier revision
       used an unanchored data/ and matched .env.example, so the guard failed on exactly the files the
-      repository is supposed to keep.
+      repository is supposed to keep; the revision after that exempted template suffixes from *every*
+      pattern, which quietly allowed `secrets/aws.example`. Note the patterns deliberately mirror
+      .gitignore and do not invent extra ones: `keys/refresh.sample` is not classified here because no
+      rule covers it, and inventing a pattern the ignore file lacks would make the two drift.
       """
-      import re
-      pattern = re.compile("|".join(SECRET_PATTERNS))
-      flagged = lambda path: bool(pattern.search(path)) and not path.endswith(TEMPLATE_SUFFIXES)
-      for allowed in (".env.example", "services/.env.example", "services/.env.template",
-                      "apps/kinelab-motion/src/data/pose-frames.mjs", "src/data/model.mjs"):
-        self.assertFalse(flagged(allowed), f"{allowed} must not look like a secret")
-      for secret in (".env", "services/.env.production", "data/cc_cache.db",
-                     "data/cameras/my_camera/streams/2026-11-26/stream.m3u8",
-                     "secrets/api", "credentials/aws", "id_rsa", "certs/server.pem"):
-        self.assertTrue(flagged(secret), f"{secret} should look like a secret")
+      for path, should_flag in (
+          # templates that are documentation
+          (".env.example", False), ("services/.env.example", False), ("services/.env.template", False),
+          # source directories that merely share a name with the runtime one
+          ("apps/kinelab-motion/src/data/pose-frames.mjs", False), ("src/data/model.mjs", False),
+          # the recordings and credentials themselves
+          (".env", True), ("services/.env.production", True), ("data/cc_cache.db", True),
+          ("data/cameras/my_camera/streams/2026-11-26/stream.m3u8", True),
+          ("secrets/api", True), ("credentials/aws", True), ("id_rsa", True), ("certs/server.pem", True),
+          # a template suffix must not launder a secret-shaped path
+          ("secrets/aws.example", True), ("id_rsa.template", True), ("credentials/refresh.sample", True),
+      ):
+        self.assertEqual(is_private(path), should_flag,
+                         f"{path} classified as {'private' if should_flag else 'safe'}")
 
     def test_the_anchoring_is_explicit(self):
       """Unanchored data//bin/ patterns are the failure mode this file exists to catch."""
