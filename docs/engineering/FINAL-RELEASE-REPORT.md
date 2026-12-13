@@ -1,15 +1,18 @@
 # KineLab Motion / ClearCam — final release engineering report
 
-**2026-12-12 · T36 NO-GO / HOLD · formal acceptance 0/36.** One unified development application. The legacy Motion origin remains a recovery route, not a second product. This report authorizes no deployment, release, beta, or public notice. [Completion checklist](COMPLETION_CHECKLIST.md) is the authority for open items.
+**2026-12-13 · T36 NO-GO / HOLD · formal acceptance 0/36.** One unified development application. The legacy Motion origin remains a recovery route, not a second product. This report authorizes no deployment, release, beta, or public notice. [Completion checklist](COMPLETION_CHECKLIST.md) is the authority for open items.
 
 ## Current qualification checkpoint
 
 | Role | Commit | Tree | Canonical build manifest SHA-256 |
 | --- | --- | --- | --- |
-| Development after #85 | `f74219ebba05b76e948fbefeada7ac48a034f7fd` | `4bc1433c62e8dc261bbf5bcd9fc49f58c6831782` | `e916702ddde422d958cc57a1b45463f5abdaef9e40b9de3192a3befd94d7dad3` |
-| Follow-up [PR #86](https://github.com/sorensadrgit-art/clearcam/pull/86) | `c0d07605064aa0d3dfad02f8225b91a69d7efe9c` | `15664b93598ed1b0efe494db676b4224294bacbf` | `e97f062562825892217bac137787bd41e260c0bf7eaef65c5b5d7db4cdccd079` |
-| Pinned integration source (before evidence-only commits) | `0d69d82ce8a55901edde48d83e786798a017c657` | `15664b93598ed1b0efe494db676b4224294bacbf` | Same as PR #86; see exact draft-head build and CI on the release PR |
-| `main` (unchanged) | `96a22f878ad33d5fea262f119776538fef1a9e09` | `2d0d0a6395c9a377d85dca2f9bc47508c52597b9` | Not a unified release build |
+| **`main` after [PR #87](https://github.com/sorensadrgit-art/clearcam/pull/87)** (owner merge 2026-12-12T22:57:52Z) | `00ee9e27ca43608010ea1bc28a730c0655ca0986` | `931f89df6a92e58e57d869c7b36ca1cc8e4c3760` (= tested head `ed1ddc48`) | `0fc773c5cb4f0d146a7f0a930af2be0046e8b53ad7ded0a5312182d1677cfdf7` |
+| Development after [PR #86](https://github.com/sorensadrgit-art/clearcam/pull/86) | `e5b5bd84aaa96d401eab7213a4cf17a76031afa7` | `15664b93598ed1b0efe494db676b4224294bacbf` | `e97f062562825892217bac137787bd41e260c0bf7eaef65c5b5d7db4cdccd079` |
+| Previous `main` | `96a22f878ad33d5fea262f119776538fef1a9e09` | `2d0d0a6395c9a377d85dca2f9bc47508c52597b9` | Not a unified release build |
+
+- **Post-merge:** [`main` push CI](https://github.com/sorensadrgit-art/clearcam/actions/runs/49037351465) passed (Node 24, Node 26, Python, Chromium). SonarCloud on `00ee9e27` still fails; the follow-up PR from `main` carries the remediation and the three open #87 review findings. Neither Cloudflare project deployed: both canonical pointers are unchanged.
+- **Triggered deployment (finding):** the Render blueprint auto-published `apps/kinelab-motion` from `main` to https://cam-tracker.onrender.com within seconds of the merge. Its files are byte-identical to `00ee9e27` and it serves the site-wide policy without the export hardening. Not reverted; owner decision O-R in the [checklist](COMPLETION_CHECKLIST.md).
+- **Isolated staging (E3):** [receipt](evidence/2026-12-13-staging/README.md). `00ee9e27` and rollback baseline `07eccea9` each 143/143 byte-identical on `kinelab-qualification-staging`; real edge headers, export hardening, framing denial, synthetic camera and export/import passed on Chrome and Edge; staging-only rollback and roll-forward measured. Full hosted Anatomy is NOT RUN.
 
 - [PR #84](https://github.com/sorensadrgit-art/clearcam/pull/84) merged as `7341583d` and passed [post-merge CI](https://github.com/sorensadrgit-art/clearcam/actions/runs/49019153451). Its independent review and SonarCloud A apply to that exact reviewed tree.
 - [PR #85](https://github.com/sorensadrgit-art/clearcam/pull/85) had already merged on arrival. [Post-merge CI](https://github.com/sorensadrgit-art/clearcam/actions/runs/49020192277) passed. Copilot did not review due to quota. Five Cubic threads required triage: the live-route assertion is correct per D-M1 evidence; #86 fixes magnetometer policy, app-camera verification, hosted procedure, and the misuse of the historical comparator. Local checks do not prove Cloudflare behavior.
@@ -26,14 +29,16 @@
 | --- | --- | --- |
 | [Anatomy](https://kinelab-anatomy-preview.pages.dev/) | `5043898d-3096-4c23-9963-da2ed846ae03` | Unchanged; historical 143-path byte check. `bc240c7d` is a prior rollback reference. |
 | [Motion recovery](https://kinelab-motion-preview.pages.dev/export.html) | `09b452f0-ec57-4a50-bf3b-a0358bc16946` | Unchanged; D-M1 recovery exceptions and temporary 302 preserved. `d45ff824` is retained as historical evidence. |
-| [Isolated staging proposal](owner-packet/ISOLATED_STAGING.md) | Not provisioned | Hosted verification, measured rollback and roll-forward **NOT RUN**. Historical live rehearsals do not satisfy staging evidence. |
+| [Isolated staging](https://kinelab-qualification-staging.pages.dev/) | `4e58c8ee-d1d1-4051-89dc-c900391557da` (`00ee9e27`); rollback target `77bd675e` (`07eccea9`) | Synthetic only, `noindex`; [E3 receipt](evidence/2026-12-13-staging/README.md). |
+| [Render](https://cam-tracker.onrender.com/) | Auto-deploy from `main` (`00ee9e27`) | Not part of the Pages release contract; owner decision O-R. |
 
 ### Owner decisions, in order of dependency
 
 | Classification | Decision text (substitute bracketed values) | Receipt |
 | --- | --- | --- |
-| OWNER REQUIRED after E1 checks and review | “Authorize PR #86 at `c0d07605064aa0d3dfad02f8225b91a69d7efe9c` into `feat/kinelab-anatomy-development` only after exact-head CI and independent review pass. No main, deployment or release.” Re-pin if the head changes. | Written approval and post-merge CI. |
-| OWNER REQUIRED | “Authorize one synthetic-only Direct Upload project `kinelab-qualification-staging` and staging-only rollback/roll-forward in the existing account; no live project, custom domain, DNS, Git integration or paid services.” An exact staging-only Anatomy gate variant requires separate approval. | Named operator; project, SHA, manifest and staging readback. |
+| OWNER REQUIRED after exact-head checks and review | “Authorize the main follow-up PR at [exact head SHA] into `main` only after exact-head CI, SonarCloud, Snyk and independent review pass. No deployment or release.” Re-pin if the head changes. Merging also republishes Render (O-R). | Written approval and post-merge CI. |
+| OWNER REQUIRED | “For the Render origin, [keep auto-deploy from main / pin / turn off auto-deploy], and [do / do not] add the export headers there.” | Dated decision; Render setting receipt. |
+| OWNER OPTIONAL | “Authorize a staging-only Anatomy gate variant of [exact SHA] on `kinelab-qualification-staging`; synthetic data only.” Needed only to run hosted Anatomy checks. | Variant diff, manifest and staging receipt. |
 | OWNER REQUIRED | “I will run D-M4 in my original browser profile and send only redacted counts and PASS/STOP.” | [Pilot receipt](owner-packet/REAL_RECORDING_PILOT.md), never the backup. |
 | BLOCKED on D-M4 PASS | “Publish the draft 30-day notice only after D-M4 PASS, in [channel], supported by [named responder/private contact] on [start and end with time zone].” | [Draft](MIGRATION_REQUEST_2026-12-12.md#phase-4-notice--draft-only-do-not-publish); approved dates and channel. No retirement. |
 | OWNER REQUIRED | “For H3 I confirm [operator, approval, exact evidence] for [IDs], or retain these items as unverified.” | Dated sanitized records, no credentials and no backdated authority. |
