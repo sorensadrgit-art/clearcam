@@ -1,7 +1,8 @@
 """Prepare local reverse and still detections for projected-lunge.mjs using MediaPipe Full.
 
-Run from the video directory with labels.json, full.task and an output directory
-as positional arguments. Requires mediapipe and opencv-python.
+Run without arguments from the dataset root containing all-clips.json,
+full.task and the videos. Writes stills/*.still.json for the --stills pass.
+Requires mediapipe and opencv-python.
 """
 import hashlib
 import json
@@ -14,11 +15,17 @@ import mediapipe as mp
 from mediapipe.tasks.python import vision, BaseOptions
 
 
-def extract(label, model, output):
+def local_file(path):
+    if path.resolve() != path.absolute():
+        raise ValueError("Expected a local dataset file")
+    return path
+
+
+def extract(label):
     clip = label["clip"]
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", clip):
         raise ValueError(clip)
-    video = Path(clip + ".mp4")
+    video = local_file(Path(clip + ".mp4"))
     with video.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     if digest != label["sha256"]:
@@ -29,7 +36,7 @@ def extract(label, model, output):
     try:
         fps = capture.get(cv2.CAP_PROP_FPS)
         options = vision.PoseLandmarkerOptions(
-            base_options=BaseOptions(model_asset_path=model),
+            base_options=BaseOptions(model_asset_path=str(local_file(Path("full.task")))),
             running_mode=vision.RunningMode.IMAGE, num_poses=2)
         with vision.PoseLandmarker.create_from_options(options) as detector:
             for i in range(max(targets) + 1):
@@ -56,7 +63,7 @@ def extract(label, model, output):
     try:
         end = min(int(capture.get(cv2.CAP_PROP_FRAME_COUNT)), max(targets) + round(fps) + 1)
         options = vision.PoseLandmarkerOptions(
-            base_options=BaseOptions(model_asset_path=model),
+            base_options=BaseOptions(model_asset_path=str(local_file(Path("full.task")))),
             running_mode=vision.RunningMode.VIDEO, num_poses=1)
         with vision.PoseLandmarker.create_from_options(options) as detector:
             for stop in range(end, min(targets), -16):
@@ -78,13 +85,14 @@ def extract(label, model, output):
     finally:
         capture.release()
     data = dict(backward=backward, sha256=digest, fps=fps, width=width, height=height, rows=rows)
-    (output / (clip + ".still.json")).write_text(json.dumps(data), encoding="utf-8")
+    local_file(Path("stills") / (clip + ".still.json")).write_text(json.dumps(data), encoding="utf-8")
 
 
 if __name__ == "__main__":
-    labels, model, folder = sys.argv[1:]
-    output = Path(folder)
-    output.mkdir(exist_ok=True, parents=True)
-    for label in json.loads(Path(labels).read_text(encoding="utf-8-sig")):
+    if len(sys.argv) != 1:
+        raise SystemExit("Run without arguments from the dataset directory")
+    labels = local_file(Path("all-clips.json"))
+    local_file(Path("stills")).mkdir(exist_ok=True)
+    for label in json.loads(labels.read_text(encoding="utf-8-sig")):
         if label["id"] == "lunge":
-            extract(label, model, output)
+            extract(label)
