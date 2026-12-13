@@ -6,6 +6,8 @@ import math
 from pathlib import Path
 import shutil
 import struct
+import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -29,6 +31,21 @@ def glb_data(raw):
     return doc, binary
 
 
+class AtlasCommands(unittest.TestCase):
+    def test_review_inputs_stay_in_workspace(self):
+        with tempfile.TemporaryDirectory() as folder:
+            workspace = Path(folder)
+            shutil.copytree(HERE / "input", workspace / "source-review")
+            subprocess.run([sys.executable, str(HERE / "prepare.py"), "--review"],
+                           cwd=workspace, check=True, capture_output=True)
+            report = json.loads((workspace / "prepared" / "asset-metadata.json").read_bytes())
+            self.assertEqual(len(report["assets"]), 32)
+            self.assertEqual(report["converterSha256"], prepare.sha256((HERE / "prepare.py").read_bytes()))
+            result = subprocess.run([sys.executable, str(HERE / "fetch_source.py"), "--archive"],
+                                    cwd=workspace, capture_output=True)
+            self.assertIn(b"Source lock already exists", result.stderr)
+
+
 class ActualSourcePreservation(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -41,6 +58,14 @@ class ActualSourcePreservation(unittest.TestCase):
     def tearDownClass(cls):
         cls.meshes.close()
         cls.temp.cleanup()
+
+    def test_generated_metadata_matches_the_release_inventory(self):
+        inventory = json.loads((HERE / "runtime-files.json").read_bytes())
+        pin = next(row for row in inventory["files"] if row["path"].endswith("/asset-metadata.json"))
+        generated = (self.out / "asset-metadata.json").read_bytes()
+        self.assertEqual(prepare.sha256(generated), pin["sha256"])
+        self.assertEqual(len(generated), pin["bytes"])
+        self.assertEqual(generated, (prepare.DEFAULT_OUTPUT / "asset-metadata.json").read_bytes())
 
     def test_real_structures_have_matching_source_ids_units_side_and_geometry(self):
         self.assertEqual(len(self.report["assets"]), 32)

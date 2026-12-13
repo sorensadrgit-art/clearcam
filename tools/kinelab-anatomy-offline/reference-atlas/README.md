@@ -47,24 +47,21 @@ not approve or enable them automatically.
 
 ## Refresh source evidence
 
-Use a new destination so existing reviewed inputs are not overwritten:
+Run in a fresh review workspace. Set ATLAS to the absolute path of this tools directory.
+The fetcher creates source-review and refuses to overwrite a prior acquisition.
+The converter creates prepared separately from the installed assets.
 
 ```sh
-python tools/kinelab-anatomy-offline/reference-atlas/fetch_source.py --output /path/to/new-source-review
+python "$ATLAS/fetch_source.py"
+python "$ATLAS/prepare.py" --review
 ```
 
-This reads the official archive by HTTP byte ranges, verifies selected ZIP entry
-names, sizes and CRCs, and records each source mesh's SHA-256. If the whole
-official archive was downloaded separately, use:
-
-```sh
-python tools/kinelab-anatomy-offline/reference-atlas/fetch_source.py --archive /path/to/isa_BP3D_4.0_obj_99.zip --output /path/to/new-source-review
-```
-
-The `--metadata-cache` option may point at a directory containing the original
-`isa_parts_list_e.txt` and `isa_element_parts.txt`. A fresh acquisition is a
-candidate for review, not an instruction to replace the pinned release. Compare
-changes before updating the source lock and independent runtime review pins.
+For an offline refresh, place isa_BP3D_4.0_obj_99.zip, isa_parts_list_e.txt
+and isa_element_parts.txt in the workspace and run the fetcher with
+`--archive --metadata-cache`. Without these switches the fetcher uses the
+official metadata and ZIP byte ranges. The former path arguments have
+been retired. Review source hashes, geometry and licensing before
+changing any checked-in inputs or independent admission pins.
 
 ## Coordinate and geometry contract
 

@@ -24,4 +24,4 @@ The analysis works on a selected exercise. It does not infer the user's intent o
 
 ## Preview verification
 
-Build a clean commit with `bash tools/kinelab-cloud-preview/build.sh <new-directory>`. Run `node tools/kinelab-cloud-preview/verify-candidate.mjs <new-directory>-manifest.json` from the repository root. The optional second argument is an eight-character immutable preview ID. The test checks runtime bytes. Headers and deployment identity require separate checks.
+Build a clean commit with `bash tools/kinelab-cloud-preview/build.sh build`. Run `node tools/kinelab-cloud-preview/verify-candidate.mjs < build-manifest.json` from the repository root. The optional first argument is an eight-character immutable preview ID. The test checks runtime bytes. Headers and deployment identity require separate checks.
