@@ -14,6 +14,7 @@ const REQUIRED = Object.freeze([
   [JOINTS.leftKnee, 'left knee'], [JOINTS.rightKnee, 'right knee'],
   [JOINTS.leftAnkle, 'left ankle'], [JOINTS.rightAnkle, 'right ankle'],
 ]);
+const LEG_LANDMARKS = new Set([JOINTS.leftKnee, JOINTS.rightKnee, JOINTS.leftAnkle, JOINTS.rightAnkle]);
 const MIN_FRAMES = 10;
 
 const median = (xs) => {
@@ -36,8 +37,11 @@ export class CalibrationCheck {
    * @param {'side'|'front'|'any'} [o.recommendedView='any'] the active exercise's camera view
    * @param {number} [o.minSubjectPx=320] person height in source pixels the tracker needs
    * @param {number} [o.threshold=0.55] landmark confidence threshold
+   * @param {boolean} [o.upperBody=false] the movement is measured on arms and trunk, so
+   *   waist-up framing is acceptable and legs are not required
    */
-  constructor({ recommendedView = 'any', minSubjectPx = 320, threshold = 0.55 } = {}) {
+  constructor({ recommendedView = 'any', minSubjectPx = 320, threshold = 0.55, upperBody = false } = {}) {
+    this.upperBody = upperBody === true;
     this.recommendedView = recommendedView;
     this.minSubjectPx = minSubjectPx;
     this.threshold = threshold;
@@ -52,7 +56,8 @@ export class CalibrationCheck {
   get frameCount() { return this.samples.length; }
 
   result() {
-    const seen = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y) &&
+    // The model extrapolates joints beyond the picture; those are guesses, not seen.
+    const seen = (p) => p && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1 &&
       Math.min(p.visibility ?? 1, p.presence ?? 1) >= this.threshold;
     const frames = this.samples.filter(s => Array.isArray(s.landmarks) && s.landmarks.length > 0);
     const labels = {
@@ -70,17 +75,21 @@ export class CalibrationCheck {
 
     if (frames.length < MIN_FRAMES) {
       const items = Object.entries(labels).map(([id, label]) => (id === 'visibility'
-        ? adjust(id, label, 'No person tracked — step into view so your whole body is in the frame')
+        ? adjust(id, label, frames.length === 0
+          ? 'No person tracked — step into view so your whole body is in the frame'
+          : 'You were tracked only for a moment — stay in view and hold still for the whole check')
         : id === 'lighting' ? lighting
           : unknown(id, label, 'Not checked — no person tracked')));
       return { ready: false, items };
     }
 
     // 1. Visibility
-    const hidden = REQUIRED.filter(([i]) => frames.filter(f => seen(f.landmarks[i])).length < frames.length * 0.8).map(([, name]) => name);
+    // Out of every sample taken, so frames with nobody tracked count against it.
+    const required = this.upperBody ? REQUIRED.filter(([i]) => !LEG_LANDMARKS.has(i)) : REQUIRED;
+    const hidden = required.filter(([i]) => frames.filter(f => seen(f.landmarks[i])).length < this.samples.length * 0.8).map(([, name]) => name);
     const visibility = hidden.length
       ? adjust('visibility', labels.visibility, `Not consistently visible: ${hidden.join(', ')} — step back or re-aim the camera so they stay in frame`)
-      : pass('visibility', labels.visibility, 'Head to ankles visible');
+      : pass('visibility', labels.visibility, this.upperBody ? 'Head to hips visible' : 'Head to ankles visible');
 
     // 2-3. Distance and camera height, from the body's extent and hip position in the frame.
     const extents = [], hipYs = [], hipXs = [], shoulderXs = [], shoulderYs = [];
@@ -117,7 +126,7 @@ export class CalibrationCheck {
       tilt = Math.abs(roll) > 5
         ? adjust('tilt', labels.tilt, `Camera is rolled ${Math.round(Math.abs(roll))}° — rotate it until it is level`)
         : pitch !== null && Math.abs(pitch) > 15
-          ? adjust('tilt', labels.tilt, `Camera is tipped ${Math.round(Math.abs(pitch))}° ${pitch > 0 ? 'back' : 'forward'} — stand it upright`)
+          ? adjust('tilt', labels.tilt, `Camera is tipped ${Math.round(Math.abs(pitch))}° — stand it upright`)
           : pass('tilt', labels.tilt, 'Camera is level');
     }
 
@@ -142,8 +151,10 @@ export class CalibrationCheck {
         ? adjust('subjectSize', labels.subjectSize, `You are about ${px} px tall in the image; the tracker needs ${this.minSubjectPx} — move closer or choose a higher camera resolution`)
         : pass('subjectSize', labels.subjectSize, `About ${px} px tall in the image`);
 
-    // 8. Stability: spread of the trunk centre while standing still, as a share of frame height.
-    const spreads = [hipXs, hipYs, shoulderXs, shoulderYs].filter(a => a.length >= MIN_FRAMES).map(std);
+    // 8. Stability: spread of the trunk centre while standing still, as a share of frame height
+    // (x is normalized to the width, so it is rescaled before it is compared).
+    const aspect = median(frames.map(f => f.width / f.height).filter(Number.isFinite)) ?? 1;
+    const spreads = [hipXs.map(x => x * aspect), hipYs, shoulderXs.map(x => x * aspect), shoulderYs].filter(a => a.length >= MIN_FRAMES).map(std);
     const spread = spreads.length ? Math.max(...spreads) : null;
     const stability = spread === null ? unknown('stability', labels.stability, 'Not checked — trunk not visible')
       : spread > 0.008

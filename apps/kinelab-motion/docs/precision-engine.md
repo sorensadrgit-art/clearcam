@@ -21,8 +21,13 @@ A frame the gate rejects is still drawn, but:
 
 - for up to 0.4 s it does not advance the exercise state machine. A failure that lasts
   longer is handed to the exercise as it would be without the gate, so each exercise's own
-  partial-tracking rules decide. Only a missing person is reported as tracking loss: at
-  once when the model returns nobody, after 0.4 s when only the torso dropped out;
+  partial-tracking rules decide. The live counter can therefore advance on such frames;
+  they stay marked rejected, and the repetition is reported as low-confidence and left out
+  of the session averages. A missing person is reported as tracking loss: at once when the
+  model returns nobody, after 0.4 s without a torso (timed separately from other failures);
+- the timed balance hold is the exception: a failure that outlasts 0.4 s ends the hold, as
+  tracking loss does, so rejected frames never add hold time. A shorter one is bridged,
+  the same 0.4 s the balance exercise already allows between camera frames;
 - it contributes no angle to the repetition, so it cannot set depth, range of motion or
   tempo;
 - it is recorded with `rejected: 1`, so a replay or export makes the same decision.
@@ -59,7 +64,7 @@ Two separate suites.
 
 ### What the suite is
 
-Synthetic squats (10 reps, 5 noise seeds per condition) seen by a pinhole camera, with
+Synthetic squats (6 reps, 5 noise seeds per condition) seen by a pinhole camera, with
 landmark noise, confidence loss, dropouts, swaps and jumps added. Lighting conditions are
 **models of what poor light does to landmarks**, not rendered images. MediaPipe is not run.
 
@@ -81,7 +86,7 @@ miscounts out of 30 repetitions.
 | 45° | 6.6 | 6.6 / 6.6 | 100 → 100% | 0% | 0 → 0 |
 | 60° | 10.5 | 10.5 / 10.5 | 100 → 100% | 0% | 0 → 0 |
 | Frontal | 8.3 | 8.3 / 8.3 | 100 → 100% | 0% | 0 → 0 |
-| Far (2× noise) | 2.9 | 2.9 / 2.9 | 100 → 100% | 0% | 0 → 0 |
+| Far (1.4× noise) | 2.9 | 2.9 / 2.9 | 100 → 100% | 0% | 0 → 0 |
 | Slow (4 s/rep) | 2.0 | 2.0 / 2.0 | 100 → 100% | 0% | 0 → 0 |
 | Fast (1.2 s/rep) | 3.5 | 3.5 / 3.5 | 100 → 100% | 0% | 0 → 0 |
 | Near ankle hidden periodically | 3.5 | 3.5 / 3.5 | 100 → 99.9% | 0.1% | 0 → 0 |
@@ -181,12 +186,26 @@ Left open, by decision:
 - **View**: the movement plane within about 30° of the image plane for knee and hip.
   Beyond that the app says so in the setup check and the angle label changes to estimated.
 - **Light**: even light from in front of the person. Backlit and very dim scenes are
-  detected and named; measurements are held rather than reported.
+  detected and named in every mode. Only Low Light mode also rejects frames because the
+  image itself is poor; Adaptive and Precision reject on what poor light does to the
+  landmarks (low confidence, missing joints, jumps), not on the image assessment.
+  The image assessment is made on a copy 320 pixels wide, and its blur and noise limits
+  are set for that size.
+- **Enhancement comparison (Low Light)**: the arms are tried one after another, about
+  1.5 s each, not on the same frames, so a change in the scene between arms can sway it.
+  It starts over when brightness shifts, the movement changes or the model is switched,
+  and an arm is kept only if it loses no landmarks and jitter was measured and not worse.
+  The enhanced copy is at most 480 pixels tall; unprocessed input may be larger. The
+  comparison is between those two real configurations, so that cost is part of the result.
+- **Missing depth**: a landmark without depth is passed on and recorded as missing, never
+  as zero. 3D angles are then unavailable, and the Anatomy observation for that frame is
+  dropped (its validation requires finite depth). MediaPipe reports depth for every pose
+  landmark, so this path is not expected in normal use.
 - **Subject size**: at least 320 source pixels tall (400 in Precision mode). Precision
   mode uses the camera size chosen in Settings; it does not force 1080p, because for a
   person filling more than about half the frame the extra pixels are never used.
-- **Balance timing**: the gate never bridges a hold. Rejected frames reach the balance
-  exercise unchanged and its own rules end the hold, so no unobserved time is credited.
+- **Balance timing**: a rejection shorter than 0.4 s is bridged, as a gap between camera
+  frames already is; a longer one ends the hold. Hold time is not built from rejected frames.
 - **Left/right swaps**: detected when the two sides are apart in the image (front or
   oblique views). An unmistakable swap stays flagged until the sides cross back, for at
   most 3 s. Side-on, where the two sides overlap, a swap cannot be detected.

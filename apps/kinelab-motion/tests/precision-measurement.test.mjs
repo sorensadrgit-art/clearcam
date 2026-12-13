@@ -360,7 +360,7 @@ test('setup check reports poor lighting even when nobody is tracked', async () =
 
 // --- Findings from the independent biomechanics and architecture reviews -------------
 
-const reviewFrames = (await import('../bench/synthetic-pose.mjs')).generateSquatSequence({ reps: 2, seed: 5, cameraYawDeg: 90 }).frames;
+const reviewFrames = (await import('../bench/synthetic-pose.mjs')).generateSquatSequence({ reps: 2, seed: 5, yawDeg: 90 }).frames; // frontal: the two sides are apart
 
 test('an unmistakable swap stays flagged until the sides cross back', async () => {
   const { LandmarkValidator } = await import('../src/precision/landmark-validity.mjs');
@@ -368,10 +368,8 @@ test('an unmistakable swap stays flagged until the sides cross back', async () =
   const v = new LandmarkValidator();
   const flags = reviewFrames.slice(0, 60).map((f, i) =>
     v.update(i >= 10 && i < 40 ? swap(f.landmarks) : f.landmarks, i * 33, 0.55, 16 / 9).swapped);
-  if (flags[10]) { // this view separates the sides enough for the swap to be seen at all
-    assert.ok(flags.slice(10, 40).every(Boolean), 'every swapped frame is flagged, not just the first');
-    assert.ok(flags.slice(41).every(f => !f), 'released once the sides cross back');
-  }
+  assert.ok(flags.slice(10, 40).every(Boolean), 'every swapped frame is flagged, not just the first');
+  assert.ok(flags.slice(41).every(f => !f), 'released once the sides cross back');
   assert.ok(flags.slice(0, 10).every(f => !f));
 });
 

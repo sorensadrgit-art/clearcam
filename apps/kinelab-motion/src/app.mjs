@@ -58,7 +58,7 @@ import { PrecisionEngine } from './precision/precision-engine.mjs';
 import { assessImageQuality } from './precision/image-quality.mjs';
 import { enhanceFrame } from './precision/image-enhance.mjs';
 import { CalibrationCheck } from './precision/calibration-check.mjs';
-import { measurementKind } from './precision/measurement-gate.mjs';
+import { measurementKind, frameAngleSource } from './precision/measurement-gate.mjs';
 import { buildConstraintLadder, acquireCamera, tuneTrack, describeCapture, CadenceMeter } from './tracking/camera-acquisition.mjs';
 
 const el = id => document.getElementById(id);
@@ -277,6 +277,8 @@ const appState = {
   fallbackSessionToken: null, // camera session whose faster-model fallback is loading
   lastUiAt: -Infinity, // DOM telemetry is throttled; pose math still runs every frame
   lastView: null,
+  lastHasWorld: false, // world landmarks were available for the latest frame
+  enhancementTesting: false, // an enhancement comparison was running on the previous frame
   useVideoFrameCallback: false, // inference runs per camera frame via requestVideoFrameCallback
   vfcHandle: 0,
   lastPresentedFrames: null,
@@ -284,7 +286,7 @@ const appState = {
   lastFrameTime: -Infinity, // MediaPipe VIDEO timestamps must strictly increase, across sessions too
   pendingOverlay: null, // { timeMs, clock } of the newest landmarks not yet drawn
   capture: null, // describeCapture(): what the camera actually delivers
-  captureFellBack: false, // the camera refused the requested size outright
+  captureFellBack: false, // a later rung of the capture ladder was used (size refused, or camera busy)
   modelNote: '', // why the running model differs from the one asked for
   enhancerArm: 'none', // enhancement currently installed on the runner
   lastQualityAt: -Infinity,
@@ -358,7 +360,7 @@ function queueModeRestart() {
 /** Applies the saved measurement mode to the engine, the runner and the performance controller. */
 function applyPrecisionMode() {
   const profile = precision.setMode(settings.get().tracking.precisionMode);
-  precision.setMovement({ upperBody: SHOULDER_EXERCISES.has(normalizeExerciseId(settings.get().exercise.activeExercise)) });
+  precision.setExercise(normalizeExerciseId(settings.get().exercise.activeExercise), SHOULDER_EXERCISES);
   runner.setMinSubjectPx(profile.minSubjectPx);
   adaptive.configure(profile.controller);
   appState.enhancerArm = 'none';
@@ -381,8 +383,8 @@ function angleKindLabel(mode, view) {
   // Only knee and hip angles are ever taken from the image plane in auto mode; shoulder and
   // elbow angles always come from estimated depth (biomechanics/view-orientation.mjs).
   const planarCapable = ['Knee', 'Hip'].includes(repTracker.profile?.joint ?? 'Knee');
-  const w = mode === 'auto' && !planarCapable ? 0 : view?.sagittal2DWeight;
-  const source = mode === 'auto' ? (!Number.isFinite(w) ? null : w >= 0.99 ? '2d' : w <= 0.01 ? '3d' : 'blend') : mode;
+  // Without world landmarks every angle falls back to the image plane, whatever the mode.
+  const source = frameAngleSource({ mode, sagittal2DWeight: view?.sagittal2DWeight, planarCapable, hasWorld: appState.lastHasWorld });
   return measurementKind(source)?.label ?? '—';
 }
 
@@ -413,14 +415,14 @@ function renderQualityPanel(mode = settings.get().tracking.angleDimension, view 
   setText(nodes.qualityLighting, LIGHTING_TEXT[s.lighting] + ENHANCEMENT_TEXT[s.enhancement]);
   const fps = cadence.fps ?? appState.capture?.reportedFrameRate;
   setText(nodes.qualityCamera, `${appState.capture?.note ?? 'Camera size unknown'}${fps ? ` · ${Math.round(fps)} fps` : ''}` +
-    (appState.captureFellBack ? ' · camera refused the requested size' : ''));
+    (appState.captureFellBack ? ' · using fallback capture settings' : ''));
   setText(nodes.qualityModel, `${(runner.activeModel ?? '—').toUpperCase()}${appState.modelNote ? ` · ${appState.modelNote}` : ''}`);
   setText(nodes.qualityKind, s.level === 'waiting' ? '—' : angleKindLabel(mode, view));
   const used = s.framesMeasured === null ? null : Math.round(s.framesMeasured * s.frames);
   setText(nodes.qualityFrames, used === null ? '—' : `${used.toLocaleString()} of ${s.frames.toLocaleString()}`);
   const note = s.level === 'good' && !s.reason
     ? (s.lighting === 'good' ? '' : s.lightingGuidance ?? '')
-    : [s.reason ? `Not counted right now: ${s.reason.toLowerCase()}.` : '', s.lightingGuidance ?? ''].filter(Boolean).join(' ');
+    : [s.reason ? `Not a measurement right now: ${s.reason.toLowerCase()}.` : '', s.lightingGuidance ?? ''].filter(Boolean).join(' ');
   // A reason can flip frame to frame; hold each one long enough to read and to be announced once.
   const nowMs = performance.now();
   if (note !== nodes.qualityNote.textContent && nowMs - appState.lastNoteAt >= NOTE_HOLD_MS) {
@@ -443,6 +445,8 @@ function startCalibration() {
       recommendedView: appState.activeExerciseInstance?.recommendedCamera ?? 'any',
       minSubjectPx: precision.profile.minSubjectPx,
       threshold: settings.get().tracking.confidenceThreshold,
+      // Shoulder movements accept waist-up framing: do not ask for knees and ankles.
+      upperBody: SHOULDER_EXERCISES.has(normalizeExerciseId(settings.get().exercise.activeExercise)),
     }),
   };
   // The camera view stays visible while the person walks into position: the countdown is drawn
@@ -879,7 +883,7 @@ function renderRepLog(rep) {
 function switchExercise(exerciseId) {
   const cfg = settings.update({ exercise: { activeExercise: exerciseId } });
   resetRepLog(exerciseId);
-  precision.setMovement({ upperBody: SHOULDER_EXERCISES.has(normalizeExerciseId(exerciseId)), free: normalizeExerciseId(exerciseId) === 'free' });
+  precision.setExercise(normalizeExerciseId(exerciseId), SHOULDER_EXERCISES);
   if (nodes.analysisMode.value !== exerciseId) nodes.analysisMode.value = exerciseId;
 
   if (exerciseId === 'free') {
@@ -1116,7 +1120,15 @@ function processFrame(video, callNow, metadata) {
     // Don't let evaluate() consume its one-shot fallback while this session's switch is loading.
     // While enhancement arms are being compared their CPU cost is part of the measured latency;
     // that must not be read as the model being too slow for the device.
-    if (appState.fallbackSessionToken !== appState.sessionToken && precision.enhancementState !== 'testing') {
+    const enhancementTesting = precision.enhancementState === 'testing';
+    const comparisonEnded = appState.enhancementTesting && !enhancementTesting;
+    appState.enhancementTesting = enhancementTesting;
+    if (comparisonEnded) {
+      // The latency window and the controller's counters still hold frames taken with the
+      // arms being compared. Start both over, so the decision is made on the settled pipeline.
+      perf.resetInferenceStats();
+      adaptive.configure();
+    } else if (appState.fallbackSessionToken !== appState.sessionToken && !enhancementTesting) {
       const adaptEval = adaptive.evaluate(metrics, callNow);
       if (adaptEval.shouldFallback) {
         switchToFallbackModel(adaptEval.reason, adaptEval.nextModel);
@@ -1145,6 +1157,7 @@ function processFrame(video, callNow, metadata) {
     }
     const view = viewEstimator.update(constrainedWorldLandmarks, now);
     appState.lastView = view;
+    appState.lastHasWorld = Boolean(constrainedWorldLandmarks);
 
     const activeExerciseId = cfg.exercise.activeExercise || 'squat';
     quality = trackingStatus(smoothedLandmarks, cfg.tracking.confidenceThreshold, activeExerciseId);
@@ -1179,10 +1192,11 @@ function processFrame(video, callNow, metadata) {
     // Is this frame a measurement? A brief failure is held out of counting; a sustained one
     // (or no person) ends the movement in progress, exactly like tracking loss.
     const primary = repTracker.profile?.joint;
-    // Brief failures are skipped (held). A failure that outlasts the hold, and every failure
-    // during a timed balance hold, goes to the exercise exactly as it did before this gate
-    // existed, so the exercise's own partial-tracking rules decide; the frame is still marked
-    // rejected. Only a missing person is reported as tracking loss.
+    // Brief failures are skipped (held). A failure that outlasts the hold goes to the exercise
+    // exactly as it did before this gate existed, so the exercise's own partial-tracking rules
+    // decide; the frame is still marked rejected. A missing person is reported as tracking
+    // loss, and so is a sustained failure during a timed balance hold: rejected frames must
+    // not add hold time (PrecisionEngine.dispatch).
     const timed = normalizeExerciseId(cfg.exercise.activeExercise) === 'single_leg_balance';
     const verdict = precision.judge({
       timeMs: now,
@@ -1209,8 +1223,9 @@ function processFrame(video, callNow, metadata) {
       if (!verdict.usable) appState.lastHeldAt = callNow;
       nodes.angleList.classList.toggle('not-measuring', callNow - appState.lastHeldAt < 1000);
     }
+    const dispatch = precision.dispatch(verdict, { timed });
     handleExerciseFrame(smoothedLandmarks, angles, video.videoWidth, video.videoHeight, now,
-      verdict.lost ? 'lost' : quality, !verdict.usable && !verdict.sustained && !verdict.lost && !timed, !verdict.usable);
+      dispatch.lost ? 'lost' : quality, dispatch.held, dispatch.rejected);
     if (attempt) {
       attempt.coreFrame = true;
       // This development diagnostic is not the T01 same-side coverage gate.
@@ -1264,7 +1279,6 @@ function switchToFallbackModel(reason, nextModel = 'full', direction = 'down') {
   const token = appState.sessionToken;
   if (appState.fallbackSessionToken === token) return;
   appState.fallbackSessionToken = token;
-  precision.restartEnhancementTrial();
   const label = nextModel.charAt(0).toUpperCase() + nextModel.slice(1);
   const from = runner.activeModel;
   announce(direction === 'up'
@@ -1275,6 +1289,9 @@ function switchToFallbackModel(reason, nextModel = 'full', direction = 'down') {
     .then(result => {
       // The runner discards a stale load itself; also ignore results from an older camera session.
       if (result?.stale || token !== appState.sessionToken) return;
+      // Only now is the new model answering: a comparison restarted any earlier would finish
+      // on the old one.
+      precision.restartEnhancementTrial();
       adaptive.noteSwitch(runner.activeModel, performance.now());
       perf.resetInferenceStats(); // measure the new model on its own samples
       nodes.modelName.textContent = runner.activeModel.toUpperCase();

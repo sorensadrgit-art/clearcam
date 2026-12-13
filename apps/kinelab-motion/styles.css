@@ -540,7 +540,7 @@ a { color: inherit; text-decoration: none; }
 .calibration-countdown[hidden] { display: none; }
 .quality-mode-note { margin: 8px 0 0; color: #8798ae; font-size: 11px; line-height: 1.5; }
 .angles.not-measuring .angle-value { opacity: .5; }
-.calibration-modal .modal-shell { padding: 22px 24px; max-width: 520px; }
+.calibration-modal .modal-shell { padding: 22px 24px; max-width: 520px; margin-inline: auto; }
 .calibration-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .calibration-head h2 { margin: 0; font-size: 18px; color: #eaf1fb; }
 .calibration-status { color: #c2cfdf; font-size: 13px; line-height: 1.5; margin: 12px 0; }

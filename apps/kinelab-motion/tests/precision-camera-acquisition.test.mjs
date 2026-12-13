@@ -73,7 +73,7 @@ test('tuneTrack applies each control on its own and survives rejections', async 
   const track = {
     getCapabilities: () => ({ focusMode: ['continuous'], exposureMode: ['continuous'], whiteBalanceMode: ['continuous'] }),
     async applyConstraints(c) {
-      if (c.advanced?.[0]?.exposureMode) throw new Error('unsupported');
+      if (c.advanced?.some(a => a.exposureMode)) throw new Error('unsupported'); // requests carry the controls accepted so far
       applied.push(c);
     },
   };

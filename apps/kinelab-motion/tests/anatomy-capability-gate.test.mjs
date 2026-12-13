@@ -97,6 +97,6 @@ test('held anatomy modules are outside the import closure of the app and the dev
     }
   }
   assert.ok(seen.size > 20, 'walker found the module graph');
-  const held = [...seen].filter(f => /face-tracker|hand-tracker|dev-recording-authority|dev-replay-|dev-privacy-controls/.test(f));
+  const held = [...seen].filter(f => /asset-loader|face-tracker|hand-tracker|dev-recording-authority|dev-replay-|dev-privacy-controls/.test(f));
   assert.deepEqual(held, []);
 });

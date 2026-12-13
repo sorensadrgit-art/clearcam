@@ -28,7 +28,9 @@ export const OFFLINE_CUTOFF_HZ = { raw: 4, live: 6 };
  * @param {Object} [opts]
  * @param {number} [opts.cutoffHz] override the cutoff
  * @returns {{ frames: Array, source: 'raw'|'live'|'none' }} frames with smoothed `angles`
- *   (the recorded live angles stay available as `liveAngles`)
+ *   (the recorded live angles stay available as `liveAngles`). A frame the measurement gate
+ *   rejected is left out of the smoothing, so it cannot pull its neighbours, and reports no
+ *   smoothed angle of its own.
  */
 export function offlineSessionFrames(frames, { cutoffHz } = {}) {
   if (!Array.isArray(frames) || frames.length < 3) return { frames: frames ?? [], source: 'none' };
@@ -42,11 +44,11 @@ export function offlineSessionFrames(frames, { cutoffHz } = {}) {
   const fc = cutoffHz ?? OFFLINE_CUTOFF_HZ[source];
   const smoothed = {};
   for (const k of keys) {
-    smoothed[k] = smoothSeriesOffline(t, frames.map(f => pick(f)[k] ?? null), { cutoffHz: fc });
+    smoothed[k] = smoothSeriesOffline(t, frames.map(f => (f?.rejected ? null : pick(f)[k] ?? null)), { cutoffHz: fc });
   }
   const out = frames.map((f, i) => {
     const angles = {};
-    for (const k of keys) angles[k] = smoothed[k][i] === null ? null : Math.round(smoothed[k][i] * 10) / 10;
+    for (const k of keys) angles[k] = f?.rejected || smoothed[k][i] === null ? null : Math.round(smoothed[k][i] * 10) / 10;
     return { ...f, angles, liveAngles: f.angles };
   });
   return { frames: out, source };

@@ -26,6 +26,7 @@ export function exportToCSV(session) {
     'rightElbow',
     'leftShoulder',
     'rightShoulder',
+    'Rejected', // 1: the measurement gate held this frame out; its angles are not measurements
   ];
 
   const rows = [headers.join(',')];
@@ -46,6 +47,7 @@ export function exportToCSV(session) {
       f.angles?.rightElbow ?? '',
       f.angles?.leftShoulder ?? '',
       f.angles?.rightShoulder ?? '',
+      f.rejected ? 1 : 0,
     ];
     rows.push(row.join(','));
   }

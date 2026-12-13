@@ -156,6 +156,9 @@ export class AdaptiveController {
     }
     if (++this.headroomCount < this.upgradeEvaluationsNeeded) return null;
     this.headroomCount = 0;
+    // One attempt per session: if the heavier model fails to load, no switch is recorded and
+    // the same offer would otherwise come back every evaluation window.
+    this.pinned = true;
     return {
       shouldFallback: false,
       shouldUpgrade: true,

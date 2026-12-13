@@ -26,8 +26,9 @@ test('suite is deterministic and reports every condition, pipeline and joint', (
 });
 
 test('the baseline pipeline in clean conditions reproduces the frozen benchmark', () => {
-  const frozen = runFrozenSuite({ yaws: [0, 30] })['view-blend (yaw EMA), best leg'];
-  const mine = runSuite({ conditions: pick(CONDITIONS, ['light: bright', 'angle: 30°']), pipelines: pick(PIPELINES, [BASE]) });
+  // One shared seed: the frozen suite runs every one of its pipelines for each seed.
+  const frozen = runFrozenSuite({ yaws: [0, 30], seeds: [1] })['view-blend (yaw EMA), best leg'];
+  const mine = runSuite({ seeds: [1], conditions: pick(CONDITIONS, ['light: bright', 'angle: 30°']), pipelines: pick(PIPELINES, [BASE]) });
   assert.ok(Math.abs(mine['light: bright'][BASE].joints.knee.rmseAllFrames - frozen[0].rmse) < 1e-9);
   assert.ok(Math.abs(mine['angle: 30°'][BASE].joints.knee.rmseAllFrames - frozen[30].rmse) < 1e-9);
 });

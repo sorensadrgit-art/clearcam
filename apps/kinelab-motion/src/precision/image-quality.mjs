@@ -102,6 +102,8 @@ export function assessImageQuality(rgba, width, height, { subjectBox = null } = 
   if (contrast < 12) add('lowContrast', 'poor');
   else if (contrast < 22) add('lowContrast', 'fair');
   // Noise raises Laplacian variance, so judge blur on what is left after removing it.
+  // Laplacian variance depends on the sample size: these limits are for the ~320 px wide
+  // copy the app assesses (QUALITY_SAMPLE_WIDTH in app.mjs), not for full-resolution frames.
   const structure = sharpness - 20 * noiseSigma * noiseSigma;
   if (contrast >= 12 && structure < 12) add('blurred', structure < 4 ? 'poor' : 'fair');
   if (noiseSigma > 9) add('noisy', noiseSigma > 16 ? 'poor' : 'fair');
