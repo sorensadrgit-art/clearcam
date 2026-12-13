@@ -7,6 +7,8 @@ import { DEFAULT_SETTINGS } from '../../../apps/kinelab-motion/src/settings/sett
 import { resolveModelChoice } from '../../../apps/kinelab-motion/src/tracking/device-profile.mjs';
 import { FrameSampler, missedFrames, selectFrameTime, supportsVideoFrameCallback } from '../../../apps/kinelab-motion/src/tracking/frame-clock.mjs';
 import { readAnatomySurfaceAuthorization } from '../../../apps/kinelab-motion/src/anatomy/preview-gate.mjs';
+import { buildConstraintLadder, acquireCamera, tuneTrack, describeCapture, CadenceMeter } from '../../../apps/kinelab-motion/src/tracking/camera-acquisition.mjs';
+import { PrecisionEngine } from '../../../apps/kinelab-motion/src/precision/precision-engine.mjs';
 
 const app = new URL('../../../apps/kinelab-motion/src/app.mjs', import.meta.url);
 
@@ -166,12 +168,17 @@ function cameraHarness({ anatomy = false, negativeControl, heldStart } = {}) {
         runnerOpen = true;
       },
       close() { calls.runnerClose++; runnerOpen = false; },
-      setSubjectExtent: noop,
+      setSubjectExtent: noop, setEnhancer: noop, setMinSubjectPx: noop,
     },
     frameLoop() { calls.frameLoop++; }, overlay: { clear: noop }, deviceLevel: { stop: noop },
     resolveModelChoice, isLikelyMobile: () => false, switchExercise: noop, supportsVideoFrameCallback, FrameSampler,
     missedFrames, selectFrameTime, performance: { now: () => frameNow },
     readAnatomySurfaceAuthorization,
+    // The camera path now goes through the real acquisition helpers and precision engine
+    // (both DOM-free); the quality panel and setup check are UI outside this witness.
+    buildConstraintLadder, acquireCamera, tuneTrack, describeCapture,
+    cadence: new CadenceMeter(), precision: new PrecisionEngine(),
+    applyPrecisionMode: noop, renderQualityPanel: noop, showCalibrationCountdown: noop,
     processFrame(video, now, metadata) { processed.push({ stream: video.srcObject, now, metadata }); },
     filter: { ...resettable, setPreset: noop, setVisibilityThreshold: noop },
     worldFilter: resettable, kinematicFilter: resettable, viewEstimator: resettable,

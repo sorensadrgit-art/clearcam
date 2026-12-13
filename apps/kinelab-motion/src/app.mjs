@@ -1472,9 +1472,10 @@ async function startCamera() {
     appState.stream = stream;
     if (!watchCamera(stream, currentToken)) return;
     // Continuous focus/exposure/white balance where the camera offers them; never required.
+    // Not awaited: startup keeps the same suspension points as before, and tuning a track
+    // that has since been stopped is harmless (tuneTrack never rejects).
     const track = stream.getVideoTracks()[0];
-    await tuneTrack(track, precision.mode);
-    if (appState.sessionToken !== currentToken) return;
+    tuneTrack(track, precision.mode);
     nodes.video.srcObject = stream;
 
     const isMirrored = cfg.camera.mirroring === 'on' ||
