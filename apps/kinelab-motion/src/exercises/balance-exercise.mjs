@@ -65,11 +65,12 @@ export class SingleLegBalanceExercise extends BaseExercise {
       neutralDiff: null,
       pendingLift: null,
       heel: null,
+      kneeEstimates: null,
     };
   }
 
-  update(state, { landmarks, timestampMs, trackingQuality }) {
-    const next = { ...state, neutralDiff: null, pendingLift: null, heel: null };
+  update(state, { landmarks, timestampMs, trackingQuality, kneeEstimates = null }) {
+    const next = { ...state, neutralDiff: null, pendingLift: null, heel: null, kneeEstimates: null };
 
     if (trackingQuality === 'lost' || !Array.isArray(landmarks)) {
       if (state.phase === 'holding') {
@@ -84,6 +85,7 @@ export class SingleLegBalanceExercise extends BaseExercise {
       return next;
     }
 
+    next.kneeEstimates = kneeEstimates;
     const la = landmarks[JOINTS.leftAnkle];
     const ra = landmarks[JOINTS.rightAnkle];
     const lh = landmarks[JOINTS.leftHip];

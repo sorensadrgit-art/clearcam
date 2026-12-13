@@ -9,15 +9,32 @@
  * every mode. Zero-valued angles are real measurements, never "missing".
  */
 
-import { ANGLE_DEFINITIONS, getJointAngles, getJointAngles3D } from './angle-calculations.mjs';
+import { ANGLE_DEFINITIONS, angleAt, angle3DAt, getJointAngles, getJointAngles3D } from './angle-calculations.mjs';
 import { blendAnglesByView, imageAngleWeight } from './view-orientation.mjs';
 
 const finite = v => Number.isFinite(v);
 
+// Diagnostic only. Image and world coordinates come from the same model.
+// Never promote this estimate into angles, rep analysis or the hold timer.
+function estimateKnee(def, angles, image, world, width, height) {
+  if (finite(angles[def.key])) return null;
+  const ids = [def.from, def.joint, def.to];
+  const pixels = ids.map(i => image?.[i]);
+  const metric = ids.map(i => world?.[i]);
+  if (![...pixels, ...metric].every(p => finite(p?.presence) && p.presence >= .9 &&
+      finite(p?.visibility) && p.visibility >= .3)) return null;
+  if (pixels[0].visibility < .55 || metric[0].visibility < .55) return null;
+  if (pixels.some(p => !(p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1))) return null;
+  const projected = angleAt(...pixels, width, height, .3);
+  const spatial = angle3DAt(...metric, .3);
+  if (!finite(projected) || !finite(spatial) || Math.abs(projected - spatial) > 10) return null;
+  return { degrees: projected, confidence: 'low', source: '2d' };
+}
+
 /** Source of the measurement actually selected for one joint: '2d' | '3d' | 'blend' | null. */
 function sourceFor(key, a2, a3, mode, view, exerciseId) {
   if (mode === 'auto') {
-    const w = imageAngleWeight(key, view, exerciseId);
+    const w = imageAngleWeight(key, view, exerciseId, a2, a3);
     if (finite(a2) && finite(a3)) {
       // A weight of exactly 0 or 1 selects a single measurement; only in-between weights blend.
       if (w === 1) return '2d';
@@ -43,7 +60,7 @@ function sourceFor(key, a2, a3, mode, view, exerciseId) {
  * @param {Object|null} [options.view] view estimate ({ sagittal2DWeight, ... }), used in 'auto'
  * @param {string} [options.exerciseId] selects the shoulder movement plane
  * @param {boolean} [options.includeSources] build the per-joint source map (hot path can skip it)
- * @returns {{ angles: Object, sources: Object<'2d'|'3d'|'blend'|null>|null }}
+ * @returns {{ angles: Object, kneeEstimates?: Object, sources: Object<'2d'|'3d'|'blend'|null>|null }}
  */
 export function computeFrameAngles({ landmarks, worldLandmarks, width, height, threshold, mode = 'auto', view = null, exerciseId = null, includeSources = true }) {
   const angles2D = getJointAngles(landmarks, width, height, threshold, mode === 'auto' && worldLandmarks ? view : null);
@@ -71,8 +88,15 @@ export function computeFrameAngles({ landmarks, worldLandmarks, width, height, t
     }
   }
 
+  const balance = exerciseId === 'single_leg_balance' || exerciseId === 'single-leg-balance';
+  const estimates = balance && mode === 'auto' && view?.sagittal2DWeight === 1 && (threshold ?? .55) <= .55
+    ? Object.fromEntries(ANGLE_DEFINITIONS.filter(d => d.key.endsWith('Knee')).map(d =>
+        [d.key, estimateKnee(d, angles, landmarks, worldLandmarks, width, height)]))
+    : null;
+
   return {
     angles,
+    ...(estimates ? { kneeEstimates: estimates } : {}),
     sources: includeSources
       ? Object.fromEntries(ANGLE_DEFINITIONS.map(def => [
           def.key,

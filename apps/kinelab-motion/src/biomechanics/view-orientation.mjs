@@ -52,6 +52,7 @@ export class ViewOrientationEstimator {
    * @returns {{ yawDeg: number|null, sagittal2DWeight: number, frontal2DWeight: number }}
    */
   update(world, timestampMs, exerciseId = null) {
+    let projectionWeight = 1;
     if (Array.isArray(world)) {
       const ls = world[JOINTS.leftShoulder];
       const rs = world[JOINTS.rightShoulder];
@@ -62,7 +63,15 @@ export class ViewOrientationEstimator {
       if (exerciseId === 'lunge') {
         const a = world[JOINTS.leftHip], b = world[JOINTS.rightHip];
         if (this._visible(a) && this._visible(b) && (a.presence ?? 1) >= this.minVisibility &&
-            (b.presence ?? 1) >= this.minVisibility) sample = lateralYaw(a, b) ?? sample;
+            (b.presence ?? 1) >= this.minVisibility) {
+          const pelvis = lateralYaw(a, b);
+          // A twisted stance violates the single-plane assumption behind the
+          // horizontal stretch. Fade that correction, preserving the view blend.
+          if (pelvis !== null && sample !== null) {
+            projectionWeight = 1 - smoothstep(15, 30, Math.abs(sample - pelvis));
+          }
+          sample = pelvis ?? sample;
+        }
       }
       if (sample === null) {
         const lh = world[JOINTS.leftHip];
@@ -80,7 +89,19 @@ export class ViewOrientationEstimator {
         this.lastTs = timestampMs;
       }
     }
-    return this.getWeights();
+    const view = this.getWeights();
+    if (exerciseId === 'lunge') {
+      view.kneeProjectionWeight = projectionWeight;
+      // Require a well-observed chain before overriding a lateral image with depth.
+      for (const side of ['left', 'right']) {
+        const quality = Math.min(...['Hip', 'Knee', 'Ankle'].map(joint => {
+          const p = world?.[JOINTS[side + joint]];
+          return Math.min(p?.visibility ?? 0, p?.presence ?? 0);
+        }));
+        view[side + 'KneeDepthWeight'] = Number.isFinite(quality) ? smoothstep(.8, .95, quality) : 0;
+      }
+    }
+    return view;
   }
 
   /**
@@ -100,7 +121,17 @@ export class ViewOrientationEstimator {
 /** Angle keys measured in the sagittal plane for the exercises this app tracks. */
 export const SAGITTAL_ANGLE_KEYS = Object.freeze(['leftKnee', 'rightKnee', 'leftHip', 'rightHip']);
 
-export function imageAngleWeight(key, view, exerciseId) {
+export function imageAngleWeight(key, view, exerciseId, projected, spatial) {
+  // Near lunge extension the thigh and shin can align in the image while
+  // the knee is still bent in depth. Require both views to support extension
+  // and taper away the override when their disagreement is large.
+  if (exerciseId === 'lunge' && (key === 'leftKnee' || key === 'rightKnee') &&
+      Number.isFinite(projected) && Number.isFinite(spatial)) {
+    const extended = smoothstep(150, 165, Math.min(projected, spatial));
+    const agreement = 1 - smoothstep(10, 25, Math.abs(projected - spatial));
+    const depth = view?.[key + 'DepthWeight'] ?? 0;
+    return (view?.sagittal2DWeight ?? 0) * (1 - extended * agreement * depth);
+  }
   if (SAGITTAL_ANGLE_KEYS.includes(key)) return view?.sagittal2DWeight ?? 0;
   if (key !== 'leftShoulder' && key !== 'rightShoulder') return 0;
   if (exerciseId === 'shoulder_flexion' || exerciseId === 'shoulder-flexion') return view?.sagittal2DWeight ?? 0;
@@ -119,7 +150,7 @@ export function blendAnglesByView(angles2D, angles3D, weights, exerciseId = null
   for (const key of keys) {
     const a2 = angles2D?.[key];
     const a3 = angles3D?.[key];
-    const w = imageAngleWeight(key, weights, exerciseId);
+    const w = imageAngleWeight(key, weights, exerciseId, a2, a3);
     if (Number.isFinite(a2) && Number.isFinite(a3)) out[key] = Math.round((w * a2 + (1 - w) * a3) * 100) / 100;
     else out[key] = Number.isFinite(a3) ? a3 : (Number.isFinite(a2) ? a2 : null);
   }

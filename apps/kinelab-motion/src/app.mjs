@@ -912,11 +912,12 @@ function switchExercise(exerciseId) {
   }
 }
 
-function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trackingQuality, held = false, rejected = false) {
+function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trackingQuality, held = false, rejected = false, kneeEstimates = null) {
   if (!appState.activeExerciseInstance) return;
 
   const prevState = appState.exerciseState;
   if (held) {
+    if (prevState?.kneeEstimates) appState.exerciseState = { ...prevState, kneeEstimates: null };
     // Not a measurement (precision gate): the movement in progress is neither advanced nor
     // ended by this frame, and the frame is marked so rep depth, ROM and tempo leave it out.
     const settled = repTracker.update({
@@ -933,6 +934,7 @@ function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trac
     height,
     timestampMs,
     trackingQuality,
+    kneeEstimates: rejected ? null : kneeEstimates,
   });
   appState.exerciseState = nextState;
 
@@ -1177,7 +1179,7 @@ function processFrame(video, callNow, metadata) {
     // (oblique views) per joint; '3d' and '2d' force one source. Selection (and the
     // per-joint source behind each angle) lives in biomechanics/frame-angles.mjs.
     const mode = cfg.tracking.angleDimension;
-    const { angles } = computeFrameAngles({
+    const { angles, kneeEstimates } = computeFrameAngles({
       landmarks: smoothedLandmarks,
       worldLandmarks: constrainedWorldLandmarks,
       width: video.videoWidth,
@@ -1226,7 +1228,7 @@ function processFrame(video, callNow, metadata) {
     }
     const dispatch = precision.dispatch(verdict, { timed });
     handleExerciseFrame(smoothedLandmarks, angles, video.videoWidth, video.videoHeight, now,
-      dispatch.lost ? 'lost' : quality, dispatch.held, dispatch.rejected);
+      dispatch.lost ? 'lost' : quality, dispatch.held, dispatch.rejected, kneeEstimates);
     if (attempt) {
       attempt.coreFrame = true;
       // This development diagnostic is not the T01 same-side coverage gate.
