@@ -137,6 +137,8 @@ class StudyReleaseBrowser(unittest.TestCase):
         page.set_default_timeout(5000)
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.goto(ORIGIN + '/?studyPack=https://example.invalid/never-read.json', wait_until='networkidle')
+        # Exercise the disclosed navigation; opening Anatomy must not load Study content.
+        page.locator('#module-nav-anatomy').click()
         expect(page.get_by_role('button', name='Open Study')).to_be_visible()
         self.assertFalse(any('/study-release.mjs' in url or url.endswith(FIXTURE) for url in requests))
         return page, requests

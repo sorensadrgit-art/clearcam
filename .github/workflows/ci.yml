@@ -87,6 +87,8 @@ jobs:
         run: python test/test_stream_restart.py
       - name: Stream restart regression (synthetic ffmpeg HLS)
         run: python test/test_stream_restart_ffmpeg.py
+      - name: Synthetic backend contracts
+        run: python test/test_backend_contracts.py
       - name: Repository privacy boundaries
         run: python test/test_privacy_boundaries.py
 
@@ -127,6 +129,11 @@ jobs:
           KINELAB_CHROMIUM_SANDBOX: "0"
           KINELAB_CHROMIUM_NO_SANDBOX: "1"
         run: python -m unittest apps/kinelab-motion/tests/test_accessibility_basics_browser.py -v
+      - name: Guided ROM startup, observed targets and responsive layout
+        env:
+          KINELAB_CHROMIUM_SANDBOX: "0"
+          KINELAB_CHROMIUM_NO_SANDBOX: "1"
+        run: python -m unittest apps/kinelab-motion/tests/test_guided_rom_browser.py -v
       - name: Stock visual binding
         env:
           KINELAB_CHROMIUM_SANDBOX: "0"

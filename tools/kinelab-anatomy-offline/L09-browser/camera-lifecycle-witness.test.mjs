@@ -121,7 +121,7 @@ function cameraHarness({ anatomy = false, negativeControl, heldStart } = {}) {
     message: Object.assign(trackedText(), { classList: classList() }),
     trackingPill: { classList: classList(), lastChild: {} },
     inferenceFps: {}, latencyDisplay: {}, hudState: {}, followLayer: { style: {} },
-    anatomyCanvas: { hidden: true }, stage: { style: {} }, canvas: {},
+    anatomyCanvas: { hidden: true }, stage: { style: {}, scrollIntoView: noop }, canvas: {},
     video: {
       get srcObject() { return srcObject; },
       set srcObject(value) { if (value != null) attached.push(value); srcObject = value; },
@@ -152,6 +152,7 @@ function cameraHarness({ anatomy = false, negativeControl, heldStart } = {}) {
       update: ({ camera }) => { config = { ...config, camera: { ...config.camera, ...camera } }; },
     },
     window: { isSecureContext: true, cancelAnimationFrame: noop },
+    matchMedia: () => ({ matches: true }),
     navigator: { mediaDevices: { getUserMedia(constraints) {
       const grant = Promise.withResolvers();
       requests.push({ ...grant, constraints: structuredClone(constraints) });
@@ -177,7 +178,13 @@ function cameraHarness({ anatomy = false, negativeControl, heldStart } = {}) {
     // The camera path now goes through the real acquisition helpers and precision engine
     // (both DOM-free); the quality panel and setup check are UI outside this witness.
     buildConstraintLadder, acquireCamera, tuneTrack, describeCapture,
-    cadence: new CadenceMeter(), precision: new PrecisionEngine(),
+    cadence: new CadenceMeter(), precision: new PrecisionEngine(config.tracking.precisionMode),
+    // These enhanced feedback/rendering ports do not own camera acquisition. Keep
+    // the stock lifecycle bodies and their generation fences under test, while
+    // providing the same teardown/startup interface as the full browser bootstrap.
+    guidedRom: { update: noop, reset: noop },
+    exposure: { attach: noop, reset: noop },
+    angleGuard: resettable, continuity: resettable,
     applyPrecisionMode: noop, renderQualityPanel: noop, showCalibrationCountdown: noop,
     processFrame(video, now, metadata) { processed.push({ stream: video.srcObject, now, metadata }); },
     filter: { ...resettable, setPreset: noop, setVisibilityThreshold: noop },

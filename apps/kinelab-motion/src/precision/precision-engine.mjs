@@ -83,6 +83,7 @@ export class PrecisionEngine {
     this.trialLuma = null; // brightness the running or finished comparison was made in
     this.history = [];
     this.trialFinishedAt = null;
+    this.settledLightingFrames = 0;
     this.scoredKey = null;
   }
 
@@ -128,6 +129,7 @@ export class PrecisionEngine {
     this.history = [];
     this.scoredKey = null;
     this.trialFinishedAt = null;
+    this.settledLightingFrames = 0;
   }
 
   /** Enhancement to apply to the NEXT inference frame. Always 'none' outside Low Light mode. */
@@ -158,7 +160,11 @@ export class PrecisionEngine {
   #feedTrial(raw, validity, latencyMs, armUsed, timeMs) {
     if (this.profile.responsiveLighting) {
       if (!needsLightingHelp(this.imageQuality)) return;
-      if (!this.trial || (this.trial.done && this.trialFinishedAt !== null && timeMs - this.trialFinishedAt >= 5000)) {
+      if (this.trial?.done) this.settledLightingFrames++;
+      // The adaptive model controller requires a complete settled latency window.
+      // A wall-clock-only retry could reset that window forever on a slow device.
+      if (!this.trial || (this.trial.done && this.trialFinishedAt !== null &&
+          timeMs - this.trialFinishedAt >= 5000 && this.settledLightingFrames >= 45)) {
         this.#startResponsiveTrial();
         return;
       }
@@ -192,7 +198,9 @@ export class PrecisionEngine {
       if (n) jitter = 1000 * sum / n;
     }
     this.history = pts ? [...this.history.slice(-1), pts.map(p => (p ? { x: p.x, y: p.y } : null))] : [];
-    this.trial.record(validity.subjectLost ? null : {
+    this.trial.record(validity.subjectLost ? {
+      meanConfidence: 0, validFraction: 0, jitterPx: null, latencyMs,
+    } : {
       meanConfidence: validity.coreMeanConfidence, validFraction: validity.coreValidFraction, jitterPx: jitter, latencyMs,
     });
     if (this.trial.currentArm !== armUsed) this.history = []; // next arm: do not difference across arms
@@ -230,6 +238,12 @@ export class PrecisionEngine {
    */
   dispatch(verdict, { timed = false } = {}) {
     const rejected = !verdict.usable;
+    if (this.profile.responsiveLighting && rejected) {
+      // Unknown time is never added to a balance hold. Other movements may wait
+      // briefly for a fresh observation, but sustained failure aborts the cycle.
+      const lost = timed || verdict.sustained;
+      return { held: !lost, lost, rejected: true };
+    }
     const lost = verdict.lost || (timed && rejected && verdict.sustained);
     return { held: rejected && !verdict.sustained && !lost, lost, rejected };
   }

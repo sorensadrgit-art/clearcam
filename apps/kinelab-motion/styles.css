@@ -695,3 +695,8 @@ summary:focus-visible { outline: 2px solid #88f5df; outline-offset: 3px; border-
   .guided-selectors select { max-width: 150px; }
 }
 .guided-rom[data-target="unset"] .gauge-target { opacity: 0; }
+.anatomy-tools { border: 1px solid #26374b; border-radius: 10px; background: #101b29; margin-top: 12px; }
+.anatomy-tools[hidden] { display: none; }
+.anatomy-tools > summary { cursor: pointer; min-height: 44px; padding: 13px; color: #b7cadd; font-size: 12px; line-height: 1.5; }
+.anatomy-tools .anatomy-development { margin: 0; border-top: 1px solid #2a3e51; }
+.guided-rom:not([data-state="observed"]) .gauge-fill, .guided-rom[data-target="unset"] .gauge-fill { opacity: 0; }

@@ -203,6 +203,7 @@ export class EnhancementTrial {
       else if (recovery && s.jitterPx > 30) why.push('unstable reacquisition');
       else if (!recovery && s.jitterPx > base.jitterPx * (1 + this.maxJitterIncrease)) why.push('more jitter');
       if (s.latencyMs !== null && base.latencyMs !== null && s.latencyMs - base.latencyMs > this.maxLatencyCostMs) why.push('latency cost');
+      if (recovery && (s.latencyMs === null || base.latencyMs === null)) why.push('latency not measured');
       evidence[arm] = { ...s, rejectedBecause: why };
       if (!why.length && (!best || s.meanConfidence > best.meanConfidence)) best = { arm, meanConfidence: s.meanConfidence };
     }

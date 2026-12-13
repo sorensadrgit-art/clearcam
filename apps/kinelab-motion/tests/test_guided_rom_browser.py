@@ -95,7 +95,20 @@ class GuidedRomBrowser(unittest.TestCase):
                     strip = page.locator('.camera-angle-strip').bounding_box()
                     stage = page.locator('#video-stage').bounding_box()
                     self.assertLessEqual(strip['y'] - (stage['y'] + stage['height']), 12)
+                # Anatomy stays available without pushing expert controls ahead of the camera.
+                stage = page.locator('#video-stage').bounding_box()
+                controls = page.locator('.stage-controls').bounding_box()
+                self.assertLessEqual(stage['y'] - (controls['y'] + controls['height']), 2)
+                expect(page.locator('#anatomy-tools')).to_be_visible()
+                self.assertFalse(page.locator('#anatomy-tools').evaluate('el => el.open'))
                 self.assertEqual(page.evaluate('document.documentElement.scrollWidth > innerWidth'), False)
+
+    def test_anatomy_navigation_opens_existing_authorized_controls(self):
+        with self.open_app() as page:
+            page.locator('#module-nav-anatomy').click()
+            self.assertTrue(page.locator('#anatomy-tools').evaluate('el => el.open'))
+            expect(page.locator('#anatomy-dev-body')).to_be_visible()
+            expect(page.get_by_role('button', name='Open Study', exact=True)).to_be_visible()
 
     def test_target_current_and_occlusion_states_are_readable(self):
         with self.open_app() as page:

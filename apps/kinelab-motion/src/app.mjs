@@ -8,6 +8,7 @@ import { subjectBounds, followTransform } from './tracking/auto-frame.mjs';
 import { PoseContinuity } from './tracking/pose-continuity.mjs';
 import { ExposureAdapter } from './tracking/exposure-adapter.mjs';
 import { JointAngleStabilizer } from './precision/joint-angle-stabilizer.mjs';
+import { restartObservedMovement } from './precision/exercise-observation.mjs';
 import { GuidedRomController } from './ui/guided-rom.mjs';
 import { ANGLE_DEFINITIONS, SKELETON_CONNECTIONS } from './pose-math.mjs';
 import {
@@ -338,7 +339,16 @@ function sampleImageQuality(video, bounds, timeMs) {
     qualityCtx.drawImage(video, 0, 0, w, h);
     const quality = assessImageQuality(qualityCtx.getImageData(0, 0, w, h).data, w, h, { subjectBox: bounds });
     precision.noteImageQuality(quality);
-    if (precision.profile.responsiveLighting) void exposure.update(quality, timeMs);
+    // Compare image transforms under one camera exposure. A successful hardware
+    // adjustment invalidates that comparison, even if the luma change is small.
+    if (precision.profile.responsiveLighting && precision.enhancementState !== 'testing') {
+      const revision = exposure.revision, token = appState.sessionToken;
+      void exposure.update(quality, timeMs).then(() => {
+        if (token === appState.sessionToken && precision.profile.responsiveLighting && exposure.revision !== revision) {
+          precision.restartEnhancementTrial();
+        }
+      });
+    }
   } catch {
     // Lighting stays "not checked"; tracking does not depend on it.
   }
@@ -949,7 +959,9 @@ function handleExerciseFrame(landmarks, angles, width, height, timestampMs, trac
     if (settled) renderRepLog(settled);
     return;
   }
-  const nextState = appState.activeExerciseInstance.update(prevState, {
+  const observedState = precision.mode === 'maximum' && rejected && trackingQuality === 'lost'
+    ? restartObservedMovement(appState.activeExerciseInstance, prevState) : prevState;
+  const nextState = appState.activeExerciseInstance.update(observedState, {
     landmarks,
     angles,
     width,
@@ -1337,8 +1349,26 @@ function switchToFallbackModel(reason, nextModel = 'full', direction = 'down') {
       // Only now is the new model answering: a comparison restarted any earlier would finish
       // on the old one.
       precision.restartEnhancementTrial();
-      angleGuard.reset();
-      continuity.reset();
+      if (runner.activeModel !== from) {
+        filter.reset();
+        worldFilter.reset();
+        kinematicFilter.reset();
+        rawKinematicFilter.reset();
+        viewEstimator.reset();
+        precision.validator.reset();
+        precision.validity = null;
+        angleGuard.reset();
+        continuity.reset();
+        interpolator.reset();
+        appState.pendingOverlay = null;
+        appState.lastAngles = null;
+        if (appState.activeExerciseInstance && precision.mode === 'maximum') {
+          appState.exerciseState = restartObservedMovement(appState.activeExerciseInstance, appState.exerciseState);
+          repTracker.update({ angles: {}, landmarks: null, timestampMs: appState.lastFrameTime,
+            reps: appState.exerciseState.reps ?? 0, status: 'tracking-lost', rejected: true });
+        }
+        guidedRom.update({ usable: false, rejected: true, angles: {} });
+      }
       adaptive.noteSwitch(runner.activeModel, performance.now());
       perf.resetInferenceStats(); // measure the new model on its own samples
       nodes.modelName.textContent = runner.activeModel.toUpperCase();
@@ -1583,6 +1613,7 @@ async function startCamera() {
     appState.starting = false;
     appState.active = true;
     setLiveUI(true);
+    nodes.stage?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 
     switchExercise(cfg.exercise.activeExercise);
     appState.useVideoFrameCallback = supportsVideoFrameCallback(nodes.video);
@@ -2263,8 +2294,14 @@ if (nodes.moduleNavAnatomy) {
 }
 if (anatomyDevPage && nodes.moduleNavAnatomy) {
   nodes.moduleNavAnatomy.disabled = false;
+  const lockIcon = nodes.moduleNavAnatomy.querySelector('[aria-hidden]');
+  if (lockIcon) lockIcon.hidden = true;
   nodes.moduleNavAnatomy.addEventListener('click', () => {
-    nodes.stage?.scrollIntoView({ behavior: 'smooth' });
+    const tools = el('anatomy-tools');
+    if (tools && !tools.hidden) tools.open = true;
+    (tools && !tools.hidden ? tools : nodes.stage)?.scrollIntoView({
+      block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
   });
 }
 
@@ -2498,7 +2535,7 @@ if (ANATOMY_PREVIEW_CAPABILITIES.every(id => isAnatomyCapabilityAvailable(id, { 
     nodes.stage && nodes.anatomyCanvas && nodes.video) {
   void import('./anatomy/dev-preview.mjs').then(({ mountDevelopmentPreview }) => {
     anatomyDevPreview = mountDevelopmentPreview({
-      anchor: nodes.stage, canvas: nodes.anatomyCanvas, video: nodes.video,
+      anchor: el('anatomy-controls-anchor') ?? nodes.stage, canvas: nodes.anatomyCanvas, video: nodes.video,
       cameraState() {
         if (anatomyDevPendingPermissions > 0 || appState.starting) return 'pending';
         return appState.active || appState.stream || nodes.video.srcObject ? 'live' : 'idle';
@@ -2509,6 +2546,8 @@ if (ANATOMY_PREVIEW_CAPABILITIES.every(id => isAnatomyCapabilityAvailable(id, { 
       onError: () => reportAnatomyError('Local development component unavailable'),
     });
     anatomyBridge = anatomyDevPreview;
+    const tools = el('anatomy-tools');
+    if (tools && anatomyDevPreview) tools.hidden = false;
     syncAnatomy();
   }).catch(() => reportAnatomyError('Could not mount Anatomy development controls'));
 }

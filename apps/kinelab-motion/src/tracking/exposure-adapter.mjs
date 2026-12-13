@@ -13,6 +13,7 @@ export class ExposureAdapter {
 
   reset() {
     this.generation = (this.generation ?? 0) + 1;
+    this.revision = this.revision ?? 0; // increments only after an applied change to the current track
     this.track = null;
     this.range = null;
     this.busy = false;
@@ -42,9 +43,12 @@ export class ExposureAdapter {
     if (!track || this.busy || this.failed || track.readyState === 'ended' ||
         !Number.isFinite(timeMs) || !Number.isFinite(meter) || timeMs - this.lastAt < this.intervalMs) return this.status;
     this.lastAt = timeMs;
-    const delta = meter < 80 ? 0.25 : meter > 190 ? -0.25
-      : this.current > this.baseline + 0.1 ? -0.25 : this.current < this.baseline - 0.1 ? 0.25 : 0;
     const step = Number.isFinite(this.range.step) && this.range.step > 0 ? this.range.step : 0.01;
+    const direction = meter < 80 ? 1 : meter > 190 ? -1
+      : this.current > this.baseline + 0.1 ? -1 : this.current < this.baseline - 0.1 ? 1 : 0;
+    // Move by at least one supported step. Rounding a fixed quarter-stop could
+    // get stuck forever above baseline on cameras with half/one-stop controls.
+    const delta = direction * Math.max(0.25, step);
     const lo = Math.max(this.range.min, this.baseline - this.maxOffset);
     const hi = Math.min(this.range.max, this.baseline + this.maxOffset);
     let next = clamp(this.current + delta, lo, hi);
@@ -66,6 +70,7 @@ export class ExposureAdapter {
       await track.applyConstraints({ ...basic, advanced: [...kept, { exposureMode: 'continuous', exposureCompensation: next }] });
       if (generation !== this.generation) return this.status;
       this.current = next;
+      this.revision++;
       const actual = track.getSettings?.()?.exposureCompensation;
       this.status = Number.isFinite(actual) && Math.abs(actual - next) <= step ? 'adjusted' : 'requested';
     } catch {

@@ -187,6 +187,8 @@ localStorage.setItem('kinelab_session_data_' + saved.id, JSON.stringify(saved));
         page.goto(ORIGIN + ('/' if marked else '/?anatomy-dev=1'), wait_until='networkidle')
         expect(page.locator('#angle-list .angle-value').first).to_be_attached()
         if marked:
+            # The guided entry keeps expert Anatomy controls behind its real navigation.
+            page.locator('#module-nav-anatomy').click()
             expect(page.get_by_role('button', name='Open Study')).to_be_visible()
         return page
 

@@ -6,6 +6,7 @@ import { planTrackTuning } from '../src/tracking/camera-acquisition.mjs';
 import { ExposureAdapter } from '../src/tracking/exposure-adapter.mjs';
 import { assessImageQuality } from '../src/precision/image-quality.mjs';
 import { adaptiveToneMap, enhanceFrame, EnhancementTrial } from '../src/precision/image-enhance.mjs';
+import { AdaptiveController } from '../src/tracking/adaptive-controller.mjs';
 
 test('a new installation enables maximum enhancement and ideal 1080p without changing explicit saved preferences', () => {
   const settings = createDefaultSettings();
@@ -83,12 +84,13 @@ test('a sudden lighting change restarts the short comparison; normal light remov
 test('responsive comparison accepts stable recovered observations but not noise or an empty room', () => {
   const run = candidate => {
     const t = new EnhancementTrial({ arms: ['none', 'adaptive'], framesPerArm: 8, allowRecovery: true });
-    for (let i = 0; i < 8; i++) t.record(null);
+    for (let i = 0; i < 8; i++) t.record({ meanConfidence: 0, validFraction: 0, jitterPx: null, latencyMs: 18 });
     for (let i = 0; i < 8; i++) t.record(candidate);
     return t.decision;
   };
   assert.equal(run({ meanConfidence: .9, validFraction: 1, jitterPx: 2, latencyMs: 20 }).arm, 'adaptive');
   assert.equal(run({ meanConfidence: .9, validFraction: 1, jitterPx: 90, latencyMs: 20 }).arm, 'none');
+  assert.equal(run({ meanConfidence: .9, validFraction: 1, jitterPx: 2, latencyMs: 1000 }).arm, 'none', 'recovery must fit the latency budget');
   assert.equal(run(null).arm, 'none');
 });
 
@@ -136,4 +138,59 @@ test('missing/rejected exposure support never blocks inference or repeatedly ret
   const coarse = fakeTrack({ step: 2 }); const bounded = new ExposureAdapter(); bounded.attach(coarse);
   await bounded.update({ meanLuma: 20 }, 0);
   assert.equal(coarse.calls.length, 0, 'no unsupported fractional camera step');
+});
+
+test('half-stop and one-stop camera controls both adapt and return to baseline', async () => {
+  for (const step of [.5, 1]) {
+    const track = fakeTrack({ step }); const adapter = new ExposureAdapter(); adapter.attach(track);
+    await adapter.update({ meanLuma: 20 }, 0);
+    assert.equal(adapter.current, step);
+    await adapter.update({ meanLuma: 140 }, 1200);
+    assert.equal(adapter.current, 0, 'supported discrete step must not get stuck');
+    await adapter.update({ meanLuma: 230 }, 2400);
+    assert.equal(adapter.current, -step);
+    await adapter.update({ meanLuma: 140 }, 3600);
+    assert.equal(adapter.current, 0);
+  }
+});
+
+test('exposure revisions identify real changes without crossing camera generations', async () => {
+  const track = fakeTrack(); const adapter = new ExposureAdapter(); adapter.attach(track);
+  assert.equal(adapter.revision, 0);
+  await adapter.update({ meanLuma: 20 }, 0);
+  assert.equal(adapter.revision, 1);
+  await adapter.update({ meanLuma: 20 }, 100);
+  assert.equal(adapter.revision, 1, 'throttled calls do not invalidate a comparison');
+  let release;
+  track.applyConstraints = () => new Promise(resolve => { release = resolve; });
+  const pending = adapter.update({ meanLuma: 20 }, 1400);
+  adapter.attach(fakeTrack());
+  release(); await pending;
+  assert.equal(adapter.revision, 1, 'retired camera cannot invalidate the new comparison');
+  assert.equal(adapter.current, 0);
+});
+
+test('reacquisition without a measured baseline latency is never adopted', () => {
+  const trial = new EnhancementTrial({ arms: ['none', 'adaptive'], framesPerArm: 8, allowRecovery: true });
+  for (let i = 0; i < 8; i++) trial.record(null);
+  for (let i = 0; i < 8; i++) trial.record({ meanConfidence: .9, validFraction: 1, jitterPx: 1, latencyMs: 1000 });
+  assert.equal(trial.decision.arm, 'none');
+});
+
+test('periodic lighting trials leave enough settled observations for a slow device to fall back', () => {
+  const engine = new PrecisionEngine('maximum');
+  engine.noteImageQuality({ level: 'poor', meanLuma: 30, contrast: 20, issues: [] });
+  const controller = new AdaptiveController(engine.profile.controller);
+  let priorTesting = engine.enhancementState === 'testing', settled = 0, fallback = false;
+  for (let i = 0; i < 300; i++) { // one minute at 5 fps
+    engine.validate(null, i * 200, .55, 1, 200);
+    const testing = engine.enhancementState === 'testing';
+    if (priorTesting && !testing) { settled = 0; controller.configure(); }
+    else if (!testing) {
+      settled++;
+      fallback ||= controller.evaluate({ avgLatencyMs: 200, inferenceFps: 5, latencySamples: settled, latencyWindow: 30 }, i * 200).shouldFallback;
+    }
+    priorTesting = testing;
+  }
+  assert.equal(fallback, true, 'lighting retries must not starve sustained slow-pipeline detection');
 });

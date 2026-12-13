@@ -190,6 +190,10 @@
             <p id="precision-mode-note" class="quality-mode-note"></p>
           </section>
           </details>
+          <details class="anatomy-tools" id="anatomy-tools" hidden>
+            <summary>Anatomy &amp; study</summary>
+            <div id="anatomy-controls-anchor"></div>
+          </details>
         </div>
 
         <!-- Telemetry & Exercise Sidebar -->
@@ -203,7 +207,7 @@
               <p id="guided-progress-text">Waiting for a clear observation</p>
             </div>
             <div class="guided-target-row" id="guided-target-row">
-              <label for="guided-target"><span id="guided-target-label">Your practice target</span><span class="target-input"><input id="guided-target" type="number" min="5" max="180" step="1" inputmode="decimal" placeholder="Optional" aria-describedby="guided-target-note"/><span aria-hidden="true">°</span></span></label>
+              <label for="guided-target"><span id="guided-target-label">Your practice target</span><span class="target-input"><input id="guided-target" type="number" min="5" max="180" step="1" inputmode="decimal" placeholder="Optional" aria-labelledby="guided-target-label" aria-describedby="guided-target-note"/><span aria-hidden="true">°</span></span></label>
               <p id="guided-target-note">Optional. Use a comfortable target you choose or were given.</p>
             </div>
             <div class="guided-cue"><span aria-hidden="true">↗</span><p id="guided-cue" role="status" aria-live="polite" aria-atomic="true">Start your camera, then follow the positioning cue.</p></div>
