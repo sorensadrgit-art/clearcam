@@ -230,3 +230,22 @@ test('A stalled mediaTime (e.g. constant 0) does not stop sampling', async () =>
   for (let f = 0; f < 60; f++) if (s.due({ mediaTime: f / 60 }, 5000 + f)) sampled++;
   assert.equal(sampled, 30);
 });
+
+test('display FPS survives lighting and model resets but clears between sessions', t => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const monitor = new PerformanceMonitor();
+  for (let frame = 0; frame <= 50; frame++) {
+    now = frame * 40;
+    monitor.endInference(now - 10);
+    if (frame % 10 === 0) monitor.resetInferenceStats();
+    assert.equal(monitor.displayFps, frame < 25 ? '--' : '25');
+  }
+  assert.equal(monitor.getMetrics().inferenceFps, 0);
+  monitor.reset();
+  assert.equal(monitor.displayFps, '--');
+  monitor.endInference(now - 10);
+  now += 2500;
+  monitor.endInference(now - 10);
+  assert.equal(monitor.displayFps, '<1');
+});

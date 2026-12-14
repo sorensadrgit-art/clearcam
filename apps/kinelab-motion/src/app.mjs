@@ -1192,7 +1192,7 @@ function processFrame(video, callNow, metadata) {
     const metrics = perf.getMetrics(appState.uiDue);
     if (appState.uiDue) {
       appState.lastUiAt = callNow;
-      nodes.inferenceFps.textContent = String(metrics.inferenceFps);
+      nodes.inferenceFps.textContent = perf.displayFps;
       nodes.latencyDisplay.textContent = `${Math.round(metrics.lastLatencyMs)}ms`;
       if (nodes.e2eLatency && metrics.captureToOverlayP50 !== null) {
         nodes.e2eLatency.textContent = `${Math.round(metrics.captureToOverlayP50)}ms`;

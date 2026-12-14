@@ -14,7 +14,7 @@ export class PerformanceMonitor {
     this.inferenceTimes = [];
     this.maxLatencySamples = 30;
 
-    this.lastInferenceTimeMs = 0;
+    this.resetDisplayFps();
     this.inferenceFrameCount = 0;
     this.lastInferenceFpsCalc = 0;
     this.currentInferenceFps = 0;
@@ -75,6 +75,17 @@ export class PerformanceMonitor {
 
     const sum = this.inferenceTimes.reduce((a, b) => a + b, 0);
     this.avgLatencyMs = Math.round((sum / this.inferenceTimes.length) * 10) / 10;
+
+    // Lighting trials and model switches clear adaptation samples. The HUD
+    // measures completed intervals across those boundaries for the whole session.
+    this.displayStart ??= now;
+    this.displayFrames++;
+    if (now - this.displayStart >= this.sampleWindowMs) {
+      const fps = (this.displayFrames - 1) * 1000 / (now - this.displayStart);
+      this.displayFps = fps < 1 ? '<1' : String(Math.round(fps));
+      this.displayFrames = 1;
+      this.displayStart = now;
+    }
 
     this.inferenceFrameCount++;
     if (!this.lastInferenceFpsCalc) this.lastInferenceFpsCalc = now;
@@ -143,7 +154,14 @@ export class PerformanceMonitor {
     this.pipelineClock = { landmarks: null, overlay: null };
   }
 
+  resetDisplayFps() {
+    this.displayStart = null;
+    this.displayFrames = 0;
+    this.displayFps = '--';
+  }
+
   reset() {
+    this.resetDisplayFps();
     this.inferenceTimes = [];
     this.inferenceFrameCount = 0;
     this.lastInferenceFpsCalc = 0;
