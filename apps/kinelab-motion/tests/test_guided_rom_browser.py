@@ -113,6 +113,12 @@ class GuidedRomBrowser(unittest.TestCase):
                 await new Promise(r=>setTimeout(r,30));
                 worker.onmessage({data:{points:strong}});
                 const value=reading();
+                const timing=document.querySelector('#leg-timing');
+                if(!timing.textContent.includes('callback'))throw Error('missing clock');
+                const moved=structuredClone(weak);
+                moved[25].x+=.15;
+                update(moved);
+                if(reading())throw Error('old angle remained visible after motion');
                 update(null);
                 const lost=reading();
                 toggle.checked=false;

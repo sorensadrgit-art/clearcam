@@ -59,13 +59,30 @@ export function recoverAngle(d, points, second, width, height, allowEndpointDrif
   return next;
 }
 
+export function retryInterval(costMs) {
+  if (!Number.isFinite(costMs) || costMs < 0) return 100;
+  return Math.max(60, Math.min(200, Math.ceil(costMs * 1.5)));
+}
+
+// Invalidate both queued and visible angles when their source limb moves.
+export function samePose(d, reference, current, width, height) {
+  const ids = [d.from,d.joint,d.to];
+  const distance = (a,b) => Math.hypot((a.x-b.x)*width,(a.y-b.y)*height);
+  const [a,b,c] = ids.map(i=>reference[i]);
+  const scale = Math.min(distance(a,b),distance(b,c));
+  return scale > 0 && ids.every(i=>distance(reference[i],current[i]) <= .15*scale);
+}
+
 export function mountRecovery(runner, video, create = () =>
   new Worker(new URL('./recovery-worker.mjs', import.meta.url))) {
   const toggle = document.getElementById('leg-recovery');
   const output = document.getElementById('leg-reading');
+  const timing = document.getElementById('leg-timing');
+  let interval = 100, shown, cost, lastTiming = -Infinity;
   let displayed = [], worker, variant, ready, pending, last = -Infinity, timer, watchdog;
   function clear() {
     displayed = [];
+    shown = null;
     clearTimeout(timer);
     output.textContent = '';
   }
@@ -75,7 +92,10 @@ export function mountRecovery(runner, video, create = () =>
     worker?.terminate();
     worker = variant = pending = null;
     ready = false;
-    last = -Infinity;
+    last = lastTiming = -Infinity;
+    interval = 100;
+    cost = undefined;
+    timing.textContent = '';
   }
   function fail() {
     reset();
@@ -96,7 +116,10 @@ export function mountRecovery(runner, video, create = () =>
         const request = pending;
         pending = null;
         if (!request || !toggle.checked || alternate(runner.activeModel) !== variant) return;
-        const {targets, points, width, height, time} = request;
+        const {targets, points, width, height, time, sent, clock} = request;
+        const elapsed = performance.now() - sent;
+        cost = cost === undefined ? elapsed : .75*cost + .25*elapsed;
+        interval = retryInterval(cost);
         const remaining = 250 - (performance.now() - time);
         if (remaining <= 0 || width !== video.videoWidth || height !== video.videoHeight) return;
         const values = [];
@@ -109,6 +132,12 @@ export function mountRecovery(runner, video, create = () =>
           }
         }
         if (values.length) {
+          shown = request;
+          if (time-lastTiming >= 500) {
+            lastTiming = time;
+            timing.textContent = 'Last recovery ' + Math.round(250-remaining) +
+              ' ms from ' + clock + ' to result';
+          }
           output.textContent = 'Recovered 2D · ' + values.join(' · ');
           timer = setTimeout(clear,remaining);
         }
@@ -119,7 +148,7 @@ export function mountRecovery(runner, video, create = () =>
   }
   toggle.addEventListener('change', reset);
   window.addEventListener('pagehide', reset);
-  return {reset, get enabled() { return toggle.checked; }, update(points,time,blocked) {
+  return {reset, get enabled() { return toggle.checked; }, update(points,time,blocked,clock='callback') {
     if (!toggle.checked) return;
     const model = alternate(runner.activeModel);
     if (variant !== model) reset();
@@ -127,16 +156,18 @@ export function mountRecovery(runner, video, create = () =>
     if (!variant) { load(model); return; }
     if (!ready) return;
     const targets = legChains.filter(d => !blocked.includes(d.key) && candidate(d,points));
-    if (displayed.some(d => !targets.includes(d))) clear();
+    const matches = (d,r) => targets.includes(d) && r.width === video.videoWidth &&
+      r.height === video.videoHeight && samePose(d,r.points,points,r.width,r.height);
+    if (displayed.some(d => !matches(d,shown))) clear();
     // A loss or integrity block permanently invalidates that in-flight result.
     if (pending) {
-      pending.targets = pending.targets.filter(d => targets.includes(d));
+      pending.targets = pending.targets.filter(d => matches(d,pending));
       return;
     }
-    if (!targets.length || time-last < 100 || performance.now()-time > 150) return;
+    if (!targets.length || time-last < interval || performance.now()-time > 150) return;
     last = time;
     const active = worker;
-    const request = pending = {targets,points,time,width:video.videoWidth,height:video.videoHeight};
+    const request = pending = {targets,points,time,clock,sent:performance.now(),width:video.videoWidth,height:video.videoHeight};
     watchdog = setTimeout(fail,5000);
     try {
       createImageBitmap(video).then(frame => {

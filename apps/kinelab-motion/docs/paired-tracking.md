@@ -48,7 +48,7 @@ Heavy missed 1,021 eligible angles. The observation gate rejected 615 chains, po
 
 ## Optional knee and hip recovery
 
-Select **Recover missing knee and hip angles** above the joint list. Choose Heavy or Full. A second model loads locally. When a chain fails the normal visibility check but still has enough evidence, the app checks the same frame in a dedicated worker at most ten times per second, with only one image in flight. The recovered 2D value appears separately for up to 250 ms. Camera loss, flags and model changes clear it. The feature is off by default because additional inference can reduce frame rate. Lite remains single-model.
+Select **Recover missing knee and hip angles** above the joint list. Choose Heavy or Full. A second model loads locally. When a chain fails the normal visibility check but still has enough evidence, the app checks the same frame in a dedicated worker with only one image in flight and a 60 to 200 ms retry interval based on recent worker cost. The recovered 2D value appears separately for up to 250 ms. Camera loss, flags and model changes clear it. The feature is off by default because additional inference can reduce frame rate. Lite remains single-model.
 
 The backup must see all three landmarks at visibility 0.8 or higher. For a Heavy primary hip angle only, the distal knee may reach 0.75 if shoulder and hip visibility are both at least 0.95, angular disagreement is at most 3 degrees and every offset stays within 15%. Both models must agree on the side's pixel geometry within 15% of the shortest segment length and within 10 degrees. With Heavy as primary and agreement within 6 degrees, individual offsets can reach 25% if at least one point remains within 15%. Short projected segments are excluded. The backup supplies only the missing 2D angle. Recovered values do not enter exercise scoring, paired triangulation, ROM or exports.
 
@@ -66,3 +66,9 @@ Source is [Penn Action](https://dreamdragon.github.io/PennAction/) by Zhang, Zhu
 For a separate holdout use a new directory and add 3 after the directory in the preparation command. This selects the next three clips per action. The first group was used to refine the weaker distal-knee rule after a 14.5 degree error on a squat. The second group is the independent check. No source media is committed.
 
 The worker warms up before the first request. It processes one transferable frame at a time and drops busy frames. A loss or block invalidates the pending joint even if tracking resumes before the answer arrives. If worker initialization fails, standard tracking continues. Full primary retains its prior geometric gates because expanding them increased knee error in the development set.
+
+### Recovery timing and camera views
+
+The last recovery time measures from the available frame timestamp to the processed result. Capture, presentation and callback timestamps represent different starting points. This excludes display scanout. Slow workers automatically retry less often. Motion over 15% of the shorter projected segment invalidates pending and displayed measurements. The next eligible frame can trigger another check after the retry interval.
+
+Use offset 6 in the preparation command for a third, disjoint group of clips. Reports include action and camera-view groups alongside individual clips. Compare bias by view before considering an offset. Front and side projections can produce different 2D errors. The offline comparison holds inference fixed and evaluates the agreement rule. It does not measure scheduler timing.

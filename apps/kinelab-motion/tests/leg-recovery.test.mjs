@@ -110,3 +110,35 @@ test('hip recovery with a weaker distal knee requires both strong torso anchors'
   b[11].visibility=.9;
   assert.equal(recoverAngle(hip,a,b,640,480),null);
 });
+
+import { retryInterval, samePose } from '../src/tracking/leg-recovery.mjs';
+
+test('recovery cadence shortens for fast workers and backs off on slower devices',()=>{
+  assert.equal(retryInterval(35),60);
+  assert.equal(retryInterval(50),75);
+  assert.equal(retryInterval(90),135);
+  assert.equal(retryInterval(300),200);
+  assert.equal(retryInterval(NaN),100);
+});
+
+test('a moving leg cannot revive an older result just because it remains weak',()=>{
+  const [weak]=pair();
+  const current=structuredClone(weak);
+  current[25].x+=.01;
+  assert.ok(samePose(knee,weak,current,640,480));
+  current[25].x+=.08;
+  assert.equal(samePose(knee,weak,current,640,480),false);
+});
+
+test('movement report separates camera views and lists actual sequences',()=>{
+  const [points,second]=pair();
+  points[24]={x:.6,y:.2,visibility:.95};
+  const coords=Array(51).fill(0);
+  for(const [j,i] of [[11,23],[13,25],[15,27]])coords.splice(j*3,3,points[i].x,points[i].y,2);
+  const row={id:'1669-0',action:'squat',view:'right',width:640,height:480,points,second,labels:[[0,.5,.5,1,1,...coords]]};
+  const r=movementReport([row,{...row,id:'1668-0',view:'front',points:null}]);
+  assert.deepEqual(r.clips,['1669','1668']);
+  assert.equal(r.results['view right Knee'].after.n,1);
+  assert.equal(r.results['view front Knee'].after.n,0);
+  assert.equal(r.results['action squat Knee'].after.total,2);
+});
