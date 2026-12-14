@@ -263,6 +263,9 @@ class GuidedRomBrowser(unittest.TestCase):
             expect(page.locator('#stop-button')).to_be_enabled()
             expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=10000)
             page.wait_for_function('syntheticPoseCalls > 3')
+            knee = page.locator('#joint-locks tbody tr').first.locator('td').first
+            expect(knee).to_have_attribute('data-lock', 'locked')
+            expect(knee).to_contain_text('%')
             if polling:
                 page.wait_for_function('paintGaps.length >= 3')
                 self.assertEqual(page.evaluate('Math.max(...paintGaps)'), 0)
@@ -276,10 +279,13 @@ class GuidedRomBrowser(unittest.TestCase):
             expect(page.locator('#guided-status')).to_have_text('Show knees and feet')
             expect(page.locator('#guided-camera-status')).to_have_text('Show knees and feet')
             expect(page.locator('#hud-state')).to_have_text('UPPER BODY')
+            expect(knee).to_have_attribute('data-lock', 'hidden', timeout=2000)
+            expect(knee).to_have_text('Hidden')
             expect(page.locator('#guided-camera-angle')).to_have_text('—')
             expect(page.locator('#guided-best')).to_have_text(best)
             self.assertIsNone(page.locator('#guided-progress').get_attribute('aria-valuenow'))
             page.evaluate("window.syntheticPoseMode='valid'")
+            expect(knee).to_have_attribute('data-lock', 'locked')
             expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=5000)
             # A mobile camera can renegotiate dimensions without restarting the track.
             page.set_viewport_size({'width': 390, 'height': 844})
@@ -296,6 +302,7 @@ class GuidedRomBrowser(unittest.TestCase):
             expect(page.get_by_role('button', name='Start ROM session')).to_be_enabled()
             expect(page.locator('#guided-current')).to_have_text('—')
             self.assertTrue(page.evaluate("syntheticStream.getTracks().every(t=>t.readyState==='ended')"))
+            expect(knee).not_to_have_attribute('data-lock', 'locked')
             page.evaluate('clearInterval(syntheticDrawTimer)')
 
 

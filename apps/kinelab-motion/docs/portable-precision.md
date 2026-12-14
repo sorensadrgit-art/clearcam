@@ -17,4 +17,3 @@ Stop the live camera before choosing **Check saved video**. The browser download
 - JointLocks.update accepts source time in milliseconds, raw image and world landmarks, angles, swap state, lighting level and excluded keys. Each joint returns state, confidence, baseline, value and inconsistency flag.
 - movementReport returns per-side sample count, trimmed angular span in degrees and median speed in degrees per second. movementDetail returns the corresponding exercise summary.
 - reviewRecording accepts a session, video Blob, AbortSignal and progress callback. It returns the loaded model, sampled and matched counts, and per-joint absolute differences in degrees. No video leaves the browser.
-
