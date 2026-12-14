@@ -52,6 +52,10 @@ export function recoverAngle(d, points, second, width, height, allowEndpointDrif
   if (b.some(p => p.visibility < .8) &&
       (!allowEndpointDrift || !d.key.endsWith('Hip') || b[0].visibility < .95 ||
        b[1].visibility < .95 || Math.max(...offsets) > .15 || Math.abs(first-next) > 3)) return null;
+  // A displaced endpoint needs a stable hip pivot. Shoulder displacement
+  // alone is common when the torso is foreshortened.
+  if (d.key.endsWith('Hip') && offsets[1] > .1 &&
+      (offsets[0] > .15 || (offsets[1] > .15 && offsets[2] > .15))) return null;
   // Allow a less certain endpoint only with tighter angular agreement and
   // an anchored chain. Never accept a translated subject.
   if (Math.max(...offsets) > .15 &&
