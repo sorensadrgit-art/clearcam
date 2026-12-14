@@ -49,7 +49,7 @@ try{
         if(clip.visibility[i][k+1]===1 && x>=0&&x<=1&&y>=0&&y<=1)coords.splice(j*3,3,x,y,2);
       });
       const [x,y,r,b]=clip.bbox[i];
-      rows.push({...frame,width,height,id:id+'-'+i,labels:[[0,(x+r)/2/width,(y+b)/2/height,(r-x)/width,(b-y)/height,...coords]]});
+      rows.push({...frame,view:clip.view,action:clip.action,width,height,id:id+'-'+i,labels:[[0,(x+r)/2/width,(y+b)/2/height,(r-x)/width,(b-y)/height,...coords]]});
     });
     console.log(id,n);
   }

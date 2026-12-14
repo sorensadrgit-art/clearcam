@@ -1357,7 +1357,7 @@ function processFrame(video, callNow, metadata) {
     const rejectedAngles = [...guarded.rejectedKeys, ...(view.projectionRisks ?? [])];
     if (appState.recovery.enabled) {
       safeUi(() => appState.recovery.update(rawResult.landmarks, now,
-        recoveryBlocks(guarded, precision.validity, locks, view.projectionRisks ?? [])));
+        recoveryBlocks(guarded, precision.validity, locks, view.projectionRisks ?? []), frame.clock));
     }
     safeUi(() => appState.pair.observe(precision.validity?.swapped ? null : rawResult.landmarks, now, guarded.rejectedKeys));
     const summaryAngles = view.projectionRisks?.length ? { ...angles } : angles;
