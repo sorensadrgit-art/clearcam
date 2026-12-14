@@ -1215,6 +1215,7 @@ function processFrame(video, callNow, metadata) {
     appState.uiDue = callNow - appState.lastUiAt >= UI_INTERVAL_MS;
     const metrics = perf.getMetrics(appState.uiDue);
     if (appState.uiDue) {
+      cameraZoom.observe(precision.validity?.swapped ? null : rawResult.landmarks);
       appState.lastUiAt = callNow;
       nodes.inferenceFps.textContent = perf.displayFps;
       nodes.latencyDisplay.textContent = `${Math.round(metrics.lastLatencyMs)}ms`;

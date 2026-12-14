@@ -183,7 +183,7 @@ function cameraHarness({ anatomy = false, negativeControl, heldStart } = {}) {
     // the stock lifecycle bodies and their generation fences under test, while
     // providing the same teardown/startup interface as the full browser bootstrap.
     guidedRom: { update: noop, reset: noop },
-    cameraZoom: { start: noop, stop: noop, restore: noop },
+    cameraZoom: { observe: noop, start: noop, stop: noop, restore: noop },
     exposure: { attach: noop, reset: noop },
     angleGuard: resettable, continuity: resettable, framingCoach: resettable,
     applyPrecisionMode: noop, renderQualityPanel: noop, showCalibrationCountdown: noop,
