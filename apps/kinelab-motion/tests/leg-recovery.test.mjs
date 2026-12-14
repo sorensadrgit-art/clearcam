@@ -143,15 +143,18 @@ test('movement report separates camera views and lists actual sequences',()=>{
   assert.equal(r.results['action squat Knee'].after.total,2);
 });
 
-test('hip retry cannot use a drifting shoulder or two displaced landmarks as anchors',()=>{
+test('hip retry needs a stable pivot when shoulder or knee shifts',()=>{
   const hip=legChains.find(d=>d.key==='leftHip');
   const [primary,backup]=pair(hip);
   backup[11].y-=.06;
+  assert.equal(recoverAngle(hip,primary,backup,640,480),90);
+  backup[23].x+=.025;
+  backup[11].x+=.025;
   assert.equal(recoverAngle(hip,primary,backup,640,480),null);
   backup[11].y=.2;
-  backup[23].x+=.04;
+  backup[23].x=primary[23].x+.04;
   backup[25].x+=.04;
-  backup[11].x+=.03;
+  backup[11].x=primary[11].x+.03;
   assert.equal(recoverAngle(hip,primary,backup,640,480),null);
 });
 
