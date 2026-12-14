@@ -66,7 +66,7 @@ import { CalibrationCheck } from './precision/calibration-check.mjs';
 import { measurementKind, frameAngleSource } from './precision/measurement-gate.mjs';
 import { buildConstraintLadder, acquireCamera, tuneTrack, describeCapture, CadenceMeter } from './tracking/camera-acquisition.mjs';
 
-import { mountRecovery } from './tracking/leg-recovery.mjs';
+import { mountRecovery, recoveryBlocks } from './tracking/leg-recovery.mjs';
 import { mountPair } from './paired/panel.mjs';
 import { PortablePanel, bindReview, showMovementReport } from './ui/portable-panel.mjs';
 const el = id => document.getElementById(id);
@@ -1355,7 +1355,10 @@ function processFrame(video, callNow, metadata) {
     // Keep the counter continuous, but exclude unresolved foreshortening
     // from both live ROM endpoints and the recorded replay.
     const rejectedAngles = [...guarded.rejectedKeys, ...(view.projectionRisks ?? [])];
-    safeUi(() => appState.recovery.update(precision.validity?.swapped ? null : rawResult.landmarks, now, rejectedAngles));
+    if (appState.recovery.enabled) {
+      safeUi(() => appState.recovery.update(rawResult.landmarks, now,
+        recoveryBlocks(guarded, precision.validity, locks, view.projectionRisks ?? [])));
+    }
     safeUi(() => appState.pair.observe(precision.validity?.swapped ? null : rawResult.landmarks, now, guarded.rejectedKeys));
     const summaryAngles = view.projectionRisks?.length ? { ...angles } : angles;
     for (const key of view.projectionRisks ?? []) summaryAngles[key] = null;

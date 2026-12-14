@@ -51,3 +51,25 @@ test('rejects shifted subjects, short segments, weak backup and angular disagree
     assert.equal(recoverAngle(knee,a,b,640,480),null);
   }
 });
+
+import { JointAngleStabilizer } from '../src/precision/joint-angle-stabilizer.mjs';
+import { recoveryBlocks } from '../src/tracking/leg-recovery.mjs';
+
+test('Maximum permits visibility-only retries but retains simultaneous integrity and projection blocks',()=>{
+  const [weak,strong]=pair();
+  const landmarks=[];
+  landmarks[25]={valid:false,reason:'occluded'};
+  for(const angle of [null,90]){
+    const guard=new JointAngleStabilizer().update({angles:{leftKnee:angle},landmarks:weak,timeMs:100});
+    assert.ok(guard.rejectedKeys.includes('leftKnee'));
+    const blocked=(v={},locks={},risks=[])=>recoveryBlocks(guard,{landmarks,...v},locks,risks).includes('leftKnee');
+    assert.equal(blocked(),false);
+    assert.equal(recoverAngle(knee,weak,strong,640,480),90);
+    for(const fault of [{jumps:[25]},{swapped:true},{subjectLost:true},{limbChanges:['leftThigh']},
+      {landmarks:{25:{valid:false,reason:'discontinuity'}}}])assert.ok(blocked(fault));
+    assert.ok(blocked({},{leftKnee:{inconsistent:true}}));
+    assert.ok(blocked({}, {}, ['leftKnee']));
+    guard.reasons.leftKnee='angle-innovation';
+    assert.ok(blocked());
+  }
+});

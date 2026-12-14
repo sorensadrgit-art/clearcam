@@ -5,6 +5,24 @@ import { CDN_BASE, MODEL_URLS } from './mediapipe-runner.mjs';
 export const legChains = ANGLE_DEFINITIONS.filter(d => /Knee|Hip/.test(d.key));
 export const alternate = model => model === 'heavy' ? 'full' : model === 'full' ? 'heavy' : null;
 
+// Missing angles can mask later integrity checks in the stabilizer. Check
+// simultaneous faults independently before permitting a visibility retry.
+export function recoveryBlocks(guarded, validity, locks, risks = []) {
+  return legChains.filter(d => {
+    const key = d.key;
+    if (validity?.swapped || validity?.subjectLost || risks.includes(key) || locks[key]?.inconsistent) return true;
+    if (guarded.rejectedKeys.includes(key) &&
+        !['missing-angle','landmark-unavailable'].includes(guarded.reasons?.[key])) return true;
+    const side = key.startsWith('left') ? 'left' : 'right';
+    if (validity?.limbChanges?.includes(side+'Thigh') ||
+        (key.endsWith('Knee') && validity?.limbChanges?.includes(side+'Shank'))) return true;
+    return [d.from,d.joint,d.to].some(i => {
+      const state = validity?.landmarks?.[i];
+      return validity?.jumps?.includes(i) || (state?.valid === false && state.reason !== 'occluded');
+    });
+  }).map(d => d.key);
+}
+
 export function candidate(d, points) {
   if (!legChains.includes(d) || observedChain(d, points)) return false;
   return [d.from, d.joint, d.to].every(i => {
@@ -73,7 +91,7 @@ export function mountRecovery(runner, video) {
   }
   toggle.addEventListener('change', reset);
   window.addEventListener('pagehide', reset);
-  return { reset, update(points, time, blocked) {
+  return { reset, get enabled() { return toggle.checked; }, update(points, time, blocked) {
     if (!toggle.checked) return;
     const model = alternate(runner.activeModel);
     if (variant !== model) reset();
