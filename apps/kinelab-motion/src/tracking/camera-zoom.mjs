@@ -13,6 +13,28 @@ export function bodyVisibility(points) {
   return 'Check visibility of ' + missing.map(g=>g.name).join(', ');
 }
 
+// A shoulder position alone cannot define an elevation angle. Without a
+// torso reference show a distinct screen-relative reading, never a ROM value.
+export function armReadout(points,angles,width,height,blocked=[]) {
+  const values = [];
+  for (const [side,i] of [['Left',11],['Right',12]]) {
+    const key = i === 11 ? 'leftShoulder' : 'rightShoulder';
+    if (!observedChain({from:i,joint:i,to:i+2},points)) continue;
+    if (observedChain({from:i,joint:i+2,to:i+12},points)) {
+      if (!blocked.includes(key) && Number.isFinite(angles?.[key]))
+        values.push(side+' shoulder '+Math.round(angles[key])+'°');
+      continue;
+    }
+    const dx = (points[i+2].x-points[i].x)*width;
+    const dy = (points[i+2].y-points[i].y)*height;
+    if (Math.hypot(dx,dy) >= .05*Math.max(width,height) && width>0 && height>0)
+      values.push(side+' arm tilt '+Math.round(Math.atan2(Math.abs(dx),dy)*180/Math.PI)+'°');
+  }
+  if (!values.length) return '';
+  return values.join(' · ') + (values.some(v=>v.includes('tilt'))
+    ? ' — Tilt uses screen vertical. Show hips for shoulder angles.' : '');
+}
+
 export function zoomTarget(range,value,action) {
   const {min,max,initial,step} = range ?? {min:1,max:3,initial:1,step:.1};
   if (action === 'auto') return initial;
@@ -47,11 +69,13 @@ export function mountZoom(layer, changed, exposure) {
   const label = panel.querySelector('output');
   const hint = panel.querySelector('small');
   const body = document.getElementById('camera-body-fit');
+  const arms = document.getElementById('free-arm-readings');
   const wide = panel.querySelector('[data-zoom="wide"]');
   let session, expiry;
   function clearFit() {
     clearTimeout(expiry);
     body.textContent = '';
+    arms.textContent = '';
   }
   function render(message) {
     const {range,value,auto,busy} = session;
@@ -118,6 +142,11 @@ export function mountZoom(layer, changed, exposure) {
   return {
     get manual() { return session && (!session.auto || session.busy); },
     get busy() { return !!session?.busy; },
+    showArms(points,angles,width,height,blocked) {
+      if (!session || session.busy) return;
+      const value = armReadout(points,angles,width,height,blocked);
+      if (arms.textContent !== value) arms.textContent = value;
+    },
     observe(points) {
       if (!session || session.busy) return;
       const fit = bodyVisibility(points);

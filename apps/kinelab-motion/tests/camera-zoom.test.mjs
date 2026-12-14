@@ -37,3 +37,17 @@ test('zoom targets respect the device step grid and never invent ultrawide',()=>
   assert.equal(zoomTarget({min:1,max:8,step:.1},1.300071,'in'),1.6);
   assert.equal(zoomTarget({...lens,min:1},2,'wide'),1);
 });
+
+import {armReadout} from '../src/tracking/camera-zoom.mjs';
+test('free mode distinguishes shoulder elevation and screen-relative tilt when hips leave view',()=>{
+  const points=[];
+  points[11]={x:.25,y:.5,visibility:1};
+  points[13]={x:.5,y:.5,visibility:1};
+  const angles={leftShoulder:84};
+  assert.match(armReadout(points,angles,640,480),/^Left arm tilt 90°/);
+  points[23]={x:.25,y:.8,visibility:.98};
+  assert.equal(armReadout(points,angles,640,480),'Left shoulder 84°');
+  assert.equal(armReadout(points,angles,640,480,['leftShoulder']),'');
+  points[13].held=true;
+  assert.equal(armReadout(points,angles,640,480),'');
+});

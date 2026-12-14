@@ -1372,6 +1372,9 @@ function processFrame(video, callNow, metadata) {
     for (const key of view.projectionRisks ?? []) summaryAngles[key] = null;
     appState.lastAngles = summaryAngles;
     if (appState.uiDue) {
+      const freeArms = activeExerciseId === 'free' && !precision.validity?.swapped &&
+        !precision.validity?.subjectLost && !precision.validity?.jumps?.length && !precision.validity?.limbChanges?.length;
+      cameraZoom.showArms(freeArms ? rawResult.landmarks : null, angles, video.videoWidth, video.videoHeight, rejectedAngles);
       renderTelemetry(angles, smoothedLandmarks, constrainedWorldLandmarks, use3DSegments, video.videoWidth, video.videoHeight);
       renderSymmetry(angles);
       safeUi(() => appState.portable.render(locks, activeExerciseId, precision.imageQuality));
