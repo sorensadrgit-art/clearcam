@@ -142,3 +142,25 @@ test('movement report separates camera views and lists actual sequences',()=>{
   assert.equal(r.results['view front Knee'].after.n,0);
   assert.equal(r.results['action squat Knee'].after.total,2);
 });
+
+test('hip retry cannot use a drifting shoulder or two displaced landmarks as anchors',()=>{
+  const hip=legChains.find(d=>d.key==='leftHip');
+  const [primary,backup]=pair(hip);
+  backup[11].y-=.06;
+  assert.equal(recoverAngle(hip,primary,backup,640,480),null);
+  backup[11].y=.2;
+  backup[23].x+=.04;
+  backup[25].x+=.04;
+  backup[11].x+=.03;
+  assert.equal(recoverAngle(hip,primary,backup,640,480),null);
+});
+
+test('an independently anchored hip may move within the extended offset limit',()=>{
+  const hip=legChains.find(d=>d.key==='rightHip');
+  const [a,b]=pair(hip);
+  b[26].x+=.05;
+  assert.equal(recoverAngle(hip,a,b,640,480),90);
+  assert.equal(recoverAngle(hip,a,b,640,480,false),null);
+  b[26].x+=.02;
+  assert.equal(recoverAngle(hip,a,b,640,480),null);
+});
