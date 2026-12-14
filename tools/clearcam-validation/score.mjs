@@ -3,7 +3,7 @@ import { ANGLE_DEFINITIONS, angleAt, observedChain } from '../../apps/kinelab-mo
 import { scorePairs } from '../../apps/kinelab-motion/src/paired/math.mjs';
 
 export function compareLabels(rows) {
-  const pairs={},details=[];
+  const pairs={},details=[],missing={};
   for(const {id,width,height,labels,points} of rows) {
     // One person per image. Preselect the largest annotated box before matching.
     const [x,y,w,h,...coords]=[...labels].sort((a,b)=>b[3]*b[4]-a[3]*a[4])[0].slice(1);
@@ -21,9 +21,12 @@ export function compareLabels(rows) {
       const observed=inside && observedChain(d,points)?angle(points):null;
       const joint=d.key.replace(/^(right|left)/,'');
       (pairs[joint]??=[]).push([expected,observed]);
-      details.push({id,key:d.key,expected,observed});
+      const reason=Number.isFinite(observed)?null:!points?'noPose':!inside?'torsoMismatch':
+        !observedChain(d,points)?'unreliableChain':'invalidAngle';
+      if(reason)missing[reason]=(missing[reason]??0)+1;
+      details.push({id,key:d.key,expected,observed,reason});
     }
   }
-  return {overall:scorePairs(Object.values(pairs).flat()),byJoint:Object.fromEntries(
+  return {missing,overall:scorePairs(Object.values(pairs).flat()),byJoint:Object.fromEntries(
     Object.entries(pairs).map(([key,values])=>[key,scorePairs(values)])),details};
 }

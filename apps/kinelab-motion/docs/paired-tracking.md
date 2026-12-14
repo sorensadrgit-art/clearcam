@@ -28,3 +28,20 @@ The harness loads the app's MediaPipe Heavy model and evaluates all eight stills
 December 13 check yielded 11 of 26 angles (42.3%), MAE 5.50 degrees, signed bias +3.77 degrees and nearest-rank P95 absolute error 21.30 degrees. Only one of four eligible knees and one of four hips were measured. The sample is too small to estimate general performance. Independent labels do not guarantee model training-set separation.
 
 Stereo regression uses synthetic projections. Before qualifying the feature, record synchronized multi-view trials with independently measured 3D angles and time-aligned sensor reference data. Include curtsy, Bulgarian and lateral lunges on both sides under occlusion and variable lighting. Report coverage, per-joint error, endpoint ROM error, tracking gaps and latency by device and participant. Physical phones, wearable hardware and clinical accuracy remain unverified.
+
+## Extended label check on December 13
+
+The [COCO 2017 validation mirror](https://huggingface.co/datasets/merve/coco) contains 316 images with exactly one annotated person and visible hips, knees and ankles on both sides. Selection uses only the annotations. This deliberately favors visible legs. It cannot establish performance during occlusion. The preparation script checks the label digest. Run from the engine directory with a new data folder outside the checkout.
+
+    python tools/clearcam-validation/prepare_coco.py /data/coco316
+    node tools/clearcam-validation/run.mjs /data/coco316 /path/to/node_modules/playwright /path/to/chrome heavy.json heavy
+
+Repeat with full and lite as the last argument, changing the output path each time. The harness rejects incomplete sets. It evaluates still images without temporal filters or stereo. Errors below are absolute degrees for returned angles only. The common column uses the 1,146 matching image and joint pairs with readings from every model.
+
+| Model | Measured of 2,327 | Mean | P95 | Common mean | Knees of 632 | Knee mean |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Lite | 1,485 | 11.95 | 43.18 | 10.11 | 385 | 11.06 |
+| Full | 1,500 | 10.51 | 35.03 | 9.16 | 388 | 9.49 |
+| Heavy | 1,306 | 8.84 | 28.34 | 7.52 | 332 | 7.59 |
+
+Heavy missed 1,021 eligible angles. The observation gate rejected 615 chains, pose detection missed 393 angles and 13 failed torso matching. Full returned the most measurements. Heavy had the lowest mean error on common observations. No live model selection or confidence thresholds were changed.
