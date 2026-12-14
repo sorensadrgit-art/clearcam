@@ -69,7 +69,12 @@ export function deriveGuidedRom({
   // Keep the current side when confidence is effectively tied; never average two limbs.
   candidates.sort((a, b) => Math.abs(a.score - b.score) < 0.05
     ? Number(b.def.key === previousKey) - Number(a.def.key === previousKey) : b.score - a.score);
-  const selected = candidates[0]?.def;
+  // In free mode, follow an observed side through small confidence fluctuations.
+  // A missing or unreliable chain is never eligible for this preference.
+  const incumbent = id === 'free' && side === 'auto'
+    ? candidates.find(candidate => candidate.def.key === previousKey) : null;
+  const selected = incumbent && candidates[0].score - incumbent.score < .15
+    ? incumbent.def : candidates[0]?.def;
   if (id === 'lunge' && selectedJoint === 'Knee') {
     const risk = view?.projectionRisks?.find(key =>
       (side === 'auto' || key.startsWith(side)) && finite(angles?.[key]) &&
@@ -127,12 +132,14 @@ export class GuidedRomController {
       // A knee target must not become a shoulder target after a movement switch.
       if (this.nodes['guided-target']) this.nodes['guided-target'].value = '';
     }
+    if (frame.bodyLock === 'lost' || frame.live === false) this.previousKey = null;
     this.frame = { ...this.frame, ...frame };
     if (frame.live === false) this.frame = { ...this.frame, usable: false, angles: {} };
     this.render();
     if (this.window && Object.hasOwn(frame, 'angles')) {
       this.window.clearTimeout(this.staleTimer);
       this.staleTimer = this.window.setTimeout(() => {
+        this.previousKey = null;
         this.frame = { ...this.frame, usable: false, held: false, rejected: true, bodyLock: 'lost' };
         this.render();
       }, this.staleAfterMs);
