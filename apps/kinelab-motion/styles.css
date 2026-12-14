@@ -759,3 +759,11 @@ summary:focus-visible { outline: 2px solid #88f5df; outline-offset: 3px; border-
 #pair-tools strong { color:#a7fbea; font-size:18px; }
 #pair-tools .btn { white-space:normal; min-height:44px; }
 #pair-still { cursor:crosshair; }
+
+#camera-zoom { padding: 10px 0; }
+#camera-zoom > div { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+#camera-zoom button { color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 10px; min-height: 44px; min-width: 44px; padding: 0 8px; font: inherit; font-size: 14px; cursor: pointer; }
+#camera-zoom button[aria-pressed="true"] { color: #062f32; background: #70e6d2; }
+#camera-zoom button:disabled { opacity: .45; }
+#camera-zoom output { flex: 1; text-align: center; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#camera-zoom small { display: block; margin-top: 6px; line-height: 1.4; }

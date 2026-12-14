@@ -125,6 +125,16 @@
           <div class="camera-angle-strip" aria-label="Movement at a glance">
             <div><span>Current</span><strong id="guided-camera-angle">—</strong></div><div><span>Practice target</span><strong id="guided-camera-target">Optional</strong></div><p id="guided-camera-status">Start your camera</p>
           </div>
+          <div id="camera-zoom" role="group" aria-label="Camera framing" hidden>
+            <div>
+              <button type="button" data-zoom="wide">Widest</button>
+              <button type="button" data-zoom="out" aria-label="Zoom out">&minus;</button>
+              <output aria-label="Zoom level"></output>
+              <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
+              <button type="button" data-zoom="auto" aria-pressed="true">Auto</button>
+            </div>
+            <small role="status"></small>
+          </div>
           <details class="portable-panel" id="pair-tools">
             <summary>Two phones and wearable sensors · Experimental</summary>
             <p>Use two phones on the same Wi-Fi. Start both cameras. Create an invitation on A, scan it on B, then scan the answer on A. You can also copy and paste codes privately. Pair only with a trusted device.</p>

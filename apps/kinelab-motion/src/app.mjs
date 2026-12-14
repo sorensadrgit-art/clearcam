@@ -4,6 +4,7 @@
  * modular exercise recognition, real-time overlays, settings, and session analytics.
  */
 
+import { mountZoom } from './tracking/camera-zoom.mjs';
 import { subjectBounds, followTransform } from './tracking/auto-frame.mjs';
 import { PoseContinuity } from './tracking/pose-continuity.mjs';
 import { ExposureAdapter } from './tracking/exposure-adapter.mjs';
@@ -317,6 +318,11 @@ const KNEE_EXERCISES = new Set(['squat', 'sit_to_stand', 'lunge']);
 const SHOULDER_EXERCISES = new Set(['shoulder_abduction', 'shoulder_flexion']);
 const normalizeExerciseId = id => String(id || '').replace(/-/g, '_');
 appState.pair = mountPair(nodes.video);
+const cameraZoom = mountZoom(nodes.followLayer, () => {
+  appState.pair.reset();
+  appState.recovery.reset();
+  resetPoseSource(true);
+}, exposure);
 appState.recovery = mountRecovery(runner, nodes.video);
 appState.portable = new PortablePanel(el('joint-locks'));
 appState.cancelReview = bindReview(() => appState.currentSessionViewing, videoStore, () => appState.active || appState.starting);
@@ -352,7 +358,7 @@ function sampleImageQuality(video, bounds, timeMs) {
     precision.noteImageQuality(quality);
     // Compare image transforms under one camera exposure. A successful hardware
     // adjustment invalidates that comparison, even if the luma change is small.
-    if (precision.profile.responsiveLighting && precision.enhancementState !== 'testing') {
+    if (!cameraZoom.busy && precision.profile.responsiveLighting && precision.enhancementState !== 'testing') {
       const revision = exposure.revision, token = appState.sessionToken;
       void exposure.update(quality, timeMs).then(() => {
         if (token === appState.sessionToken && precision.profile.responsiveLighting && exposure.revision !== revision) {
@@ -1250,7 +1256,7 @@ function processFrame(video, callNow, metadata) {
     const bounds = subjectBounds(smoothedLandmarks, cfg.tracking.confidenceThreshold);
     runner.setSubjectExtent(bounds ? bounds.bottom - bounds.top : null);
     appState.lastBounds = bounds;
-    updateAutoFrame(rawResult.landmarks ? bounds : null, now, video);
+    if (!cameraZoom.manual) updateAutoFrame(rawResult.landmarks ? bounds : null, now, video);
 
     // 3D world landmarks: temporal smoothing (depth is the noisiest axis), then
     // the bone-length constraint.
@@ -1539,6 +1545,7 @@ function retireDevelopmentStage() {
 
 function stopCamera() {
   appState.portable?.reset();
+  cameraZoom.stop();
   appState.pair?.reset();
   appState.recovery?.reset();
   // Report a rep that was still settling when the camera stopped.
@@ -1669,7 +1676,7 @@ async function startCamera() {
     // Not awaited: startup keeps the same suspension points as before, and tuning a track
     // that has since been stopped is harmless (tuneTrack never rejects).
     const track = stream.getVideoTracks()[0];
-    void tuneTrack(track, precision.mode).then(() => {
+    const tuning = tuneTrack(track, precision.mode).then(() => {
       if (appState.sessionToken === currentToken && appState.stream === stream && precision.profile.responsiveLighting) exposure.attach(track);
     });
     nodes.video.srcObject = stream;
@@ -1705,6 +1712,9 @@ async function startCamera() {
     nodes.modelName.textContent = runner.activeModel.toUpperCase();
     appState.starting = false;
     appState.active = true;
+    void tuning.then(() => {
+      if (appState.sessionToken === currentToken && appState.active && appState.stream === stream) cameraZoom.start(track);
+    });
     setLiveUI(true);
     nodes.stage?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 
