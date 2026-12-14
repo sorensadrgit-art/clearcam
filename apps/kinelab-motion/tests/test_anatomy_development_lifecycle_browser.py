@@ -33,6 +33,11 @@ for i, x, y in [
 ]:
     POINTS[i] = [x, y, 0, 1]
 
+POSE_MODELS = {
+    f'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_{model}/float16/1/pose_landmarker_{model}.task'
+    for model in ('heavy', 'full', 'lite')
+}
+
 SDK_MODULE = '''
 export const FilesetResolver = { forVisionTasks: async () => ({}) };
 export const PoseLandmarker = { createFromOptions: async () => ({
@@ -145,6 +150,9 @@ class DevelopmentLifecycle(unittest.TestCase):
 
         def route_asset(route):
             url = urlsplit(route.request.url)
+            if route.request.method == 'GET' and route.request.url in POSE_MODELS:
+                return route.fulfill(body=b'fixture-model', content_type='application/octet-stream',
+                                     headers={'access-control-allow-origin': ORIGIN})
             if route.request.method == 'GET' and route.request.url == SDK:
                 return route.fulfill(body=SDK_MODULE, content_type='text/javascript', headers={
                     'access-control-allow-origin': ORIGIN,

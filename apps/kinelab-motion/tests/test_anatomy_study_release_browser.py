@@ -12,7 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 # the lifecycle fixtures). This directory must be importable however the
 # suite is started.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_anatomy_development_lifecycle_browser import APP, MARKER, ORIGIN, SDK, SDK_MODULE
+from test_anatomy_development_lifecycle_browser import APP, MARKER, ORIGIN, SDK, SDK_MODULE, POSE_MODELS
 # The browser suites import their shared launch policy by module name.
 # This directory must be importable however the suite is started.
 from browser_launch import chromium_launch_args, chromium_sandbox_enabled
@@ -52,6 +52,9 @@ class StudyReleaseBrowser(unittest.TestCase):
             req = route.request
             url = urlsplit(req.url)
             requests.append(req.url)
+            if route.request.method == 'GET' and route.request.url in POSE_MODELS:
+                return route.fulfill(body=b'fixture-model', content_type='application/octet-stream',
+                                     headers={'access-control-allow-origin': ORIGIN})
             if req.method == 'GET' and req.url == SDK:
                 return route.fulfill(body=SDK_MODULE, content_type='text/javascript', headers={
                     'access-control-allow-origin': ORIGIN,
