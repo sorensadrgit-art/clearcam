@@ -1078,6 +1078,9 @@ function frameLoop(callbackTime) {
       timestampMs: now,
       framing: appState.lastFraming,
     }, {
+      armObservation: appState.armObservation,
+      freeTracking: cfg.exercise.activeExercise === 'free' && !precision.validity?.subjectLost &&
+        !precision.validity?.swapped && !precision.validity?.jumps?.length && !precision.validity?.limbChanges?.length,
       angleSize: sizeControl?.value,
       highContrast: contrastControl?.checked,
       showSkeleton: cfg.overlays.showSkeleton,
@@ -1151,6 +1154,7 @@ function resetPoseSource(geometryChanged) {
   continuity.reset();
   interpolator.reset();
   appState.pendingOverlay = null;
+  appState.armObservation = null;
   appState.lastAngles = null;
   if (appState.activeExerciseInstance && (geometryChanged || precision.mode === 'maximum')) {
     appState.exerciseState = restartObservedMovement(appState.activeExerciseInstance, appState.exerciseState);
@@ -1370,6 +1374,7 @@ function processFrame(video, callNow, metadata) {
     safeUi(() => appState.pair.observe(precision.validity?.swapped ? null : rawResult.landmarks, now, guarded.rejectedKeys));
     const summaryAngles = view.projectionRisks?.length ? { ...angles } : angles;
     for (const key of view.projectionRisks ?? []) summaryAngles[key] = null;
+    appState.armObservation = rawResult.landmarks;
     appState.lastAngles = summaryAngles;
     if (appState.uiDue) {
       const freeArms = activeExerciseId === 'free' && !precision.validity?.swapped &&
@@ -1601,6 +1606,7 @@ function stopCamera() {
   guidedRom.reset({ exerciseId: settings.get().exercise.activeExercise, live: false, starting: false });
   perf.reset();
   adaptive.reset();
+  appState.armObservation = null;
   appState.lastAngles = null;
   appState.lastFraming = null;
   framingCoach.reset();
@@ -2094,6 +2100,8 @@ player.subscribe((frame, isPlaying) => {
     angles: frame.angles,
     timestampMs: frame.timeMs,
   }, {
+    freeTracking: appState.currentSessionViewing?.exerciseId === 'free' && !nodes.replayVideo.hidden &&
+      nodes.replayVideo.videoWidth > 0 && !appState.currentSessionViewing.frames[frame.index]?.rejected,
     showSkeleton: cfg.overlays.showSkeleton,
     showJointMarkers: cfg.overlays.showJointMarkers,
     showDegreeLabels: cfg.overlays.showDegreeLabels,

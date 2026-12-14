@@ -33,9 +33,13 @@ export class MediaPipeRunner {
     confidenceThreshold = 0.55,
     preferredModel = 'heavy',
     inferencePreset = 'adaptive',
-    loadVision = () => import(`${CDN_BASE}/+esm`),
+    loadVision,
+    fetchModel = loadVision ? null : globalThis.fetch.bind(globalThis),
+    downloadTimeoutMs = 25000,
   } = {}) {
-    this.loadVision = loadVision;
+    this.loadVision = loadVision ?? (() => import(`${CDN_BASE}/+esm`));
+    this.fetchModel = fetchModel;
+    this.downloadTimeoutMs = downloadTimeoutMs;
     // Incremented by every initialize()/close(); an initialization only installs its
     // landmarker if no newer initialize() or close() happened while it was loading.
     this.generation = 0;
@@ -117,6 +121,7 @@ export class MediaPipeRunner {
    * @param {Function} [onStatusUpdate] Callback for loading progress strings
    */
   async initialize(modelChoice = this.preferredModel, onStatusUpdate = () => {}) {
+    this.download?.abort();
     const generation = ++this.generation;
     this.isInitializing = true;
     onStatusUpdate('Loading MediaPipe vision tasks library…');
@@ -129,12 +134,35 @@ export class MediaPipeRunner {
     let lastError = null;
 
     for (const model of modelsToTry) {
+      if (generation !== this.generation) return {success:false, stale:true};
+      // Bound the entire transfer, including the response body, and reuse it across delegates.
+      let asset = {modelAssetPath: MODEL_URLS[model]};
+      if (this.fetchModel) {
+        const controller = this.download = new AbortController();
+        // Allow the smallest remaining model more time on slow connections.
+        const timeout = model === 'lite' ? this.downloadTimeoutMs * 4 : this.downloadTimeoutMs;
+        const timer = setTimeout(() => controller.abort(), timeout);
+        try {
+          onStatusUpdate(`Downloading ${model.toUpperCase()} model...`);
+          const response = await this.fetchModel(MODEL_URLS[model], {signal:controller.signal});
+          if (!response.ok) throw new Error(`Model download failed (${response.status})`);
+          asset = {modelAssetBuffer:new Uint8Array(await response.arrayBuffer())};
+        } catch (error) {
+          if (generation !== this.generation) return {success:false, stale:true};
+          lastError = error;
+          continue;
+        } finally {
+          clearTimeout(timer);
+          if (this.download === controller) this.download = null;
+        }
+      }
       for (const delegate of ['GPU', 'CPU']) {
+        if (generation !== this.generation) return {success:false, stale:true};
         try {
           onStatusUpdate(`Initializing ${model.toUpperCase()} model (${delegate})…`);
           const landmarker = await PoseLandmarker.createFromOptions(fileset, {
             baseOptions: {
-              modelAssetPath: MODEL_URLS[model],
+              ...asset,
               delegate,
             },
             runningMode: 'VIDEO',
@@ -298,6 +326,8 @@ export class MediaPipeRunner {
   }
 
   close() {
+    this.download?.abort();
+    this.isInitializing = false;
     this.generation++;
     if (this.landmarker) {
       this.landmarker.close();

@@ -51,3 +51,23 @@ test('free mode distinguishes shoulder elevation and screen-relative tilt when h
   points[13].held=true;
   assert.equal(armReadout(points,angles,640,480),'');
 });
+
+import { AngleArcRenderer } from '../src/overlays/angle-arc-renderer.mjs';
+test('Free Tracking puts distinct tilt labels at cropped shoulders only with observed upper arms',()=>{
+  const points=[];
+  for(const i of [11,12,13,14]) points[i]={x:i%2?.25:.75,y:i<13?.3:.6,visibility:1};
+  points[13].x=.4;
+  const draw=(freeTracking,angles={})=>{
+    const labels=[];
+    const ctx={save(){},restore(){},beginPath(){},roundRect(){},fill(){},stroke(){},
+      measureText:()=>({width:72}),fillText:text=>labels.push(text)};
+    AngleArcRenderer.drawLabels(ctx,points,angles,p=>({x:p.x*800,y:p.y*400}),800,400,{freeTracking});
+    return labels;
+  };
+  assert.deepEqual(draw(false),[]);
+  assert.deepEqual(draw(true),['Tilt 45°','Tilt 0°']);
+  points[13].held=true;
+  points[24]={x:.75,y:.8,visibility:1};
+  assert.deepEqual(draw(true),[]);
+  assert.deepEqual(draw(true,{rightShoulder:84}),['84°']);
+});

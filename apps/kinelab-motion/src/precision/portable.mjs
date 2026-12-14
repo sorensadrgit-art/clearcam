@@ -130,6 +130,7 @@ export function movementDetail({frames,exerciseId}) {
   const joint=arms?'Shoulder':'Knee';
   const defs=ANGLE_DEFINITIONS.filter(d=>d.key.endsWith(joint));
   const values=[];
+  let cropped=0;
   let left=0,right=0;
   for (const frame of frames) {
     if (frame.rejected || !frame.landmarks) continue;
@@ -139,6 +140,8 @@ export function movementDetail({frames,exerciseId}) {
           points[i].x>=0 && points[i].x<=1 && points[i].y>=0 && points[i].y<=1)) continue;
       values.push(50*(points[23].x+points[24].x));
     } else if (exerciseId==='free') {
+      if ([11,12].some(i=>observedChain({from:i,joint:i,to:i+2},points) &&
+          !observedChain({from:i,joint:i+2,to:i+12},points))) cropped++;
       values.push(ANGLE_DEFINITIONS.filter(d=>accepted(frame,d,points)).length);
     } else if (defs.every(d=>accepted(frame,d,points))) {
       const difference=frame.angles['left'+joint]-frame.angles['right'+joint];
@@ -153,7 +156,8 @@ export function movementDetail({frames,exerciseId}) {
     const drift=values[Math.floor(.95*values.length)]-values[Math.floor(.05*values.length)];
     return 'Hip midpoint travel across the image (middle 90%) · '+drift.toFixed(1)+'% of frame width. Camera movement affects this value.';
   }
-  if (exerciseId==='free') return 'Median visible joint angles per accepted sample · '+median(values);
+  if (exerciseId==='free') return 'Median visible joint angles per accepted sample · '+median(values)+
+    (cropped ? '. In '+cropped+' samples an upper arm was visible without a reliable hip. Tilt is relative to screen vertical. Show the elbow, shoulder and same-side hip for shoulder elevation.' : '');
   if (exerciseId==='lunge') return 'More flexed knee in paired samples · left '+left+' · right '+right+' · equal '+(values.length-left-right);
   if (!lower && !arms) return '';
   return 'Median left–right '+joint.toLowerCase()+' difference · '+median(values).toFixed(1)+'° across '+values.length+' paired samples.';
