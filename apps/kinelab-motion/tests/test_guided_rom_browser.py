@@ -71,6 +71,27 @@ class GuidedRomBrowser(unittest.TestCase):
         finally:
             context.close()
 
+    def test_two_phone_data_channel(self):
+        with self.open_app() as page:
+            result = page.evaluate("""async () => {
+                const {PhoneLink,showQR}=await import('/src/paired/link.mjs');
+                let received;
+                const a=new PhoneLink(()=>{},()=>{});
+                const b=new PhoneLink(data=>received=data,()=>{});
+                try {
+                    const code=await a.signal('');
+                    const canvas=document.createElement('canvas');
+                    await showQR(canvas,code);
+                    await a.signal(await b.signal(code));
+                    for(let i=0;i<100 && !received;i++){
+                        a.send({kind:'ping',t:42});
+                        await new Promise(resolve=>setTimeout(resolve,100));
+                    }
+                    return [canvas.width>300,received?.t,a.pc.getSenders().length];
+                } finally {a.close();b.close();}
+            }""")
+            self.assertEqual(result, [True, 42, 0])
+
     def test_export_decodes_with_video_and_joint_labels(self):
         with self.open_app() as page:
             result = page.evaluate("""async () => {

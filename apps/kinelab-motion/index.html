@@ -125,6 +125,56 @@
           <div class="camera-angle-strip" aria-label="Movement at a glance">
             <div><span>Current</span><strong id="guided-camera-angle">—</strong></div><div><span>Practice target</span><strong id="guided-camera-target">Optional</strong></div><p id="guided-camera-status">Start your camera</p>
           </div>
+          <details class="portable-panel" id="pair-tools">
+            <summary>Two phones and wearable sensors · Experimental</summary>
+            <p>Use two phones on the same Wi-Fi. Start both cameras. Create an invitation on A, scan it on B, then scan the answer on A. You can also copy and paste codes privately. Pair only with a trusted device.</p>
+            <p>Only the selected joint coordinates, timing and calibration are shared. Each camera stays on its own phone.</p>
+            <div class="action-group">
+              <button type="button" class="btn btn-ghost" id="pair-invite">Create invitation</button>
+              <button type="button" class="btn btn-ghost" id="pair-scan">Scan code</button>
+              <button type="button" class="btn btn-ghost" id="pair-disconnect">Disconnect phones</button>
+            </div>
+            <p role="status" id="pair-status">Phones disconnected.</p>
+            <canvas hidden id="pair-qr" aria-label="Temporary pairing code"></canvas>
+            <label>Pairing code<textarea id="pair-code" rows="2" autocomplete="off" spellcheck="false"></textarea></label>
+            <div class="action-group">
+              <button type="button" class="btn btn-ghost" id="pair-copy">Copy code</button>
+              <button type="button" class="btn btn-ghost" id="pair-accept">Use pasted code</button>
+            </div>
+            <h3>Calibrate both views</h3>
+            <p>Fix the phones about a quarter turn apart. Place a measured rectangular box in the movement area. Label its faces the same way for both cameras. Use the first camera to define near and left. Both cameras must see at least seven corners.</p>
+            <div class="pair-size">
+              <label>Width cm<input id="pair-width" type="number" min="10" max="300"></label>
+              <label>Height cm<input id="pair-height" type="number" min="10" max="300"></label>
+              <label>Depth cm<input id="pair-depth" type="number" min="10" max="300"></label>
+            </div>
+            <div class="action-group">
+              <button type="button" class="btn btn-ghost" id="pair-capture">Capture box</button>
+              <button type="button" class="btn btn-ghost" id="pair-skip">Skip hidden corner</button>
+            </div>
+            <p id="pair-progress" role="status">Tap the corners in the requested order on each still. Then remove the box.</p>
+            <canvas hidden id="pair-still" aria-label="Calibration image in camera coordinates"></canvas>
+            <label>Follow on both phones
+              <select id="pair-joint">
+                <option value="leftKnee">Left knee</option><option value="rightKnee">Right knee</option>
+                <option value="leftHip">Left hip</option><option value="rightHip">Right hip</option>
+                <option value="leftElbow">Left elbow</option><option value="rightElbow">Right elbow</option>
+                <option value="leftShoulder">Left shoulder</option><option value="rightShoulder">Right shoulder</option>
+              </select>
+            </label>
+            <p>Two-view angle <strong id="pair-reading">—</strong></p>
+            <h3>Wearable knee comparison</h3>
+            <p>Use two compatible Bluetooth pitch sensors on the same leg. Align their axes, hold your starting position and zero both. The reading is relative motion, separate from camera measurements.</p>
+            <div class="action-group">
+              <button type="button" class="btn btn-ghost" id="pair-thigh">Thigh sensor</button>
+              <button type="button" class="btn btn-ghost" id="pair-shin">Shin sensor</button>
+              <button type="button" class="btn btn-ghost" id="pair-zero">Zero both</button>
+              <button type="button" class="btn btn-ghost" id="pair-remove">Disconnect sensors</button>
+            </div>
+            <p id="pair-sensor-status" role="status">Requires Nordic UART pitch notifications.</p>
+            <p>Sensor change <strong id="pair-tilt">—</strong></p>
+            <small>Experimental readings are live only. No changes to saved angles, targets or counts. Recalibrate if a phone moves.</small>
+          </details>
           <details class="portable-panel" id="joint-locks">
             <summary>Joint tracking and starting angles</summary>
             <p>Hold still for a moment to set a starting position.</p>
