@@ -751,3 +751,11 @@ summary:focus-visible { outline: 2px solid #88f5df; outline-offset: 3px; border-
 .portable-panel [data-lock="recovering"],.portable-panel [data-lock="check"] { color:#ffe0a5; }
 .portable-panel ul { padding-left:16px; }
 #review-status { margin-top:8px; }
+
+#pair-tools :is(textarea,input,select) { box-sizing:border-box; display:block; width:100%; min-height:44px; margin:4px 0 10px; border:1px solid #608190; border-radius:8px; background:#081822; color:#edfaff; padding:6px; }
+#pair-tools .pair-size { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+#pair-tools :is(p,h3) { margin:12px 0; }
+#pair-tools canvas { width:100%; max-width:480px; height:auto; }
+#pair-tools strong { color:#a7fbea; font-size:18px; }
+#pair-tools .btn { white-space:normal; min-height:44px; }
+#pair-still { cursor:crosshair; }
