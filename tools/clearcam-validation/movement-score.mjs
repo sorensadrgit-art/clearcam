@@ -18,7 +18,7 @@ export function movementReport(rows) {
       if (old.observed===null && item.observed!==null)g.added.push([item.expected,item.observed]);
     }
   });
-  return {source:'Penn Action test, first three squat, jumping_jacks, clean_and_jerk clips',
+  return {source:'Penn Action test, three clips each of squat, jumping_jacks and clean_and_jerk (sequence IDs in per-clip groups)',
     frames:rows.length, units:'2D interior degrees, eligible visible chains, per-frame offline inference',
     results:Object.fromEntries(Object.entries(groups).map(([k,g])=>[k,{
       before:scorePairs(g.before), after:scorePairs(g.after), added:scorePairs(g.added)
