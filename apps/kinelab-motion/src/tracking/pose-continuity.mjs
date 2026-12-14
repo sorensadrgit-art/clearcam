@@ -60,7 +60,8 @@ export class PoseContinuity {
     const seen = i => measured(input?.[i], this.minVisibility);
     if ((seen(11) && seen(12) && (seen(0) || seen(23) || seen(24))) ||
         (seen(23) && seen(24) && (seen(11) || seen(12))) ||
-        (seen(11) && seen(23) && seen(13)) || (seen(12) && seen(24) && seen(14))) {
+        (seen(11) && seen(23) && (seen(13) || seen(0))) ||
+        (seen(12) && seen(24) && (seen(14) || seen(0)))) {
       this.anchorAt = timestampMs;
     }
     const count = Math.min(33, Math.max(this.records.length, input?.length ?? 0));

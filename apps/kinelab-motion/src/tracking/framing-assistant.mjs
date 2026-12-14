@@ -39,6 +39,12 @@ function freeJointCue(landmarks, joint, side) {
     [d.from, d.joint, d.to].some(i => Number.isFinite(landmarks[i]?.y) && landmarks[i].y > 1))) {
     return 'Tilt the camera down or move it farther away until hip, knee and ankle fit.';
   }
+  if (joint === 'Knee' && chains.every(d => {
+    const ankle = landmarks[d.to];
+    return !ankle || Math.min(ankle.visibility ?? 0, ankle.presence ?? 1) < .7;
+  })) {
+    return 'Clear the view of your ' + (selected ? selected + ' ' : '') + 'ankle. Show hip, knee and ankle together.';
+  }
   const ends = { Knee: 'hip and ankle', Hip: 'shoulder and knee',
     Elbow: 'shoulder and wrist', Shoulder: 'elbow and hip' };
   return 'Show your ' + name + ' with the ' + ends[joint] + ' on the same side.';
