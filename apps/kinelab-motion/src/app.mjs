@@ -60,7 +60,7 @@ import { defaultVideoStore } from './sessions/video-store.mjs';
 import { readAnatomySurfaceAuthorization } from './anatomy/preview-gate.mjs';
 import { anatomyLockReason, isAnatomyCapabilityAvailable, resolveAnatomyCapabilities, ANATOMY_CAPABILITIES } from './anatomy/capability-gate.mjs';
 import { PrecisionEngine } from './precision/precision-engine.mjs';
-import { assessImageQuality, scheduleLighting } from './precision/image-quality.mjs';
+import { assessImageQuality, scheduleLighting, previewTone, previewBackground } from './precision/image-quality.mjs';
 import { enhanceFrame } from './precision/image-enhance.mjs';
 import { CalibrationCheck } from './precision/calibration-check.mjs';
 import { measurementKind, frameAngleSource } from './precision/measurement-gate.mjs';
@@ -299,6 +299,7 @@ const appState = {
   captureFellBack: false, // a later rung of the capture ladder was used (size refused, or camera busy)
   modelNote: '', // why the running model differs from the one asked for
   enhancerArm: 'none', // enhancement currently installed on the runner
+  cameraTone: 'balanced',
   lastQualityAt: -Infinity,
   lastBounds: null,
   calibration: null, // { check, startedAt } while a setup check is running
@@ -339,6 +340,7 @@ function sampleImageQuality(video, bounds, timeMs) {
     }
     qualityCtx.drawImage(video, 0, 0, w, h);
     const quality = assessImageQuality(qualityCtx.getImageData(0, 0, w, h).data, w, h, { subjectBox: bounds });
+    appState.cameraTone = previewTone(quality, appState.cameraTone);
     precision.noteImageQuality(quality);
     // Compare image transforms under one camera exposure. A successful hardware
     // adjustment invalidates that comparison, even if the luma change is small.
@@ -1034,6 +1036,9 @@ function frameLoop(callbackTime) {
     ? continuity.sample(now, interpolator.step(now))
     : { landmarks: interpolator.step(now), hasStale: false };
   const renderedLandmarks = continuityFrame.landmarks;
+  const background = previewBackground(cfg.overlays.background, appState.cameraTone,
+    renderedLandmarks && appState.lastAngles && (cfg.overlays.showSkeleton || cfg.overlays.showJointMarkers));
+  if (nodes.followLayer.dataset.background !== background) nodes.followLayer.dataset.background = background;
   if (!renderedLandmarks) {
     // No pose in view: clear the last skeleton instead of leaving it frozen on screen.
     overlay.render({ landmarks: null }, {
@@ -1187,7 +1192,7 @@ function processFrame(video, callNow, metadata) {
     const metrics = perf.getMetrics(appState.uiDue);
     if (appState.uiDue) {
       appState.lastUiAt = callNow;
-      nodes.inferenceFps.textContent = String(metrics.inferenceFps);
+      nodes.inferenceFps.textContent = perf.displayFps;
       nodes.latencyDisplay.textContent = `${Math.round(metrics.lastLatencyMs)}ms`;
       if (nodes.e2eLatency && metrics.captureToOverlayP50 !== null) {
         nodes.e2eLatency.textContent = `${Math.round(metrics.captureToOverlayP50)}ms`;
@@ -1523,6 +1528,8 @@ function stopCamera() {
     track.stop();
   }
   appState.stream = null;
+  appState.cameraTone = 'balanced';
+  delete nodes.followLayer.dataset.background;
 
   nodes.followLayer.style.transform = '';
   lastSubjectAt = -Infinity;
@@ -2154,6 +2161,12 @@ nodes.calibrationBtn?.addEventListener('click', startCalibration);
 nodes.calibrationRetry?.addEventListener('click', startCalibration);
 nodes.calibrationClose?.addEventListener('click', () => nodes.calibrationDialog.close());
 
+const backgroundControl = el('camera-background');
+if (backgroundControl) {
+  backgroundControl.value = settings.get().overlays.background;
+  settings.subscribe(({ overlays }) => { backgroundControl.value = overlays.background; });
+  backgroundControl.addEventListener('change', () => settings.update({ overlays: { background: backgroundControl.value } }));
+}
 const sizeControl = el('angle-size');
 const contrastControl = el('angle-contrast');
 if (sizeControl && contrastControl) {

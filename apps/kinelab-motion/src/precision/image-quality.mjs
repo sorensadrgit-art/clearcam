@@ -131,3 +131,17 @@ export function scheduleLighting(session, sample, enqueue) {
   if (typeof enqueue !== 'function') return run();
   try { enqueue(run, { timeout: 150 }); } catch { run(); }
 }
+
+/** Display only. Separate entry and exit thresholds limit exposure flicker. */
+export function previewTone({ meanLuma, backlightRatio }, previous) {
+  if (!Number.isFinite(meanLuma)) return 'balanced';
+  if (backlightRatio > (previous === 'backlit' ? 2.1 : 2.5)) return 'backlit';
+  if (meanLuma < (previous === 'dim' ? 90 : 75)) return 'dim';
+  if (meanLuma > (previous === 'bright' ? 155 : 180)) return 'bright';
+  return 'balanced';
+}
+
+export function previewBackground(mode, tone, tracking) {
+  if (!tracking) return 'clear';
+  return mode === 'auto' ? tone : mode;
+}

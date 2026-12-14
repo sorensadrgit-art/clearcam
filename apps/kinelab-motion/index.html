@@ -132,8 +132,16 @@
               <option value="large">Large</option>
               <option value="xl">Extra large</option>
             </select>
+            <label for="camera-background">Background</label>
+            <select id="camera-background" aria-describedby="background-hint">
+              <option value="auto">Auto light</option>
+              <option value="clear">Original camera</option>
+              <option value="focus">Dim room</option>
+              <option value="solid">Solid slate</option>
+            </select>
             <label><input type="checkbox" id="angle-contrast" /> High contrast</label>
           </div>
+          <p id="background-hint">Display only. The camera view returns if tracking is lost.</p>
           <details class="advanced-controls">
             <summary>Camera &amp; tracking options <span id="release-profile-badge">Maximum enhancement</span></summary>
             <div class="diagnostic-readout">

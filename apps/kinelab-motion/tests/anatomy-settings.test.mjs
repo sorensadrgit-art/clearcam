@@ -37,7 +37,7 @@ test('v4_defaults_off: all validated Motion choices survive and V4 cannot opt in
   assert.equal(version, 5);
   // Legacy preferences survive. Missing display and precision controls use their defaults.
   assert.deepEqual(motion, { ...v4Motion,
-    overlays: { ...v4Motion.overlays, angleSize: 'auto', angleContrast: false },
+    overlays: { ...v4Motion.overlays, angleSize: 'auto', angleContrast: false, background: 'auto' },
     tracking: { ...v4Motion.tracking, precisionMode: 'maximum' },
   });
   assert.deepEqual(anatomy, off);

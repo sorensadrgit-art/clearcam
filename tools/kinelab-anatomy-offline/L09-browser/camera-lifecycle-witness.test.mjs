@@ -120,7 +120,7 @@ function cameraHarness({ anatomy = false, negativeControl, heldStart } = {}) {
     captureLabel: { classList: classList(), lastElementChild: trackedText() }, empty: {},
     message: Object.assign(trackedText(), { classList: classList() }),
     trackingPill: { classList: classList(), lastChild: {} },
-    inferenceFps: {}, latencyDisplay: {}, hudState: {}, followLayer: { style: {} },
+    inferenceFps: {}, latencyDisplay: {}, hudState: {}, followLayer: { style: {}, dataset: {} },
     anatomyCanvas: { hidden: true }, stage: { style: {}, scrollIntoView: noop }, canvas: {},
     video: {
       get srcObject() { return srcObject; },
