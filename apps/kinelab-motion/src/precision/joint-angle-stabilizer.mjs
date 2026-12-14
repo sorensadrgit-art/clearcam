@@ -19,6 +19,15 @@ const LIMB_ENDPOINTS = Object.freeze({
   leftForearm: [13, 15], rightForearm: [14, 16],
 });
 
+export function invalidObservation(indices, validity) {
+  return validity?.subjectLost === true || validity?.swapped === true
+    || indices.some(i => validity?.landmarks?.[i]?.valid === false || validity?.jumps?.includes(i))
+    || validity?.limbChanges?.some(name => {
+      const endpoints = LIMB_ENDPOINTS[name];
+      return endpoints && endpoints.every(i => indices.includes(i));
+    });
+}
+
 const finite = Number.isFinite;
 // Some model versions omit presence. Absence follows the existing SDK policy;
 // an explicitly invalid value is not confidence evidence.
@@ -92,12 +101,7 @@ export class JointAngleStabilizer {
           || p.displayOnly === true || p.isStale === true;
       });
       if (invalidPoint) { reject('landmark-unavailable'); continue; }
-      const invalidChain = validity?.subjectLost === true || validity?.swapped === true
-        || indices.some(i => validity?.landmarks?.[i]?.valid === false || validity?.jumps?.includes(i))
-        || validity?.limbChanges?.some(name => {
-          const endpoints = LIMB_ENDPOINTS[name];
-          return endpoints && endpoints.every(i => indices.includes(i));
-        });
+      const invalidChain = invalidObservation(indices, validity);
       if (invalidChain) { reject('landmark-integrity'); continue; }
 
       const source = sources?.[key] ?? null;

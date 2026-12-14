@@ -1317,7 +1317,7 @@ function processFrame(video, callNow, metadata) {
     const locks = appState.portable.locks.update({
       timeMs: now, landmarks: rawResult.landmarks, world: rawResult.worldLandmarks,
       angles: guarded.angles, lighting: precision.imageQuality?.level,
-      swapped: precision.validity?.swapped, blocked: guarded.rejectedKeys,
+      validity: precision.validity, blocked: guarded.rejectedKeys,
     });
     if (precision.mode === 'maximum') {
       for (const [key, lock] of Object.entries(locks)) {

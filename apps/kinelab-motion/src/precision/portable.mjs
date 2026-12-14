@@ -1,3 +1,4 @@
+import { invalidObservation } from './joint-angle-stabilizer.mjs';
 import { ANGLE_DEFINITIONS, observedChain, angleAt } from '../biomechanics/angle-calculations.mjs';
 import { offlineSessionFrames } from '../sessions/offline-analysis.mjs';
 
@@ -19,7 +20,7 @@ export class JointLocks {
   constructor() { this.reset(); }
   reset() { this.history=new Map(); this.last=null; this.missingSince=null; }
 
-  update({timeMs,landmarks,world,angles,swapped=false,lighting,blocked=[]}) {
+  update({timeMs,landmarks,world,angles,swapped=false,validity,lighting,blocked=[]}) {
     if (this.last!==null && (timeMs<this.last || timeMs-this.last>1500)) this.reset();
     if (!landmarks) {
       this.missingSince ??= timeMs;
@@ -31,12 +32,18 @@ export class JointLocks {
       const key=d.key;
       const h=this.history.get(key) ?? {samples:[],seen:null,base:null};
       this.history.set(key,h);
+      // A partial loss can persist while the other side remains in view.
+      if (h.seen!==null && timeMs-h.seen>=1500) {
+        h.base=null;
+        h.samples=[];
+        h.seen=null;
+      }
       const visible=observedChain(d,landmarks) && ids(d).every(i=>!landmarks[i].wasOutlier);
       const confidence=visible ? Math.min(...ids(d).map(i=>Math.min(landmarks[i].visibility ?? 1,landmarks[i].presence ?? 1))) : null;
       const pair=visible ? lengths(d,world) : null;
       const changed=pair && h.base && pair.some((n,i)=>Math.abs(n/h.base.lengths[i]-1)>.45);
       let state='locked';
-      if (swapped || changed) state='check';
+      if (swapped || changed || (visible && invalidObservation(ids(d),validity))) state='check';
       else if (!visible || blocked.includes(key) || !valid(angles?.[key])) {
         state=h.seen!==null && timeMs-h.seen<=250 ? 'recovering' : visible ? 'check' : 'hidden';
       }
@@ -47,7 +54,7 @@ export class JointLocks {
           const samples=h.samples;
           if (samples.length && timeMs-samples.at(-1).time>250) samples.length=0;
           if (samples.at(-1)?.time!==timeMs) samples.push({time:timeMs,angle:angles[key],pair});
-          while (samples.length>90 || timeMs-samples[0].time>1400) samples.shift();
+          while (samples.length>360 || timeMs-samples[0].time>1400) samples.shift();
           if (samples.length>=8 && timeMs-samples[0].time>=1000) {
             const values=samples.map(s=>s.angle);
             const reference=[0,1].map(i=>median(samples.map(s=>s.pair[i])));

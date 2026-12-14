@@ -45,6 +45,11 @@ export class PortablePanel {
     clearTimeout(this.deadline);
     this.deadline=setTimeout(()=>this.reset(),650);
     const focus=exerciseJoints(exercise);
+    const total=focus.length*2;
+    const framing=focus.includes('Knee') && focus.includes('Shoulder')
+      ? 'Keep shoulders, elbows, wrists, hips, knees and ankles in view.'
+      : focus.includes('Knee') ? 'Keep hips, knees and ankles in view.'
+      : 'Keep hips, shoulders, elbows and wrists in view.';
     let checked=0,ready=0,visible=0;
     for (const d of ANGLE_DEFINITIONS) {
       const row=states[d.key], cell=this.cells[d.key];
@@ -65,7 +70,7 @@ export class PortablePanel {
     const light=quality?.issues?.find(x=>x.code==='backlit') ?? quality?.issues?.[0];
     set(this.note,checked ? 'Position changed unexpectedly. Check the camera view and hold still.' :
       light?.guidance && quality.level==='poor' ? light.guidance :
-      !visible ? 'Show the moving joint and both adjoining segments.' :
+      visible<total ? ready+' of '+total+' starting angles ready. '+framing :
       ready ? ready+' of '+visible+' visible joints have a starting angle.' :
       'Hold still for a moment to set a starting position.');
   }
