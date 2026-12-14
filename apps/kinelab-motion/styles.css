@@ -767,3 +767,5 @@ summary:focus-visible { outline: 2px solid #88f5df; outline-offset: 3px; border-
 #camera-zoom button:disabled { opacity: .45; }
 #camera-zoom output { flex: 1; text-align: center; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
 #camera-zoom small { display: block; margin-top: 6px; line-height: 1.4; }
+
+#free-arm-readings:not(:empty) { padding-block: 8px; font-weight: 650; font-size: clamp(16px, 3vw, 21px); font-variant-numeric: tabular-nums; }

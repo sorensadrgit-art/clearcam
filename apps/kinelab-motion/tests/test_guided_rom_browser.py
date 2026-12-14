@@ -83,11 +83,11 @@ class GuidedRomBrowser(unittest.TestCase):
                 const zoom=mountZoom(layer,()=>resets++,{busy:false});
                 const click=async action=>{
                     panel.querySelector('[data-zoom='+action+']').click();
-                    await Promise.resolve();
+                    await new Promise(r=>setTimeout(r,100));
                 };
                 const t={getCapabilities:()=>({zoom:{min:.5,max:4,step:.1}}),
                     getSettings:()=>({zoom:value}),
-                    applyConstraints:async request=>{value=request.advanced.at(-1).zoom;}};
+                    applyConstraints:async request=>{setTimeout(()=>value=request.advanced.at(-1).zoom,25);}};
                 zoom.start(t);
                 await click('wide');
                 const wide=[value,zoom.manual];

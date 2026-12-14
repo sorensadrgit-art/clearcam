@@ -1215,6 +1215,7 @@ function processFrame(video, callNow, metadata) {
     appState.uiDue = callNow - appState.lastUiAt >= UI_INTERVAL_MS;
     const metrics = perf.getMetrics(appState.uiDue);
     if (appState.uiDue) {
+      cameraZoom.observe(precision.validity?.swapped ? null : rawResult.landmarks);
       appState.lastUiAt = callNow;
       nodes.inferenceFps.textContent = perf.displayFps;
       nodes.latencyDisplay.textContent = `${Math.round(metrics.lastLatencyMs)}ms`;
@@ -1371,6 +1372,9 @@ function processFrame(video, callNow, metadata) {
     for (const key of view.projectionRisks ?? []) summaryAngles[key] = null;
     appState.lastAngles = summaryAngles;
     if (appState.uiDue) {
+      const freeArms = activeExerciseId === 'free' && !precision.validity?.swapped &&
+        !precision.validity?.subjectLost && !precision.validity?.jumps?.length && !precision.validity?.limbChanges?.length;
+      cameraZoom.showArms(freeArms ? rawResult.landmarks : null, angles, video.videoWidth, video.videoHeight, rejectedAngles);
       renderTelemetry(angles, smoothedLandmarks, constrainedWorldLandmarks, use3DSegments, video.videoWidth, video.videoHeight);
       renderSymmetry(angles);
       safeUi(() => appState.portable.render(locks, activeExerciseId, precision.imageQuality));
