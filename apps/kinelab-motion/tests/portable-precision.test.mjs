@@ -108,3 +108,55 @@ test('sustained absence discards the prior person reference',()=>{
   for(let i=16;i<35;i++)tracker.update(sample(i*100,{landmarks:null}));
   assert.equal(tracker.update(sample(3500)).leftKnee.baseline,null);
 });
+
+test('a flagged chain cannot claim a lock or establish a baseline in adaptive mode',()=>{
+  for (const validity of [{jumps:[25]}, {limbChanges:['leftShank']}, {landmarks:{27:{valid:false}}}]) {
+    const locks=new JointLocks();
+    let rows;
+    for(let i=0;i<=12;i++) rows=locks.update(sample(i*100,{validity}));
+    assert.equal(rows.leftKnee.value,null);
+    assert.equal(rows.leftKnee.baseline,null);
+    assert.equal(rows.rightKnee.baseline,130);
+    assert.equal(locks.update(sample(1300)).leftKnee.value,150);
+  }
+});
+
+test('high refresh cameras can calibrate after one stable second',()=>{
+  const locks=new JointLocks();
+  let row;
+  for(let i=0;i<=125;i++) row=locks.update(sample(i*8)).leftKnee;
+  assert.equal(row.baseline,150);
+});
+
+test('long unilateral occlusion expires only the hidden joint reference',()=>{
+  const locks=new JointLocks();
+  for(let i=0;i<=12;i++) locks.update(sample(i*100));
+  const landmarks=points();
+  landmarks[27].visibility=0;
+  for(let i=13;i<=30;i++) locks.update(sample(i*100,{landmarks}));
+  const rows=locks.update(sample(3100));
+  assert.equal(rows.leftKnee.baseline,null);
+  assert.equal(rows.rightKnee.baseline,130);
+});
+
+test('lost detection keeps recovery and hidden states even with invalid landmarks',()=>{
+  const locks=new JointLocks();
+  locks.update(sample(0));
+  const lost={landmarks:null,validity:{subjectLost:true}};
+  assert.equal(locks.update(sample(100,lost)).leftKnee.state,'recovering');
+  assert.equal(locks.update(sample(400,lost)).leftKnee.state,'hidden');
+});
+import { PortablePanel } from '../src/ui/portable-panel.mjs';
+test('setup reports missing joints even when the opposite side is ready',()=>{
+  const panel=Object.create(PortablePanel.prototype);
+  panel.note={};
+  const locks=new JointLocks();
+  let rows;
+  for(let i=0;i<=12;i++) rows=locks.update(sample(i*100));
+  panel.cells=Object.fromEntries(Object.keys(rows).map(key=>[key,{dataset:{}}]));
+  try {
+    panel.render(rows,'squat');
+    assert.match(panel.note.textContent,/2 of 4/);
+    assert.match(panel.note.textContent,/hips, knees and ankles/i);
+  } finally { clearTimeout(panel.deadline); }
+});
