@@ -716,7 +716,7 @@ function announce(message, isError = false) {
   nodes.message.classList.toggle('is-error', isError);
 }
 
-function updateTrackingHUD(status, framing = null) {
+function updateTrackingHUD(status, framing = null, bodyLock = 'lost') {
   let text = status === 'good' ? 'Body visible · Tracking stable'
     : status === 'partial' ? 'Partial body · Angles may be missing'
     : status === 'lost' ? 'Move into frame · Full body needed'
@@ -731,6 +731,13 @@ function updateTrackingHUD(status, framing = null) {
     }
   }
 
+  if (bodyLock === 'visible' && framing?.missingSegments?.includes('lowerBody')) {
+    hudText = 'UPPER BODY';
+    text = 'Upper body tracked · Clear the view from hips to feet';
+  } else if (status === 'lost' && bodyLock !== 'lost') {
+    hudText = bodyLock === 'visible' ? 'PARTIAL' : 'REACQUIRING';
+    if (!framing || framing.status === 'optimal') text = 'Keep the moving joint in view';
+  }
   nodes.trackingPill.lastChild.textContent = text;
   nodes.trackingPill.classList.toggle('is-good', status === 'good' && (!framing || framing.status === 'optimal'));
   nodes.trackingPill.classList.toggle('is-warning', status === 'partial' || status === 'lost' || Boolean(framing && framing.status !== 'optimal'));
@@ -1331,7 +1338,7 @@ function processFrame(video, callNow, metadata) {
     if (appState.uiDue) {
       renderTelemetry(angles, smoothedLandmarks, constrainedWorldLandmarks, use3DSegments, video.videoWidth, video.videoHeight);
       renderSymmetry(angles);
-      updateTrackingHUD(quality, framing);
+      updateTrackingHUD(quality, framing, continuity.bodyLock(now));
       if (mode === 'auto') updateAngleDimUI('auto', view);
       safeUi(() => renderQualityPanel(mode, view));
       // Dim at once when a frame is held out; undim only after a steady second, so it cannot flicker.
@@ -1344,7 +1351,7 @@ function processFrame(video, callNow, metadata) {
     if (appState.uiDue) safeUi(() => guidedRom.update({
       live: true, starting: false, recording: recorder.isRecording, exerciseId: activeExerciseId,
       angles, landmarks: rawResult.landmarks, view, usable: verdict.usable,
-      held: dispatch.held, rejected: dispatch.rejected, framing,
+      held: dispatch.held, rejected: dispatch.rejected, framing, bodyLock: continuity.bodyLock(now),
       repCount: appState.exerciseState?.reps ?? 0,
       holdSeconds: appState.exerciseState?.currentHoldSec ?? 0,
       bestHoldSeconds: appState.exerciseState?.bestHoldSec ?? 0,

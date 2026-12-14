@@ -30,7 +30,7 @@ export function deriveGuidedRom({
   exerciseId = 'squat', live = false, starting = false, usable = false, held = false,
   rejected = false, angles = {}, landmarks = null, view = null, side = 'auto',
   joint = 'Knee', targetDeg = null, previousKey = null, framing = null,
-  holdSeconds = null, feedback = '',
+  holdSeconds = null, feedback = '', bodyLock = 'lost',
 } = {}) {
   const id = normalize(exerciseId);
   const movement = MOVEMENTS[id] ?? MOVEMENTS.free;
@@ -43,6 +43,13 @@ export function deriveGuidedRom({
     cue: starting ? 'Allow camera access when your browser asks.' : !live ? 'Start your camera, then follow the positioning cue.' : 'Bring the whole joint back into view. Progress is paused.',
   };
   if (!live || starting) return base;
+  if (bodyLock === 'recovering' && (!usable || held || rejected)) {
+    return { ...base, status: 'Reacquiring body', cue: 'Hold position. Measurements are paused.' };
+  }
+  if (bodyLock === 'visible' && framing?.missingSegments?.includes('lowerBody') &&
+      (!usable || held || rejected)) {
+    return { ...base, status: 'Show knees and feet', cue: 'Step back or lower the camera. Clear objects blocking your legs.' };
+  }
   if (!usable || held || rejected) {
     base.cue = framing?.status && framing.status !== 'optimal' ? framing.guidance :
       held ? 'Briefly hidden — reacquiring. The angle and progress are paused.' : 'Tracking paused. Keep the joint visible and check the lighting.';
@@ -126,7 +133,7 @@ export class GuidedRomController {
     if (this.window && Object.hasOwn(frame, 'angles')) {
       this.window.clearTimeout(this.staleTimer);
       this.staleTimer = this.window.setTimeout(() => {
-        this.frame = { ...this.frame, usable: false, held: false, rejected: true };
+        this.frame = { ...this.frame, usable: false, held: false, rejected: true, bodyLock: 'lost' };
         this.render();
       }, this.staleAfterMs);
     }

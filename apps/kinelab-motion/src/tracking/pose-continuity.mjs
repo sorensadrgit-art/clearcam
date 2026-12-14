@@ -55,6 +55,14 @@ export class PoseContinuity {
     const previousObservationAt = this.lastObservationAt;
     this.lastObservationAt = timestampMs;
     const input = Array.isArray(landmarks) ? landmarks : null;
+    // Require a coherent anchor in a single observation. A partially visible
+    // torso can support the overlay even when the exercise cannot be scored.
+    const seen = i => measured(input?.[i], this.minVisibility);
+    if ((seen(11) && seen(12) && (seen(0) || seen(23) || seen(24))) ||
+        (seen(23) && seen(24) && (seen(11) || seen(12))) ||
+        (seen(11) && seen(23) && seen(13)) || (seen(12) && seen(24) && seen(14))) {
+      this.anchorAt = timestampMs;
+    }
     const count = Math.min(33, Math.max(this.records.length, input?.length ?? 0));
     this.records.length = count;
     for (let i = 0; i < count; i++) {
@@ -119,7 +127,16 @@ export class PoseContinuity {
     return { landmarks: visible ? landmarks : null, staleIndices, agesMs, hasStale: staleIndices.length > 0 };
   }
 
+  /** Display only. Never substitute this for exercise or measurement validity. */
+  bodyLock(now) {
+    if (this.anchorAt === null || !Number.isFinite(now) || now < this.anchorAt ||
+        now - this.anchorAt > this.holdMs) return 'lost';
+    return this.anchorAt === this.lastObservationAt && now - this.anchorAt <= FRESH_FRAME_MS
+      ? 'visible' : 'recovering';
+  }
+
   reset() {
+    this.anchorAt = null;
     this.records = [];
     this.lastObservationAt = null;
   }
