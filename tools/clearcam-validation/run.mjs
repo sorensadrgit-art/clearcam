@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { alternate } from '../../apps/kinelab-motion/src/tracking/leg-recovery.mjs';
 import { compareLabels } from './score.mjs';
 const root=fileURLToPath(new URL('../../apps/kinelab-motion/',import.meta.url));
 const [folder,playwright,chrome,output,variant='heavy']=process.argv.slice(2);
@@ -40,7 +41,7 @@ try {
     return route.fulfill({path:local,contentType:'text/javascript'});
   });
   await page.goto('http://localhost:8077/');
-  const estimates=await page.evaluate(async ({ids,variant})=>{
+  const infer=variant=>page.evaluate(async ({ids,variant})=>{
     const {CDN_BASE,MODEL_URLS}=await import('/src/tracking/mediapipe-runner.mjs');
     const {FilesetResolver,PoseLandmarker}=await import(CDN_BASE+'/+esm');
     const vision=await FilesetResolver.forVisionTasks(CDN_BASE+'/wasm');
@@ -54,8 +55,15 @@ try {
     }
     model.close();return result;
   },{ids:rows.map(x=>x.id),variant});
-  const report=compareLabels(rows.map((x,i)=>({...x,...estimates[i]})));
+  const estimates=await infer(variant);
+  const backup=alternate(variant);
+  const extra=backup?await infer(backup):[];
+  const inputs=rows.map((x,i)=>({...x,...estimates[i]}));
+  const {details:prior,...baseline}=compareLabels(inputs);
+  const report=compareLabels(inputs.map((x,i)=>({...x,second:extra[i]?.points})));
+  if(prior.some((row,i)=>row.observed!==null && row.observed!==report.details[i].observed))
+    throw Error('Recovery changed an observed angle');
   fs.writeFileSync(output,JSON.stringify({source:cohort?'COCO val2017 single annotated person and six visible leg joints':'COCO8-pose, all eight stills, largest labeled person per image',
-    images:rows.length, model:'MediaPipe '+variant+' CPU image mode',units:'2D interior angles in degrees',...report},null,2));
+    images:rows.length, backup, baseline, model:'MediaPipe '+variant+' CPU image mode',units:'2D interior angles in degrees',...report},null,2));
   console.log(report.overall,report.byJoint);
 } finally {await b.close()}

@@ -66,6 +66,7 @@ import { CalibrationCheck } from './precision/calibration-check.mjs';
 import { measurementKind, frameAngleSource } from './precision/measurement-gate.mjs';
 import { buildConstraintLadder, acquireCamera, tuneTrack, describeCapture, CadenceMeter } from './tracking/camera-acquisition.mjs';
 
+import { mountRecovery } from './tracking/leg-recovery.mjs';
 import { mountPair } from './paired/panel.mjs';
 import { PortablePanel, bindReview, showMovementReport } from './ui/portable-panel.mjs';
 const el = id => document.getElementById(id);
@@ -316,6 +317,7 @@ const KNEE_EXERCISES = new Set(['squat', 'sit_to_stand', 'lunge']);
 const SHOULDER_EXERCISES = new Set(['shoulder_abduction', 'shoulder_flexion']);
 const normalizeExerciseId = id => String(id || '').replace(/-/g, '_');
 appState.pair = mountPair(nodes.video);
+appState.recovery = mountRecovery(runner, nodes.video);
 appState.portable = new PortablePanel(el('joint-locks'));
 appState.cancelReview = bindReview(() => appState.currentSessionViewing, videoStore, () => appState.active || appState.starting);
 
@@ -1353,6 +1355,7 @@ function processFrame(video, callNow, metadata) {
     // Keep the counter continuous, but exclude unresolved foreshortening
     // from both live ROM endpoints and the recorded replay.
     const rejectedAngles = [...guarded.rejectedKeys, ...(view.projectionRisks ?? [])];
+    safeUi(() => appState.recovery.update(precision.validity?.swapped ? null : rawResult.landmarks, now, rejectedAngles));
     safeUi(() => appState.pair.observe(precision.validity?.swapped ? null : rawResult.landmarks, now, guarded.rejectedKeys));
     const summaryAngles = view.projectionRisks?.length ? { ...angles } : angles;
     for (const key of view.projectionRisks ?? []) summaryAngles[key] = null;
@@ -1534,6 +1537,7 @@ function retireDevelopmentStage() {
 function stopCamera() {
   appState.portable?.reset();
   appState.pair?.reset();
+  appState.recovery?.reset();
   // Report a rep that was still settling when the camera stopped.
   const pendingRep = repTracker.flush();
   if (pendingRep) renderRepLog(pendingRep);
