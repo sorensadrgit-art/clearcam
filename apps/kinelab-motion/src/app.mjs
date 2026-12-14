@@ -2632,3 +2632,37 @@ if (ANATOMY_PREVIEW_CAPABILITIES.every(id => isAnatomyCapabilityAvailable(id, { 
     syncAnatomy();
   }).catch(() => reportAnatomyError('Could not mount Anatomy development controls'));
 }
+
+const exportVideoButton = el('export-video-btn');
+let videoExport = null;
+exportVideoButton?.addEventListener('click', async () => {
+  if (videoExport) {
+    videoExport.abort();
+    return;
+  }
+  const session = appState.currentSessionViewing;
+  if (!session) return;
+  const status = el('export-video-status');
+  const controller = new AbortController();
+  videoExport = controller;
+  exportVideoButton.textContent = 'Cancel video export';
+  status.textContent = 'Preparing video. Keep this tab open.';
+  try {
+    const { annotatedVideo } = await import('./sessions/annotated-export.mjs');
+    const source = await videoStore.getVideo(session.id);
+    let last = -1;
+    const blob = await annotatedVideo(session, source, controller.signal, seconds => {
+      if (seconds !== last) status.textContent = 'Exporting ' + seconds + ' s. Keep this tab open.';
+      last = seconds;
+    });
+    if (controller.signal.aborted || session !== appState.currentSessionViewing) throw new Error('Export cancelled.');
+    downloadBlob(blob, session.id + '-angles.' + (blob.type.includes('mp4') ? 'mp4' : 'webm'));
+    status.textContent = 'Video ready. Check your downloads.';
+  } catch (error) {
+    status.textContent = error.message || 'Video export failed.';
+  } finally {
+    videoExport = null;
+    exportVideoButton.textContent = 'Export video with angles';
+  }
+});
+window.addEventListener('pagehide', () => videoExport?.abort());

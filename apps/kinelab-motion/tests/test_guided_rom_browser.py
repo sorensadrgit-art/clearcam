@@ -71,6 +71,49 @@ class GuidedRomBrowser(unittest.TestCase):
         finally:
             context.close()
 
+    def test_export_decodes_with_video_and_joint_labels(self):
+        with self.open_app() as page:
+            result = page.evaluate("""async () => {
+              const {annotatedVideo} = await import('/src/sessions/annotated-export.mjs');
+              const canvas = document.createElement('canvas');
+              canvas.width = 400; canvas.height = 400;
+              const ctx = canvas.getContext('2d');
+              const stream = canvas.captureStream(20);
+              const rec = new MediaRecorder(stream, {mimeType:'video/webm'});
+              const chunks = [];
+              rec.ondataavailable = event => chunks.push(event.data);
+              const done = new Promise(resolve => rec.onstop = resolve);
+              ctx.fillStyle = 'rgb(10,20,160)'; ctx.fillRect(0,0,400,400);
+              rec.start();
+              const landmarks = Array(33).fill(null);
+              landmarks[23]=[.5,.2,0,1]; landmarks[25]=[.5,.5,0,1]; landmarks[27]=[.8,.5,0,1];
+              const frames = [];
+              for (let i=0;i<18;i++) {
+                ctx.fillStyle = 'rgb(10,20,160)';
+                ctx.fillRect(0,0,400,400);
+                ctx.fillStyle="white"; ctx.fillRect(i,120,12,12);
+                frames.push({timeMs:i*60,landmarks,angles:{leftKnee:90},reps:2});
+                await new Promise(resolve => setTimeout(resolve,60));
+              }
+              rec.stop(); await done;
+              stream.getTracks().forEach(t=>t.stop());
+              const out = await annotatedVideo({frames},new Blob(chunks,{type:rec.mimeType}),
+                new AbortController().signal,()=>{});
+              const video = document.createElement('video');
+              video.muted=true; video.src=URL.createObjectURL(out);
+              await video.play();
+              await new Promise(resolve=>setTimeout(resolve,200));
+              ctx.drawImage(video,0,0);
+              video.pause(); URL.revokeObjectURL(video.src);
+              const pixels = ctx.getImageData(140,185,48,30).data;
+              return [ctx.getImageData(30,350,1,1).data[2],
+                pixels.filter((v,i)=>i%4===1 && v>150).length,video.videoWidth];
+            }""")
+            self.assertGreater(result[0], 110)
+            self.assertGreater(result[1], 8)
+            self.assertEqual(result[2], 400)
+
+
     def install_observation_fixture(self, page, stale_ms=10000):
         page.evaluate('''async staleMs => {
           const { GuidedRomController } = await import('./src/ui/guided-rom.mjs');
