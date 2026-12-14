@@ -29,6 +29,12 @@ for(const mode of ['main','export','error','broken']){
  if(mode==='main')await page.evaluate(async()=>{
   const f=window.fixture,{nodes:n,settings,appState:s,runner}=f;
   function check(val,msg){if(!val)throw Error(msg)}
+  const defaults=settings.get();
+  check(n.analysisMode.value==='free' && n.repCount.textContent==='—','free tracking on launch');
+  check(defaults.camera.facingMode==='user' && defaults.camera.resolution==='1080p','front camera preference');
+  check(n.precisionMode.value==='maximum' && n.modelChoice.value==='auto','adaptive high quality');
+  check(n.showAngles.checked && document.getElementById('leg-recovery').checked,'angles and recovery');
+  check(document.getElementById('camera-background').value==='auto','automatic lighting');
   const {buildBundle,sanitizeImportedSettings}=await import('/src/sessions/continuity-bundle.mjs');
   const size=document.getElementById('angle-size'), contrast=document.getElementById('angle-contrast');
   size.value='xl';
@@ -41,6 +47,7 @@ for(const mode of ['main','export','error','broken']){
   check(size.value==='xl'&&contrast.checked,'angle display backup');
   settings.reset();
   const fire=(el,type='click')=>el.dispatchEvent(new Event(type,{bubbles:true}));
+  n.analysisMode.value='squat';
   for(const key of ['analysisMode','modelChoice','precisionMode','showAngles','showArcs'])fire(n[key],'change');
   fire(n.resetReps);check(n.repCount.textContent==='00','rep reset');
   fire(n.angleDimToggle);fire(n.continuityBannerDismiss);check(n.continuityBanner.hidden,'banner');

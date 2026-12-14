@@ -50,7 +50,7 @@ test('fresh settings are off and nested preferences are independent copies', () 
   first.anatomy.layers.skull = false;
   assert.deepEqual(second.anatomy, off);
   assert.equal(createDefaultSettings().anatomy.layers.skull, true);
-  assert.equal(first.exercise.activeExercise, 'squat');
+  assert.equal(first.exercise.activeExercise, 'free');
   assert.equal(first.tracking.model, 'auto');
   assert.equal(first.privacy.recordingMode, 'manual');
 });

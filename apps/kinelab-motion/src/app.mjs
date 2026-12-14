@@ -2661,7 +2661,7 @@ setLiveUI(false);
 updateSessionsList();
 applySettingsToUI();
 applyPrecisionMode();
-switchExercise(settings.get().exercise.activeExercise);
+switchExercise('free');
 renderQualityPanel();
 
 // The development preview offers the body reference, the illustrative guides and Study together,

@@ -15,7 +15,7 @@ function deepFreeze(obj) {
 export const DEFAULT_SETTINGS = deepFreeze({
   version: SETTINGS_VERSION,
   camera: {
-    facingMode: 'environment', // 'environment' | 'user'
+    facingMode: 'user', // 'environment' | 'user'
     mirroring: 'auto', // 'auto' | 'on' | 'off'
     resolution: '1080p', // '480p' | '720p' | '1080p'
   },
@@ -45,7 +45,7 @@ export const DEFAULT_SETTINGS = deepFreeze({
     angleConvention: 'clinical', // 'clinical' (knee/hip/elbow flexion, 0° = straight) | 'interior' (180° = straight)
   },
   exercise: {
-    activeExercise: 'squat', // 'squat' | 'sit_to_stand' | 'lunge' | 'shoulder_abduction' | 'shoulder_flexion' | 'single_leg_balance' | 'free'
+    activeExercise: 'free', // 'squat' | 'sit_to_stand' | 'lunge' | 'shoulder_abduction' | 'shoulder_flexion' | 'single_leg_balance' | 'free'
     sensitivity: 'normal', // 'forgiving' | 'normal' | 'strict'
     audioCues: true,
     voiceCoach: false,

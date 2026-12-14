@@ -25,11 +25,11 @@ test('validateSettings returns defaults on null or corrupt input', () => {
   const result = validateSettings(null);
   assert.equal(result.version, DEFAULT_SETTINGS.version);
   assert.equal(result.tracking.model, 'auto');
-  assert.equal(result.exercise.activeExercise, 'squat');
+  assert.equal(result.exercise.activeExercise, 'free');
 
   const corrupt = { camera: { facingMode: 'alien-dimension' }, tracking: { confidenceThreshold: -99 } };
   const sanitized = validateSettings(corrupt);
-  assert.equal(sanitized.camera.facingMode, 'environment');
+  assert.equal(sanitized.camera.facingMode, 'user');
   assert.equal(sanitized.tracking.confidenceThreshold, 0.55);
 });
 

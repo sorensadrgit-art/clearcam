@@ -62,7 +62,7 @@
                 <option value="shoulder_abduction">Arm raise · to the side</option>
               <option value="shoulder_flexion">Arm raise · forward</option>
                 <option value="single_leg_balance">Single-Leg Balance</option>
-                <option value="free">Free movement · choose a joint</option>
+                <option value="free" selected>Free Tracking · all visible joints</option>
               </select>
             </label>
         <div class="setup-step" id="guide-step-position"><span><b class="step-number">02</b> Find your position</span><p id="guided-setup">Turn side-on. Keep your hip, knee and ankle in view.</p></div>
@@ -327,8 +327,8 @@
           </div>
           <p class="panel-note" id="telemetry-note">Auto: knee/hip angles from the precise 2D image in side views, from 3D world coordinates when you turn oblique.</p>
 
-          <label class="panel-note"><input type="checkbox" id="leg-recovery"> Recover missing knee and hip angles</label>
-          <p class="panel-note">Optional second model for Heavy or Full. Downloads extra data and may slow tracking. Recovered 2D readings are live only.</p>
+          <label class="panel-note"><input type="checkbox" id="leg-recovery" checked> Recover missing knee and hip angles</label>
+          <p class="panel-note">Auto recovery loads a second model only for uncertain joints on Heavy or Full. It uses extra data and may slow tracking. Recovered 2D readings are live only.</p>
           <strong id="leg-reading"></strong>
           <small id="leg-timing" class="panel-note"></small>
           <div class="angles" id="angle-list" aria-label="Joint angles"></div>

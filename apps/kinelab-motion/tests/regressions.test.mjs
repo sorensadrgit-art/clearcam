@@ -51,8 +51,8 @@ test('settings defaults are never shared or mutated through the manager', () => 
 
   manager.reset();
   manager.get().exercise.activeExercise = 'lunge';
-  assert.equal(DEFAULT_SETTINGS.exercise.activeExercise, 'squat');
-  assert.equal(createDefaultSettings().exercise.activeExercise, 'squat');
+  assert.equal(DEFAULT_SETTINGS.exercise.activeExercise, 'free');
+  assert.equal(createDefaultSettings().exercise.activeExercise, 'free');
 });
 
 test('SessionStorage evicts oldest sessions when quota is exceeded and reports evictions', () => {
