@@ -740,3 +740,14 @@ summary:focus-visible { outline: 2px solid #88f5df; outline-offset: 3px; border-
 @media (max-width:900px) {
   .stage .hud-top-left { display:none; }
 }
+
+.portable-panel { margin:10px 0; padding:0 12px; border:1px solid #385261; border-radius:10px; color:#d9ebf2; background:#102330; font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
+.portable-panel summary { cursor:pointer; padding:12px 0; color:#adf7e3; font-weight:600; }
+.portable-panel p { margin:0 0 10px; }
+.portable-panel small { display:block; color:#bad0da; font-size:13px; margin:10px 0; }
+.portable-panel table { width:100%; table-layout:fixed; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.portable-panel th,.portable-panel td { text-align:left; border-top:1px solid #34505c; padding:7px 2px; }
+.portable-panel [data-lock="locked"] { color:#97f7d2; }
+.portable-panel [data-lock="recovering"],.portable-panel [data-lock="check"] { color:#ffe0a5; }
+.portable-panel ul { padding-left:16px; }
+#review-status { margin-top:8px; }
