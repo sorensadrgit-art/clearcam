@@ -1,3 +1,4 @@
+import { upperArmTilt } from '../tracking/camera-zoom.mjs';
 /**
  * Angle Arc and Degree Label renderer for live joints.
  */
@@ -82,6 +83,7 @@ export class AngleArcRenderer {
    * Draws readable degree labels beside tracked joints.
    */
   static drawLabels(ctx, landmarks, angles, project, canvasWidth, canvasHeight, {
+    freeTracking = false, armObservation = landmarks,
     highContrast = false,
     scale = 1.0,
     minVisibility = 0.55,
@@ -95,13 +97,14 @@ export class AngleArcRenderer {
 
     for (const def of ANGLE_DEFINITIONS) {
       const angle = angles[def.key];
-      if (!Number.isFinite(angle)) continue;
+      const tilt = freeTracking && def.key.endsWith('Shoulder') &&
+        measuredTriplet(landmarks,{...def,to:def.joint},minVisibility)
+        ? upperArmTilt(armObservation,def.joint,canvasWidth,canvasHeight) : null;
+      if (tilt === null && (!Number.isFinite(angle) || !measuredTriplet(landmarks, def, minVisibility))) continue;
 
       const pJoint = landmarks[def.joint];
-      if (!measuredTriplet(landmarks, def, minVisibility)) continue;
-
       const pj = project(pJoint);
-      const text = formatAngle(def.key, angle);
+      const text = tilt === null ? formatAngle(def.key, angle) : 'Tilt '+tilt+'°';
       const textMetrics = ctx.measureText(text);
       const padX = 6 * scale;
       const padY = 4 * scale;
@@ -117,9 +120,9 @@ export class AngleArcRenderer {
       const start = Math.max(6, Math.min(canvasHeight - boxHeight - 6, pj.y + offsetY));
       const y = [0, 1, -1, 2, -2].map(step => start + step * (boxHeight + 2 * scale))
         .find(top => top >= 6 && top + boxHeight <= canvasHeight - 6 &&
-          placed.every(b => Math.abs(b.x - x) >= boxWidth || Math.abs(b.y - top) >= boxHeight));
+          placed.every(b => x + boxWidth <= b.x || b.x + b.width <= x || Math.abs(b.y - top) >= boxHeight));
       if (y === undefined || boxWidth > canvasWidth - 12) continue;
-      placed.push({ x, y });
+      placed.push({ x, y, width: boxWidth });
 
       // Dark translucent pill badge
       ctx.fillStyle = highContrast ? '#000' : 'rgba(7, 18, 32, 0.88)';

@@ -15,6 +15,17 @@ export function bodyVisibility(points) {
 
 // A shoulder position alone cannot define an elevation angle. Without a
 // torso reference show a distinct screen-relative reading, never a ROM value.
+export function upperArmTilt(points,i,width,height) {
+  if (![11,12].includes(i) || ![width,height].every(v=>Number.isFinite(v) && v>0) ||
+      !observedChain({from:i,joint:i,to:i+2},points) ||
+      points[i].wasOutlier || points[i+2].wasOutlier ||
+      observedChain({from:i,joint:i+2,to:i+12},points)) return null;
+  const dx = (points[i+2].x-points[i].x)*width;
+  const dy = (points[i+2].y-points[i].y)*height;
+  return Math.hypot(dx,dy) >= .05*Math.max(width,height)
+    ? Math.round(Math.atan2(Math.abs(dx),dy)*180/Math.PI) : null;
+}
+
 export function armReadout(points,angles,width,height,blocked=[]) {
   const values = [];
   for (const [side,i] of [['Left',11],['Right',12]]) {
@@ -25,10 +36,8 @@ export function armReadout(points,angles,width,height,blocked=[]) {
         values.push(side+' shoulder '+Math.round(angles[key])+'°');
       continue;
     }
-    const dx = (points[i+2].x-points[i].x)*width;
-    const dy = (points[i+2].y-points[i].y)*height;
-    if (Math.hypot(dx,dy) >= .05*Math.max(width,height) && width>0 && height>0)
-      values.push(side+' arm tilt '+Math.round(Math.atan2(Math.abs(dx),dy)*180/Math.PI)+'°');
+    const tilt = upperArmTilt(points,i,width,height);
+    if (tilt !== null) values.push(side+' arm tilt '+tilt+'°');
   }
   if (!values.length) return '';
   return values.join(' · ') + (values.some(v=>v.includes('tilt'))

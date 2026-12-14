@@ -82,7 +82,7 @@ export async function annotatedVideo(session, source, signal, progress) {
               const frame = player.getCurrentFrame();
               const angles = {...frame.angles};
               for (const key of sample.rejectedAngles ?? []) delete angles[key];
-              overlay.render({...frame, angles, timestampMs:ms}, {highContrast:true});
+              overlay.render({...frame, angles, timestampMs:ms}, {highContrast:true, freeTracking:session.exerciseId==='free' && !sample.rejected});
               ctx.drawImage(layer, 0, 0);
             }
             const size = Math.max(13, Math.round(output.width / 34));
