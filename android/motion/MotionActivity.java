@@ -25,7 +25,7 @@ public final class MotionActivity extends Activity {
     private ImageView preview;
     private Button wide;
     private volatile int generation;
-    private volatile boolean front;
+    private volatile boolean front=true;
     private volatile float wanted=.6f;
     private CameraDevice camera;
     private CameraCaptureSession session;
@@ -39,7 +39,7 @@ public final class MotionActivity extends Activity {
     private boolean resumed;
     private boolean opening;
     private int fullCount;
-    private final int[] observations=new int[8];
+    private final int[] observations=new int[10];
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final int[][] EDGES={{5,6},{5,7},{7,9},{6,8},{8,10},{5,11},{6,12},
         {11,12},{11,13},{13,15},{12,14},{14,16}};
@@ -152,7 +152,7 @@ public final class MotionActivity extends Activity {
                 if(chosen==null){error(id,"Unsupported camera format");return;}
                 wanted=Pose.widest(min,zoom==null?1f:zoom.getUpper());
                 final float smallest=wanted;
-                main.post(()->{if(id==generation){wide.setText(String.format(Locale.US,"%.1f×",smallest));wide.setEnabled(smallest<1);}});
+                main.post(()->{if(id==generation){wide.setText(smallest<1?String.format(Locale.US,"%.1f×",smallest):"Widest");wide.setEnabled(smallest<1);}});
                 reader=ImageReader.newInstance(chosen.getWidth(),chosen.getHeight(),ImageFormat.YUV_420_888,3);
                 reader.setOnImageAvailableListener(source->frame(id,source),worker);
                 manager.openCamera(best,new CameraDevice.StateCallback(){
@@ -263,10 +263,21 @@ public final class MotionActivity extends Activity {
                 else values.append("    R ");
                 values.append(angle<0?"—":angle+"°");
             }
+            StringBuilder tilt=new StringBuilder();
+            for(int sideIndex=0;sideIndex<2;sideIndex++){
+                int degrees=Pose.tilt(points,sideIndex,halfW,halfH);
+                if(degrees>=0){
+                    observations[8+sideIndex]++;
+                    tilt.append(sideIndex==0?" L ":" R ").append(degrees).append("°");
+                }
+            }
+            if(tilt.length()>0)values.append("\nArm tilt (screen)").append(tilt);
             long elapsed=SystemClock.elapsedRealtime()-start;
             String zoomLabel=actual>0?String.format(Locale.US,"%.1f×",actual):"Checking zoom";
-            String msg=zoomLabel+"  ·  "+(full?"Full body in view":"Show head to ankles")+"  ·  "+elapsed+" ms";
-            if(++count%10==0)android.util.Log.i("WideMotion",zoomLabel+" frames="+count+" full="+fullCount+" observed="+Arrays.toString(observations));
+            String cue=full?"Full body in view":!visible[11]||!visible[12]?"Show hips for shoulders":
+                    !visible[15]||!visible[16]?"Show both ankles":"Show head and hands";
+            String msg=(front?"Front ":"Rear ")+zoomLabel+"  ·  "+cue+"  ·  "+elapsed+" ms";
+            if(++count%10==0)android.util.Log.i("WideMotion",(front?"front ":"rear ")+zoomLabel+" frames="+count+" full="+fullCount+" observed="+Arrays.toString(observations));
             waiting=true;
             main.post(()->{
                 waiting=false;

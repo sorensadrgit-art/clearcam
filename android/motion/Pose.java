@@ -19,6 +19,12 @@ final class Pose {
         double interior=Math.toDegrees(Math.atan2(Math.abs(x*v-y*u),x*u+y*v));
         return (int)Math.round(index==4 || index==5 ? interior : 180-interior);
     }
+    static int tilt(float[][] p,int side,float w,float h) {
+        int shoulder=5+side, elbow=7+side;
+        if(visible(p,11+side,w,h) || !visible(p,shoulder,w,h) || !visible(p,elbow,w,h))return -1;
+        double dx=p[elbow][1]-p[shoulder][1], dy=p[elbow][0]-p[shoulder][0];
+        return Math.hypot(dx,dy)<.035 ? -1 : (int)Math.round(Math.toDegrees(Math.atan2(Math.abs(dx),dy)));
+    }
     static float widest(float min, float max) {
         return Math.min(max, Math.max(.6f,min));
     }

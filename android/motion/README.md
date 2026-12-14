@@ -1,8 +1,8 @@
 # ClearCam Wide for Android
 
-Experimental standalone companion for ARM64 Android 11 or newer. The browser version cannot grant itself access to lenses that Chrome does not expose. This app queries Android Camera2 directly, chooses the rear camera with the widest reported zoom range and requests 0.6× when supported. The number above the image comes from the capture result. A requested ratio does not guarantee a specific physical lens.
+Experimental standalone companion for ARM64 Android 11 or newer. The browser version cannot grant itself access to lenses that Chrome does not expose. This app queries Android Camera2 directly, starts on the front camera, chooses the camera on each side with the widest reported zoom range and requests 0.6× when supported. The number above the image comes from the capture result. A requested ratio does not guarantee a specific physical lens.
 
-Grant camera access, prop the phone upright, then compare 1× with the wide button from the same position. Use the rear camera for wide framing. Flip selects the front camera, whose minimum may be 1×. Stop closes the activity.
+Grant camera access, prop the phone upright, then compare 1× with the wide button from the same position. The front camera starts at its widest supported setting, which may be 1×. Flip selects the rear camera for 0.6× when available. If the hip is outside the frame, arm tilt relative to screen vertical appears separately from shoulder elevation. Stop closes the activity.
 
 The overlay uses MoveNet SinglePose Lightning. Angles are 2D projections. Hip bend uses the shoulder, hip and knee. Shoulder elevation uses elbow, shoulder and hip. A dash indicates an unavailable measurement. Full body requires the nose and both shoulders, elbows, wrists, hips, knees and ankles above the model score threshold. Camera and inference run locally with no network permission. The debug build emits aggregate counts, not images. It has no recording, exercise scoring or clinical qualification.
 
