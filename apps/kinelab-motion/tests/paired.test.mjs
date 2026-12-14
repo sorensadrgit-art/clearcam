@@ -62,3 +62,18 @@ test('COCO left leg maps to landmarks 23,25,27 and excludes invisible labels',()
   coords[47]=1;
   assert.equal(score().overall.total,0);
 });
+
+test('validation distinguishes detection failure, person mismatch and missing chain',()=>{
+  const coords=Array(51).fill(0), points=[];
+  for(const [i,x,y] of [[11,.4,.2],[13,.4,.5],[15,.7,.5],[12,.6,.2]]){
+    coords.splice(i*3,3,x,y,2);
+    points[i+12]={x,y,visibility:1};
+  }
+  const row={id:'leg',width:400,height:600,labels:[[0,.5,.5,1,1,...coords]]};
+  const wrong=structuredClone(points);wrong[23].x=1.1;
+  const hidden=structuredClone(points);hidden[27].visibility=.1;
+  const report=compareLabels([row,{...row,points:wrong},{...row,points:hidden},{...row,points}]);
+  assert.deepEqual(report.missing,{noPose:1,torsoMismatch:1,unreliableChain:1});
+  assert.equal(report.overall.total,4);
+  assert.equal(report.overall.n,1);
+});

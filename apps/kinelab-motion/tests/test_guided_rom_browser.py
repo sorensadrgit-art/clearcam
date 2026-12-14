@@ -71,6 +71,44 @@ class GuidedRomBrowser(unittest.TestCase):
         finally:
             context.close()
 
+    def test_leg_recovery_is_optional_and_clears_on_loss(self):
+        with self.open_app() as page:
+            self.assertFalse(page.locator('#leg-recovery').is_checked())
+            result = page.evaluate("""async () => {
+                const {mountRecovery}=await import('/src/tracking/leg-recovery.mjs');
+                let runs=0, closed=0;
+                const strong=[];
+                for(const [i,x,y] of [[23,.4,.2],[25,.4,.5],[27,.65,.5]])
+                    strong[i]={x,y,visibility:.95,presence:.99};
+                const weak=structuredClone(strong);
+                weak[25].visibility=.5;
+                const runner={activeModel:'heavy',loadVision:async()=>({
+                    FilesetResolver:{forVisionTasks:async()=>({})},
+                    PoseLandmarker:{createFromOptions:async()=>({
+                        detect(){runs++;return {landmarks:[strong]};},
+                        close(){closed++;}
+                    })}
+                })};
+                const recovery=mountRecovery(runner,{videoWidth:640,videoHeight:480});
+                const toggle=document.querySelector('#leg-recovery');
+                const reading=()=>document.querySelector('#leg-reading').textContent;
+                const update=(p,b=[])=>recovery.update(p,performance.now(),b);
+                update(weak);
+                toggle.checked=true;
+                update(weak);
+                await new Promise(r=>setTimeout(r,0));
+                update(strong);
+                update(weak,['leftKnee']);
+                update(weak);
+                const value=reading();
+                update(null);
+                const lost=reading();
+                toggle.checked=false;
+                toggle.dispatchEvent(new Event('change'));
+                return [value.includes('90'),lost,runs,closed];
+            }""")
+            self.assertEqual(result, [True, '', 1, 1])
+
     def test_two_phone_data_channel(self):
         with self.open_app() as page:
             result = page.evaluate("""async () => {
