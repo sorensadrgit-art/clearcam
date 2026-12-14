@@ -101,8 +101,8 @@ src/app.mjs	2477	<anonymous>	112230
 src/app.mjs	2625	<anonymous>	119104
 src/app.mjs	2634	<anonymous>	119450
 src/app.mjs	2642	<anonymous>	119693
-src/app.mjs	2682	onError	121582
-src/app.mjs	2688	<anonymous>	121831
+src/app.mjs	2682	onError	121549
+src/app.mjs	2688	<anonymous>	121798
 src/overlays/direction-indicators.mjs	23	drawDirectionArrows	859
 src/overlays/ghost-renderer.mjs	16	drawGhost	496
 src/overlays/motion-trails.mjs	21	update	525

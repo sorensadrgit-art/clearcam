@@ -157,9 +157,13 @@ export function mountRecovery(runner, video, create = () =>
     const model = alternate(runner.activeModel);
     if (variant !== model) reset();
     if (!model) { output.textContent = 'Choose Heavy or Full for recovery.'; return; }
-    if (!variant) { load(model); return; }
-    if (!ready) return;
     const targets = legChains.filter(d => !blocked.includes(d.key) && candidate(d,points));
+    if (!variant) {
+      if (targets.length) load(model);
+      else output.textContent = '';
+      return;
+    }
+    if (!ready) return;
     const matches = (d,r) => targets.includes(d) && r.width === video.videoWidth &&
       r.height === video.videoHeight && samePose(d,r.points,points,r.width,r.height);
     if (displayed.some(d => !matches(d,shown))) clear();

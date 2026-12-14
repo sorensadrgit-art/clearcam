@@ -112,7 +112,9 @@ class GuidedRomBrowser(unittest.TestCase):
 
     def test_leg_recovery_is_optional_and_clears_on_loss(self):
         with self.open_app() as page:
-            self.assertFalse(page.locator('#leg-recovery').is_checked())
+            self.assertTrue(page.locator('#leg-recovery').is_checked())
+            page.locator('details.advanced-telemetry > summary').click()
+            page.locator('#leg-recovery').uncheck()
             result = page.evaluate("""async () => {
                 const {mountRecovery}=await import('/src/tracking/leg-recovery.mjs');
                 let runs=0, closed=0;
@@ -330,6 +332,12 @@ class GuidedRomBrowser(unittest.TestCase):
     def run_synthetic_session(self, polling):
         """Exercises app wiring, not the MediaPipe model or physical-camera accuracy."""
         with self.open_app(1440, 900) as page:
+            # Both estimators must stay local in this synthetic camera fixture.
+            page.route('**/src/tracking/recovery-worker.mjs', lambda route: route.fulfill(
+                content_type='application/javascript',
+                body='self.onmessage=({data})=>{data.frame?.close();self.postMessage(data.init?{ready:true}:{points:null});};'))
+            expect(page.locator('#analysis-mode')).to_have_value('free')
+            page.locator('#analysis-mode').select_option('squat')
             page.evaluate('''async () => {
               const { MediaPipeRunner } = await import('./src/tracking/mediapipe-runner.mjs');
               const { generateSquatSequence } = await import('./bench/synthetic-pose.mjs');

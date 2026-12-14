@@ -167,3 +167,32 @@ test('an independently anchored hip may move within the extended offset limit',(
   b[26].x+=.02;
   assert.equal(recoverAngle(hip,a,b,640,480),null);
 });
+
+import { mountRecovery } from '../src/tracking/leg-recovery.mjs';
+import { readFileSync } from 'node:fs';
+
+test('automatic recovery loads only for eligible missing joints and respects opt-out',t=>{
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const toggle={checked:true,addEventListener(){}};
+  const ui={'leg-recovery':toggle,'leg-reading':{},'leg-timing':{}};
+  globalThis.document={getElementById:k=>ui[k]};
+  globalThis.window={addEventListener(){}};
+  t.after(()=>{delete globalThis.document;delete globalThis.window;});
+  let loads=0;
+  const recovery=mountRecovery({activeModel:'heavy'},{},()=>{
+    loads++;
+    return {postMessage(){},terminate(){}};
+  });
+  t.after(()=>recovery.reset());
+  const [weak,strong]=pair();
+  recovery.update(strong,0,[]);
+  recovery.update(weak,1,[knee.key]);
+  assert.equal(loads,0);
+  toggle.checked=false;
+  recovery.update(weak,2,[]);
+  assert.equal(loads,0);
+  toggle.checked=true;
+  recovery.update(weak,3,[]);
+  assert.equal(loads,1);
+  assert.match(html, /id="leg-recovery" checked/);
+});
