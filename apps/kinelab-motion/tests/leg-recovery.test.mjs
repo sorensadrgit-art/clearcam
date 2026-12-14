@@ -73,3 +73,40 @@ test('Maximum permits visibility-only retries but retains simultaneous integrity
     assert.ok(blocked());
   }
 });
+
+test('an anchored chain tolerates endpoint drift only when both models agree tightly',()=>{
+  const [a,b]=pair();
+  b[knee.to].x+=.045;
+  assert.equal(recoverAngle(knee,a,b,640,480),90);
+  b[knee.to].y+=.05;
+  assert.equal(recoverAngle(knee,a,b,640,480),null);
+  b[knee.to].y=.5;
+  b[knee.to].x=.73;
+  assert.equal(recoverAngle(knee,a,b,640,480),null);
+});
+
+import { movementReport } from '../../../tools/clearcam-validation/movement-score.mjs';
+
+test('movement scoring keeps missed visible labels in the denominator and shows only incremental gains',()=>{
+  const [points,second]=pair();
+  second[27].x+=.045;
+  points[24]={x:.6,y:.2,visibility:.95};
+  const coords=Array(51).fill(0);
+  for(const [j,i] of [[11,23],[13,25],[15,27]])coords.splice(j*3,3,points[i].x,points[i].y,2);
+  const row={id:'0101-0',width:640,height:480,points,second,labels:[[0,.5,.5,1,1,...coords]]};
+  const report=movementReport([row,{...row,id:'0101-1',points:null}]);
+  assert.equal(report.results.Knee.before.n,0);
+  assert.equal(report.results.Knee.after.total,2);
+  assert.equal(report.results.Knee.added.n,1);
+  assert.equal(report.results.Knee.after.mae,0);
+});
+
+test('hip recovery with a weaker distal knee requires both strong torso anchors',()=>{
+  const hip=legChains.find(d=>d.key==='leftHip');
+  const [a,b]=pair(hip);
+  b[25].visibility=.76;
+  assert.equal(recoverAngle(hip,a,b,640,480,false),null);
+  assert.equal(recoverAngle(hip,a,b,640,480),90);
+  b[11].visibility=.9;
+  assert.equal(recoverAngle(hip,a,b,640,480),null);
+});

@@ -3,7 +3,7 @@ import { recoverAngle } from '../../apps/kinelab-motion/src/tracking/leg-recover
 import { ANGLE_DEFINITIONS, angleAt, observedChain } from '../../apps/kinelab-motion/src/biomechanics/angle-calculations.mjs';
 import { scorePairs } from '../../apps/kinelab-motion/src/paired/math.mjs';
 
-export function compareLabels(rows) {
+export function compareLabels(rows, allowEndpointDrift = true) {
   const pairs={},details=[],missing={};
   for(const {id,width,height,labels,points,second} of rows) {
     // One person per image. Preselect the largest annotated box before matching.
@@ -20,7 +20,7 @@ export function compareLabels(rows) {
       const expected=angle(ref);
       if(!Number.isFinite(expected))continue;
       const primary=inside && observedChain(d,points)?angle(points):null;
-      const observed=primary ?? (inside && second ? recoverAngle(d,points,second,width,height) : null);
+      const observed=primary ?? (inside && second ? recoverAngle(d,points,second,width,height,allowEndpointDrift) : null);
       const recovered=primary===null && observed!==null;
       const joint=d.key.replace(/^(right|left)/,'');
       (pairs[joint]??=[]).push([expected,observed]);

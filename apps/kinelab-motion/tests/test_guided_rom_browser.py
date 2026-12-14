@@ -82,14 +82,17 @@ class GuidedRomBrowser(unittest.TestCase):
                     strong[i]={x,y,visibility:.95,presence:.99};
                 const weak=structuredClone(strong);
                 weak[25].visibility=.5;
-                const runner={activeModel:'heavy',loadVision:async()=>({
-                    FilesetResolver:{forVisionTasks:async()=>({})},
-                    PoseLandmarker:{createFromOptions:async()=>({
-                        detect(){runs++;return {landmarks:[strong]};},
-                        close(){closed++;}
-                    })}
-                })};
-                const recovery=mountRecovery(runner,{videoWidth:640,videoHeight:480});
+                const worker={
+                    postMessage({init,frame}){
+                        if(init)this.onmessage({data:{ready:true}});
+                        else {runs++;frame.close();}
+                    },
+                    terminate(){closed++;}
+                };
+                const video=document.createElement('canvas');
+                video.width=video.videoWidth=640;
+                video.height=video.videoHeight=480;
+                const recovery=mountRecovery({activeModel:'heavy'},video,()=>worker);
                 const toggle=document.querySelector('#leg-recovery');
                 const reading=()=>document.querySelector('#leg-reading').textContent;
                 const update=(p,b=[])=>recovery.update(p,performance.now(),b);
@@ -100,6 +103,15 @@ class GuidedRomBrowser(unittest.TestCase):
                 update(strong);
                 update(weak,['leftKnee']);
                 update(weak);
+                update(weak);
+                await new Promise(r=>setTimeout(r,30));
+                update(null);
+                worker.onmessage({data:{points:strong}});
+                if(reading())throw Error("late result revived a lost joint");
+                await new Promise(r=>setTimeout(r,110));
+                update(weak);
+                await new Promise(r=>setTimeout(r,30));
+                worker.onmessage({data:{points:strong}});
                 const value=reading();
                 update(null);
                 const lost=reading();
@@ -107,7 +119,7 @@ class GuidedRomBrowser(unittest.TestCase):
                 toggle.dispatchEvent(new Event('change'));
                 return [value.includes('90'),lost,runs,closed];
             }""")
-            self.assertEqual(result, [True, '', 1, 1])
+            self.assertEqual(result, [True, '', 2, 1])
 
     def test_two_phone_data_channel(self):
         with self.open_app() as page:

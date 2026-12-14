@@ -60,7 +60,7 @@ try {
   const extra=backup?await infer(backup):[];
   const inputs=rows.map((x,i)=>({...x,...estimates[i]}));
   const {details:prior,...baseline}=compareLabels(inputs);
-  const report=compareLabels(inputs.map((x,i)=>({...x,second:extra[i]?.points})));
+  const report=compareLabels(inputs.map((x,i)=>({...x,second:extra[i]?.points})),variant==='heavy');
   if(prior.some((row,i)=>row.observed!==null && row.observed!==report.details[i].observed))
     throw Error('Recovery changed an observed angle');
   fs.writeFileSync(output,JSON.stringify({source:cohort?'COCO val2017 single annotated person and six visible leg joints':'COCO8-pose, all eight stills, largest labeled person per image',
