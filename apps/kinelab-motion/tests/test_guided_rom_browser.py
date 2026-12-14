@@ -71,6 +71,45 @@ class GuidedRomBrowser(unittest.TestCase):
         finally:
             context.close()
 
+    def test_camera_zoom_widest_and_preview_fallback(self):
+        with self.open_app(width=360) as page:
+            result = page.evaluate("""async () => {
+                const {mountZoom}=await import('/src/tracking/camera-zoom.mjs');
+                const original=document.querySelector('#camera-zoom');
+                const panel=original.cloneNode(true);
+                original.replaceWith(panel);
+                const layer=document.querySelector('#follow-layer');
+                let value=1, resets=0;
+                const zoom=mountZoom(layer,()=>resets++,{busy:false});
+                const click=async action=>{
+                    panel.querySelector('[data-zoom='+action+']').click();
+                    await Promise.resolve();
+                };
+                const t={getCapabilities:()=>({zoom:{min:.5,max:4,step:.1}}),
+                    getSettings:()=>({zoom:value}),
+                    applyConstraints:async request=>{value=request.advanced.at(-1).zoom;}};
+                zoom.start(t);
+                await click('wide');
+                const wide=[value,zoom.manual];
+                await click('auto');
+                const auto=[value,zoom.manual];
+                zoom.stop();
+                zoom.start({});
+                layer.style.transform='scale(2)';
+                await click('wide');
+                const fit=layer.style.transform;
+                await click('in');
+                layer.style.transform='';
+                zoom.restore();
+                const enlarged=layer.style.transform;
+                await click('out');
+                const restored=layer.style.transform;
+                const fits=document.documentElement.scrollWidth<=360;
+                zoom.stop();
+                return [wide,auto,resets,fit,enlarged,restored,fits,panel.hidden];
+            }""")
+            self.assertEqual(result, [[.5, True], [1, False], 2, '', 'scale(1.3)', '', True, True])
+
     def test_leg_recovery_is_optional_and_clears_on_loss(self):
         with self.open_app() as page:
             self.assertFalse(page.locator('#leg-recovery').is_checked())
