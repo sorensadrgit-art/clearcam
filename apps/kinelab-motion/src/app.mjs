@@ -319,6 +319,7 @@ const SHOULDER_EXERCISES = new Set(['shoulder_abduction', 'shoulder_flexion']);
 const normalizeExerciseId = id => String(id || '').replace(/-/g, '_');
 appState.pair = mountPair(nodes.video);
 const cameraZoom = mountZoom(nodes.followLayer, () => {
+  precision.restartEnhancementTrial();
   appState.pair.reset();
   appState.recovery.reset();
   resetPoseSource(true);
@@ -1168,7 +1169,7 @@ function processFrame(video, callNow, metadata) {
     overlay.clear();
     overlay.prevLandmarks = null;
     overlay.prevTimestampMs = null;
-    nodes.followLayer.style.transform = '';
+    cameraZoom.restore();
   }
   const sessionToken = appState.sessionToken;
   const cfg = settings.get();
@@ -1679,6 +1680,9 @@ async function startCamera() {
     const tuning = tuneTrack(track, precision.mode).then(() => {
       if (appState.sessionToken === currentToken && appState.stream === stream && precision.profile.responsiveLighting) exposure.attach(track);
     });
+    void tuning.then(() => {
+      if (appState.sessionToken === currentToken && appState.stream === stream) cameraZoom.start(track);
+    });
     nodes.video.srcObject = stream;
 
     const isMirrored = cfg.camera.mirroring === 'on' ||
@@ -1712,9 +1716,6 @@ async function startCamera() {
     nodes.modelName.textContent = runner.activeModel.toUpperCase();
     appState.starting = false;
     appState.active = true;
-    void tuning.then(() => {
-      if (appState.sessionToken === currentToken && appState.active && appState.stream === stream) cameraZoom.start(track);
-    });
     setLiveUI(true);
     nodes.stage?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 

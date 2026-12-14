@@ -76,6 +76,10 @@ export function mountZoom(layer, changed, exposure) {
   return {
     get manual() { return session && (!session.auto || session.busy); },
     get busy() { return !!session?.busy; },
+    restore() {
+      if (session && !session.auto) render();
+      else layer.style.transform = '';
+    },
     start(track) {
       const range = zoomRange(track);
       session = {track,range,value:range?.initial ?? 1,auto:true,busy:false};

@@ -99,6 +99,8 @@ class GuidedRomBrowser(unittest.TestCase):
                 await click('wide');
                 const fit=layer.style.transform;
                 await click('in');
+                layer.style.transform='';
+                zoom.restore();
                 const enlarged=layer.style.transform;
                 await click('out');
                 const restored=layer.style.transform;
