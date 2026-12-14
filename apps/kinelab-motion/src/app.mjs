@@ -66,6 +66,7 @@ import { CalibrationCheck } from './precision/calibration-check.mjs';
 import { measurementKind, frameAngleSource } from './precision/measurement-gate.mjs';
 import { buildConstraintLadder, acquireCamera, tuneTrack, describeCapture, CadenceMeter } from './tracking/camera-acquisition.mjs';
 
+import { PortablePanel, bindReview, showMovementReport } from './ui/portable-panel.mjs';
 const el = id => document.getElementById(id);
 
 // DOM Elements
@@ -313,6 +314,9 @@ const OVERLAY_PREDICTION_MS = 40;
 const KNEE_EXERCISES = new Set(['squat', 'sit_to_stand', 'lunge']);
 const SHOULDER_EXERCISES = new Set(['shoulder_abduction', 'shoulder_flexion']);
 const normalizeExerciseId = id => String(id || '').replace(/-/g, '_');
+appState.portable = new PortablePanel(el('joint-locks'));
+appState.cancelReview = bindReview(() => appState.currentSessionViewing, videoStore, () => appState.active || appState.starting);
+
 const UI_INTERVAL_MS = 80; // ~12 Hz is plenty for numbers; avoids rebuilding DOM at inference rate
 
 let lastSubjectAt = -Infinity;
@@ -921,6 +925,7 @@ function renderRepLog(rep) {
 }
 
 function switchExercise(exerciseId) {
+  appState.portable?.reset();
   framingCoach.reset();
   angleGuard.reset();
   continuity.reset();
@@ -1123,6 +1128,7 @@ function sizeCameraOverlay(width, height) {
 }
 
 function resetPoseSource(geometryChanged) {
+  appState.portable?.reset();
   filter.reset();
   worldFilter.reset();
   kinematicFilter.reset();
@@ -1296,6 +1302,19 @@ function processFrame(video, callNow, metadata) {
       angles: angleFrame.angles, landmarks: rawResult.landmarks, validity: precision.validity,
       timeMs: now, threshold: cfg.tracking.confidenceThreshold, sources: angleFrame.sources,
     }) : { angles: angleFrame.angles, rejectedKeys: [] };
+    const locks = appState.portable.locks.update({
+      timeMs: now, landmarks: rawResult.landmarks, world: rawResult.worldLandmarks,
+      angles: guarded.angles, lighting: precision.imageQuality?.level,
+      swapped: precision.validity?.swapped, blocked: guarded.rejectedKeys,
+    });
+    if (precision.mode === 'maximum') {
+      for (const [key, lock] of Object.entries(locks)) {
+        if (lock.inconsistent) {
+          guarded.angles[key] = null;
+          guarded.rejectedKeys.push(key);
+        }
+      }
+    }
     const angles = guarded.angles;
     if (activeExerciseId === 'lunge') {
       view.projectionRisks = lungeProjectionRisks(smoothedLandmarks, video.videoWidth, video.videoHeight, angles);
@@ -1338,6 +1357,7 @@ function processFrame(video, callNow, metadata) {
     if (appState.uiDue) {
       renderTelemetry(angles, smoothedLandmarks, constrainedWorldLandmarks, use3DSegments, video.videoWidth, video.videoHeight);
       renderSymmetry(angles);
+      safeUi(() => appState.portable.render(locks, activeExerciseId, precision.imageQuality));
       updateTrackingHUD(quality, framing, continuity.bodyLock(now));
       if (mode === 'auto') updateAngleDimUI('auto', view);
       safeUi(() => renderQualityPanel(mode, view));
@@ -1425,6 +1445,7 @@ function switchToFallbackModel(reason, nextModel = 'full', direction = 'down') {
       // on the old one.
       precision.restartEnhancementTrial();
       if (runner.activeModel !== from) {
+        if (recorder.isRecording) appState.captureModel = 'mixed';
         resetPoseSource(false);
       }
       adaptive.noteSwitch(runner.activeModel, performance.now());
@@ -1508,6 +1529,7 @@ function retireDevelopmentStage() {
 }
 
 function stopCamera() {
+  appState.portable?.reset();
   // Report a rep that was still settling when the camera stopped.
   const pendingRep = repTracker.flush();
   if (pendingRep) renderRepLog(pendingRep);
@@ -1587,6 +1609,7 @@ function stopCamera() {
 }
 
 async function startCamera() {
+  appState.cancelReview?.();
   if (appState.starting || appState.active || anatomyDevPreview?.blocksCamera) return;
   if (anatomyDevPendingPermissions > 0) {
     announce('Finish the active camera permission request first.');
@@ -1734,6 +1757,7 @@ function startRecording() {
   if (!appState.active || appState.stoppingRecording || recorder.isRecording) return;
   const cfg = settings.get();
   recorder.start({ exerciseId: cfg.exercise.activeExercise, mediaStream: appState.stream });
+  appState.captureModel = runner.activeModel;
   nodes.recordBtn.classList.add('is-recording');
   nodes.recordBtn.querySelector('span:last-child').textContent = 'Stop REC';
   nodes.recIndicator.hidden = false;
@@ -1772,6 +1796,7 @@ async function finishRecording(stageEpoch) {
     return;
   }
 
+  sessionData.captureModel = appState.captureModel;
   const saved = storage.saveSession(sessionData, {
     onEvict: id => { videoStore.deleteVideo(id); },
     compact: stripRawAngles,
@@ -1867,6 +1892,8 @@ function releaseReplayVideo() {
 
 function resetReplayView(title) {
   appState.currentSessionViewing = null;
+  appState.cancelReview();
+  showMovementReport(null);
   player.stop();
   player.detachVideoElement();
   player.loadSession(null);
@@ -1920,6 +1947,8 @@ async function loadSessionForPlayback(sessionId) {
 
   replayStageEpoch = stageEpoch;
   appState.currentSessionViewing = fullSession;
+  appState.cancelReview();
+  safeUi(() => showMovementReport(fullSession));
   player.loadSession(fullSession);
   nodes.activeSessionTitle.textContent = `${fullSession.exerciseId.toUpperCase()} · ${fullSession.frameCount} frames`;
   nodes.timelineScrubber.max = String(Math.max(0, fullSession.frameCount - 1));

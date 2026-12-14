@@ -125,6 +125,12 @@
           <div class="camera-angle-strip" aria-label="Movement at a glance">
             <div><span>Current</span><strong id="guided-camera-angle">—</strong></div><div><span>Practice target</span><strong id="guided-camera-target">Optional</strong></div><p id="guided-camera-status">Start your camera</p>
           </div>
+          <details class="portable-panel" id="joint-locks">
+            <summary>Joint tracking and starting angles</summary>
+            <p>Hold still for a moment to set a starting position.</p>
+            <table aria-label="Joint visibility and starting angles"><thead><tr><th>Movement</th><th>Left</th><th>Right</th></tr></thead><tbody></tbody></table>
+            <small>Percent shows the weakest landmark confidence, not angle accuracy. Degrees show your starting position for this camera session.</small>
+          </details>
           <div class="angle-display">
             <label for="angle-size">Angle size</label>
             <select id="angle-size">
@@ -425,6 +431,14 @@
             </div>
           </div>
 
+          <details class="portable-panel" id="movement-review">
+            <summary>Movement review</summary>
+            <p>Accepted samples, middle 90% of the angle range and median movement speed. Hip angles use the trunk and thigh.</p>
+            <ul id="movement-report"></ul>
+            <button type="button" class="btn btn-ghost" id="review-model">Check saved video</button>
+            <p id="review-status" role="status"></p>
+            <small>Downloads a pose model and checks the video on this device. Keep this tab visible. Agreement between estimates does not establish accuracy.</small>
+          </details>
           <div class="analytics-actions" aria-label="Compare saved sessions">
             <div class="action-group">
               <label>Compare <select id="compare-a" aria-label="First session to compare"></select></label>
