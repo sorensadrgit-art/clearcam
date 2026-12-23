@@ -22,10 +22,15 @@ class QuietHandler(NoCacheHandler):
         pass
 
 
+class PatientServer(ThreadingHTTPServer):
+    # The app asks for about 80 modules at once. Windows refuses connections beyond the default queue of 5; Linux retries them.
+    request_queue_size = 128
+
+
 class DetectiveLiveBrowser(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        server = ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHandler, directory=str(APP)))
+        server = PatientServer(('127.0.0.1', 0), partial(QuietHandler, directory=str(APP)))
         cls.addClassCleanup(server.server_close)
         cls.origin = f'http://127.0.0.1:{server.server_port}'
         Thread(target=server.serve_forever, daemon=True).start()
