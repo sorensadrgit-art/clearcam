@@ -56,9 +56,10 @@ const supports = (caps, key, value) => Array.isArray(caps?.[key]) && caps[key].i
 export function planTrackTuning(capabilities, mode = 'adaptive') {
   const caps = capabilities && typeof capabilities === 'object' ? capabilities : {};
   const plan = [];
-  // Preserve the physical field of view. Unsupported controls are simply omitted.
+  // Preserve the physical field of view, on the main 1x lens: a phone that reports 0.5 would otherwise start on its ultra-wide lens.
+  // Unsupported controls are simply omitted.
   if (Number.isFinite(caps.zoom?.min) && Number.isFinite(caps.zoom?.max) && caps.zoom.min >= 0 && caps.zoom.max >= caps.zoom.min) {
-    plan.push({ control: 'zoom', constraint: { advanced: [{ zoom: caps.zoom.min }] } });
+    plan.push({ control: 'zoom', constraint: { advanced: [{ zoom: Math.min(Math.max(caps.zoom.min, 1), caps.zoom.max) }] } });
   }
   for (const control of ['focusMode', 'exposureMode', 'whiteBalanceMode']) {
     if (supports(caps, control, 'continuous')) plan.push({ control, constraint: { advanced: [{ [control]: 'continuous' }] } });
