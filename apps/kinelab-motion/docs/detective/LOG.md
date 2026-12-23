@@ -105,6 +105,52 @@ So a 40 s capture at 30 frames a second is about 1.1 MB in the database and abou
 - **CI runs `test_detective_live_browser.py`**, its own commit.
 - App tests after these: 1878 pass, 0 fail (4 new lens tests). Benchmark hash unchanged.
 
+## Phase 2: measuring contest
+
+Gate 1 approved by the owner on 2026-12-23. The safe base was merged to `main` by the owner the same day (PR 119).
+
+### Baseline for phase 2, before any change
+
+Branch brought level with `main` at `197f10f`. Windows 11, Node v26.15.1.
+
+| Check | Result |
+| --- | --- |
+| App tests | 1878 pass, 0 fail |
+| Anatomy tools | 261 pass |
+| Cloud preview | 10 pass |
+| Benchmark | `9165 145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e` |
+
+### Task 2.1: `bench/detective-validate.mjs`
+
+Reuses `src/validation/`; `bench/validate.mjs` is untouched. Real output on synthetic files (12 made-up people, 2 clips each, 5 squats a clip; each person's own error drawn with mean 3° and SD 2°):
+
+```text
+people 12, trials 24, reps 120, share measurable 1
+mean absolute error 3.033, RMSE 3.033, bias 3, SD 2.007
+per person:  limits -0.933 to 6.933, upper limit's interval 4.725 to 9.142, range 9.142
+pooled reps: limits -0.782 to 6.782, upper limit's interval 6.178 to 7.386   (contrast only: too narrow)
+```
+
+- The offset and the spread come back. The per-person interval is about three times as wide as the pooled one, and the script reports the per-person one.
+- Broken on purpose, each failed a test: pooling reps in place of people (1 test); keeping media time in seconds (1 test).
+- These are synthetic numbers. They say nothing about any tracker.
+
+### Task 2.3: protocol
+
+`docs/detective/PROTOCOL.md`, committed before any score. Five items in it stay open until the files are on disk.
+
+### Decisions in phase 2
+
+- **A person's value is the mean over their scored reps.** The limits therefore describe a multi-rep average, which is what the app shows (plan 5.8), not a single rep.
+- **Bias keeps the app's convention** (180° is straight), also when the measured side is a `.mot`.
+- **Rep windows for sources without the app's status** (a `.mot`, joint positions) come from the app's own exercise state machine. Where only one knee was measured, that state machine is shown the same knee twice. No value is scored from that.
+- **Person codes** must look like `P01`; anything else is refused, so a name cannot slip into a results file.
+- **The gate view and knee were fixed in the protocol** (70°, worse knee). The plan does not say which; this is the stricter reading and needs the owner's yes.
+
+### Waiting on the owner (tasks 2.2 and 2.4 to 2.9)
+
+Nothing was downloaded, installed or accepted. No dataset, model or clip is on this PC from this work.
+
 ### AI-use log
 
 | Tool | Version | Files | Checked by a person |
