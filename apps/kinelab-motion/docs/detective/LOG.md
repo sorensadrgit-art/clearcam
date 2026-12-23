@@ -97,6 +97,13 @@ So a 40 s capture at 30 frames a second is about 1.1 MB in the database and abou
 3. **Python's test server refuses connections on Windows.** Its default queue holds 5 connections and the app asks for about 80 modules at once. Linux retries; Windows answers `ERR_CONNECTION_REFUSED`, and the app sometimes never starts (4 of 5 runs failed). `test_detective_live_browser.py` now uses a queue of 128. The repo's older browser suites still use the default and may be flaky on Windows for the same reason.
 4. **The "off" browser test could pass with a broken app.** It only checked which detective files were requested. It now also requires that the app started.
 5. **The Playwright commands in the plan install into the user's Python.** Here they went into a throwaway environment in the session's temp folder instead. Playwright 1.66.0 wants Chromium build 1259.
+6. **A CI gate pins character offsets inside `app.mjs`.** `tools/kinelab-js-regression/targets.tsv` lists 48 functions in `app.mjs` by UTF-16 offset, so any added line moves them and the "Supplemental JavaScript behavior and coverage" step fails. The plan's baseline (stack B) does not run this step. Its README says to check each moved target and update the offsets. Done as its own commit: all 48 functions are identical for 600 characters at their new offsets, the list still has 112 targets, and no target was retired. The line column was already a few lines off for 37 rows in the base file; it was shifted, not corrected.
+
+### After gate 1, approved by the owner on 2026-12-23
+
+- **1x lens for all of KineLab**, its own commit: `planTrackTuning()` asks for 1x, clamped to the camera's range, instead of the widest zoom. Current users on phones with an ultra-wide lens will notice. Not tried on a real phone.
+- **CI runs `test_detective_live_browser.py`**, its own commit.
+- App tests after these: 1878 pass, 0 fail (4 new lens tests). Benchmark hash unchanged.
 
 ### AI-use log
 
