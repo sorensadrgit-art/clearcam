@@ -6,7 +6,8 @@ the tracker's requests from a folder OUTSIDE the repo. No model, clip or result 
   save  DIR CLIP            fetch the tracker files the clip runner asks for, plus every model
                             listed in mediapipe-runner.mjs, into DIR with checksums. Needs the network.
   run   DIR CLIP OUT.json   run the clip with every outside request refused. Fails if anything
-                            outside DIR was asked for, or a saved file no longer matches its checksum.
+                            outside DIR was asked for (the tracker library's own usage log is
+                            refused and counted, without failing the run), or a saved file no longer matches its checksum.
 
 Options: --seconds N (default 10), --fps N (default 30), --exercise ID (default squat),
          --channel NAME (for example msedge, when the clip's codec needs it).
@@ -27,6 +28,8 @@ from pathlib import Path
 FORMAT = 'kinelab-detective.tracker-files/1'
 MANIFEST = 'tracker-files.json'
 TRACKER_HOSTS = ('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@', 'https://storage.googleapis.com/mediapipe-models/')
+# The tracker library posts a usage log here on its own. It is never answered or saved, and it is reported.
+USAGE_LOG = 'https://odml.pa.googleapis.com/'
 TIMING_KEYS = {'createdAt', 'timing', 'inferenceMs', 'analysisMs', 'summaryMs'}
 APP = Path(__file__).resolve().parents[2] / 'apps' / 'kinelab-motion'
 
@@ -112,7 +115,7 @@ def main(argv=None):
 
     from playwright.sync_api import sync_playwright
     saved = load_saved(folder) if args.mode == 'run' else {}
-    fetched, refused = {}, []
+    fetched, refused, usage_logs = {}, [], []
     server = PatientServer(('127.0.0.1', 0), partial(QuietHandler, directory=str(APP)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     origin = f'http://127.0.0.1:{server.server_address[1]}'
@@ -128,7 +131,7 @@ def main(argv=None):
             if response.ok:
                 fetched[url] = {'body': response.body(), 'contentType': response.headers.get('content-type', 'application/octet-stream')}
             return route.fulfill(response=response)
-        refused.append(url)
+        (usage_logs if url.startswith(USAGE_LOG) else refused).append(url)
         return route.abort()
 
     try:
@@ -151,7 +154,8 @@ def main(argv=None):
 
     runtime = export.get('runtime', {})
     report = {'mode': args.mode, 'model': runtime.get('model'), 'delegate': runtime.get('delegate'),
-              'frames': len(export['passes'][0]['frames']), 'numbersSha256': numbers_digest(export), 'refused': refused}
+              'frames': len(export['passes'][0]['frames']), 'numbersSha256': numbers_digest(export), 'refused': refused,
+              'usageLogsRefused': len(usage_logs)}
     if args.mode == 'save':
         folder.mkdir(parents=True, exist_ok=True)
         files = []
