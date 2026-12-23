@@ -69,6 +69,7 @@ import { buildConstraintLadder, acquireCamera, tuneTrack, describeCapture, Caden
 
 import { mountRecovery, recoveryBlocks } from './tracking/leg-recovery.mjs';
 import { mountPair } from './paired/panel.mjs';
+import { detectiveEnabled } from './detective/switch.mjs';
 import { PortablePanel, bindReview, showMovementReport } from './ui/portable-panel.mjs';
 const el = id => document.getElementById(id);
 
@@ -318,6 +319,11 @@ const KNEE_EXERCISES = new Set(['squat', 'sit_to_stand', 'lunge']);
 const SHOULDER_EXERCISES = new Set(['shoulder_abduction', 'shoulder_flexion']);
 const normalizeExerciseId = id => String(id || '').replace(/-/g, '_');
 appState.pair = mountPair(nodes.video);
+if (detectiveEnabled()) {
+  void import('./detective/detective-controller.mjs')
+    .then(({ createDetective }) => { appState.detective = createDetective({ document, video: nodes.video }); })
+    .catch(error => console.warn('Movement detective did not load:', error));
+}
 const cameraZoom = mountZoom(nodes.followLayer, () => {
   precision.restartEnhancementTrial();
   appState.pair.reset();
@@ -1372,6 +1378,13 @@ function processFrame(video, callNow, metadata) {
         recoveryBlocks(guarded, precision.validity, locks, view.projectionRisks ?? []), frame.clock));
     }
     safeUi(() => appState.pair.observe(precision.validity?.swapped ? null : rawResult.landmarks, now, guarded.rejectedKeys));
+    safeUi(() => appState.detective?.observe({
+      nowMs: now, width: video.videoWidth, height: video.videoHeight, exerciseId: activeExerciseId, model: runner.activeModel,
+      landmarks: precision.validity?.swapped ? null : rawResult.landmarks,
+      worldLandmarks: precision.validity?.swapped ? null : rawResult.worldLandmarks,
+      yawDeg: view.yawDeg, tilt, light: precision.imageQuality?.level ?? null, recording: recorder.isRecording,
+      angles, rejectedKeys: rejectedAngles, usable: verdict.usable,
+    }));
     const summaryAngles = view.projectionRisks?.length ? { ...angles } : angles;
     for (const key of view.projectionRisks ?? []) summaryAngles[key] = null;
     appState.armObservation = rawResult.landmarks;
