@@ -1,0 +1,112 @@
+# Movement detective: log
+
+Practice tool for PT students. Off by default. This file holds baseline numbers, gate reports, decisions and the AI-use log.
+No names and no health details belong here.
+
+## Phase 1 · Safe base · 2026-12-23
+
+### Baseline, before any change
+
+- Base commit: `a42ffb609b06634704d381450b310c6b472378a4` (`origin/main` had not moved for `apps/kinelab-motion`).
+- Branch: `feat/movement-detective`.
+- Machine: Windows 11, Git Bash. Node `v26.15.1`. Python `3.14.11`.
+
+```text
+$ node --test "apps/kinelab-motion/tests/*.test.mjs"
+ℹ tests 1838
+ℹ pass 1838
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+
+$ node --test "tools/kinelab-anatomy-offline/**/*.test.mjs" "tools/kinelab-anatomy-pr0/**/*.test.mjs"
+ℹ tests 261
+ℹ pass 261
+ℹ fail 0
+
+$ node --test "tools/kinelab-cloud-preview/*.test.mjs"
+ℹ tests 10
+ℹ pass 10
+ℹ fail 0
+
+$ node -e "...accuracy-bench.mjs --json... sha256"
+9165 145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e
+```
+
+### After phase 1
+
+```text
+$ node --test "apps/kinelab-motion/tests/*.test.mjs"
+ℹ tests 1874
+ℹ pass 1874
+ℹ fail 0
+
+anatomy tools: 261 pass, 0 fail      cloud preview: 10 pass, 0 fail
+benchmark: 9165 145cb60460c6539c8f4e499f0e8f609eb92e1132acbd8f0335eef31b3c47286e   (unchanged)
+
+$ git diff --numstat a42ffb6 HEAD -- apps/kinelab-motion/src/app.mjs
+13	0	apps/kinelab-motion/src/app.mjs
+
+$ python -m unittest apps/kinelab-motion/tests/test_detective_live_browser.py     (Playwright 1.66.0, Chromium headless shell 160.0.8195.19)
+Ran 3 tests in 6.956s
+OK                                                                                (6 runs in a row, all OK)
+```
+
+The 36 new Node tests: switch 4, engine 10, measures 4, case store 9, capture 5, lens 4.
+
+Printed by the tests:
+
+```text
+engine paths:    {"paths":241,"longest":5,"ends":{"finding_gone":1,"several_possible":167,"best_supported":1,"cannot_tell":72}}
+40 s capture:    {"frames":1200,"rawBytes":1118400,"exportBytes":1491547}
+```
+
+So a 40 s capture at 30 frames a second is about 1.1 MB in the database and about 1.5 MB in an export file.
+
+### What exists now
+
+| File | Does | Used by a screen |
+| --- | --- | --- |
+| `src/detective/switch.mjs` | On/off switch. The only detective file that loads while it is off | Yes, by `app.mjs` |
+| `src/detective/detective-controller.mjs` | Stand-in. Counts frames and nothing else | Only when switched on |
+| `src/detective/case-store.mjs` | Own database `kinelab_detective` v1: save, list, delete, export, import | No |
+| `src/detective/capture.mjs` | Keeps frames (image 33 × 4, world 33 × 3). `model_changed` throws the capture away | No |
+| `src/detective/view-guard.mjs` | Asks for the 1× lens and reads it back: `wrong_lens`, `unknown_lens` | No |
+| `src/detective/measures.mjs`, `engine.mjs`, `validate-knowledge.mjs`, `knowledge/squat.json` | Geometry, reasoning, card check, draft card | No |
+
+### Decisions made while building
+
+- **Failed writes are `storage_full`, failed opens are `storage_blocked`.** Any write that does not commit is reported as not saved, whatever the browser's reason. There is no fallback to memory.
+- **Import.** A file with the wrong format, a row without an id, or the same id twice is refused whole (`import_broken`). A case whose id already exists is saved beside the old one under a new id, with `import_duplicate` in its log, and its captures move with it.
+- **Missing points are `NaN`, not 0,** in saved frames. A frame with nobody in it is left out.
+- **`at` in a case log is milliseconds since 1970** (`Date.now()`), the same clock family as `nowMs`. The plan did not fix a format.
+- **Lens.** A phone whose range does not include 1× gives `wrong_lens` without being asked. A reading within 0.01 of 1 counts as 1×.
+- **Node tests use a small stand-in for IndexedDB** (`tests/fixtures/detective-fake-indexeddb.mjs`), because the app has no packages. The real database is tested in Chromium.
+
+### Not verified
+
+- No real camera, real tracker or phone has run any of this. The browser tests use a fake camera and a made-up person.
+- The lens lock has only met fake camera tracks.
+- The repo's other browser suites were not run.
+- Synthetic checks here are not device qualification.
+
+### Surprises: what the plan did not expect on Windows
+
+1. **Git for Windows rewrites line endings** (`core.autocrlf=true` in its system config). A plain clone fails 2 baseline tests on file hashes. Fix: `git config core.autocrlf false` in the clone, then check the files out again. It also protects the mixed line endings in `app.mjs`.
+2. **A deep working folder breaks the browser tests.** Windows refuses paths of 260 characters or more unless long paths are enabled, and Python's test server then answers 404 for the longest source files, so the app never starts. Node is not affected. Use a short folder such as `C:\kd`, or a short-path `git worktree`.
+3. **Python's test server refuses connections on Windows.** Its default queue holds 5 connections and the app asks for about 80 modules at once. Linux retries; Windows answers `ERR_CONNECTION_REFUSED`, and the app sometimes never starts (4 of 5 runs failed). `test_detective_live_browser.py` now uses a queue of 128. The repo's older browser suites still use the default and may be flaky on Windows for the same reason.
+4. **The "off" browser test could pass with a broken app.** It only checked which detective files were requested. It now also requires that the app started.
+5. **The Playwright commands in the plan install into the user's Python.** Here they went into a throwaway environment in the session's temp folder instead. Playwright 1.66.0 wants Chromium build 1259.
+6. **A CI gate pins character offsets inside `app.mjs`.** `tools/kinelab-js-regression/targets.tsv` lists 48 functions in `app.mjs` by UTF-16 offset, so any added line moves them and the "Supplemental JavaScript behavior and coverage" step fails. The plan's baseline (stack B) does not run this step. Its README says to check each moved target and update the offsets. Done as its own commit: all 48 functions are identical for 600 characters at their new offsets, the list still has 112 targets, and no target was retired. The line column was already a few lines off for 37 rows in the base file; it was shifted, not corrected.
+
+### After gate 1, approved by the owner on 2026-12-23
+
+- **1x lens for all of KineLab**, its own commit: `planTrackTuning()` asks for 1x, clamped to the camera's range, instead of the widest zoom. Current users on phones with an ultra-wide lens will notice. Not tried on a real phone.
+- **CI runs `test_detective_live_browser.py`**, its own commit.
+- App tests after these: 1878 pass, 0 fail (4 new lens tests). Benchmark hash unchanged.
+
+### AI-use log
+
+| Tool | Version | Files | Checked by a person |
+| --- | --- | --- | --- |
+| Claude Code | Claude Fable 5.2 | Everything in this phase: `src/detective/*`, `tests/detective-*`, `tests/fixtures/detective-*`, `tests/test_detective_live_browser.py`, the 13 lines in `src/app.mjs`, this log | Nothing yet |

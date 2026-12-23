@@ -204,3 +204,8 @@ jobs:
           KINELAB_CHROMIUM_SANDBOX: "0"
           KINELAB_CHROMIUM_NO_SANDBOX: "1"
         run: python -m unittest apps/kinelab-motion/tests/test_anatomy_pose_input_browser.py -v
+      - name: Movement detective (off by default, synthetic)
+        env:
+          KINELAB_CHROMIUM_SANDBOX: "0"
+          KINELAB_CHROMIUM_NO_SANDBOX: "1"
+        run: python -m unittest apps/kinelab-motion/tests/test_detective_live_browser.py -v

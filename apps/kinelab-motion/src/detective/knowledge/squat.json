@@ -1,0 +1,45 @@
+{
+  "format": "kinelab-detective.knowledge/1",
+  "id": "squat-knee-path",
+  "version": 1,
+  "status": "draft",
+  "signOff": [],
+  "task": "squat",
+  "finding": { "id": "knee_path_in", "label": "Knee path moves in", "measure": "kneePathDeg", "view": "front", "minChangeDeg": 9, "sources": ["munro2012"] },
+  "causes": [
+    { "id": "setup", "label": "Stance or depth", "link": "limited", "sources": ["bazettjones2022", "lorenzetti2018"], "against": [] },
+    { "id": "ankle", "label": "Stiff ankle", "link": "moderate", "sources": ["lima2017", "wyndow2016"], "against": ["wyndow2018", "mendonca2026"] },
+    { "id": "habit", "label": "Movement habit", "link": "limited", "sources": ["dossantos2025"], "against": [] },
+    { "id": "hip", "label": "Weak hip", "link": "conflicting", "sources": ["stickler2015", "alzahrani2021"], "against": ["bell2008", "dimitriou2023"] }
+  ],
+  "tests": [
+    { "id": "match_setup", "label": "Same stance and depth", "clue": "setup", "needs": ["tape"], "blockedBy": ["cannot_squat"], "sources": ["bazettjones2022", "lorenzetti2018"],
+      "outcomes": { "finding_gone": { "supports": ["setup"], "endsCase": true }, "finding_stays": { "weakens": ["setup"] }, "cannot_judge": {} } },
+    { "id": "heels_raised", "label": "Heels raised", "clue": "heel_lift", "needs": ["heel_block"], "blockedBy": ["cannot_squat"], "sources": ["bell2008", "ghasemi2026"],
+      "outcomes": { "better": { "supports": ["ankle"] }, "no_clear_change": { "weakens": ["ankle"] }, "worse": {}, "cannot_judge": {} } },
+    { "id": "knee_to_wall", "label": "Knee to wall", "clue": "lunge_distance", "needs": ["wall", "tape_measure"], "blockedBy": ["no_full_weight"], "sources": ["chisholm2012", "mcbride2026"],
+      "outcomes": { "short_or_uneven": { "supports": ["ankle"] }, "typical_and_even": { "weakens": ["ankle"] }, "cannot_judge": {} } },
+    { "id": "one_cue", "label": "One cue", "clue": "cue", "needs": [], "blockedBy": ["cannot_squat"], "sources": ["dossantos2025"],
+      "outcomes": { "better": { "supports": ["habit"] }, "no_clear_change": { "weakens": ["habit"] }, "worse": {}, "cannot_judge": {} } },
+    { "id": "hip_strength", "label": "Hip strength", "clue": "strength", "needs": ["dynamometer"], "blockedBy": ["no_resisted_testing"], "sources": ["alzahrani2021", "trajkovic2022"],
+      "outcomes": { "weaker_same_side": { "supports": ["hip"] }, "even": { "weakens": ["hip"] }, "cannot_judge": {} } }
+  ],
+  "sources": [
+    { "id": "munro2012", "doi": "10.1123/jsr.21.1.7", "says": "Smallest detectable change of 7.5 to 8.9 degrees in athletic screening tasks", "read": "excerpt" },
+    { "id": "bazettjones2022", "doi": "10.1016/j.gaitpost.2022.10.001", "says": "Knee abduction, hip adduction and pelvic drop all rose with depth in a single-leg squat", "read": "excerpt" },
+    { "id": "lorenzetti2018", "doi": "10.1186/s13102-018-0103-7", "says": "More toe-out raised side-to-side knee travel and a wider stance lowered it, 42 people", "read": "abstract" },
+    { "id": "lima2017", "doi": "10.1016/j.ptsp.2017.07.003", "says": "Groups showing dynamic valgus had less ankle bend: standardized difference -0.65", "read": "excerpt" },
+    { "id": "wyndow2016", "doi": "10.1186/s13047-016-0134-9", "says": "A shorter knee-to-wall distance went with a larger angle in a single-leg squat, 30 adults", "read": "abstract" },
+    { "id": "wyndow2018", "doi": "10.1186/s13047-018-0310-1", "says": "Less ankle bend but the same projection angle in people with patellofemoral arthritis", "read": "abstract" },
+    { "id": "mendonca2026", "doi": "10.1002/hsr2.72051", "says": "Runners with and without knee pain did not differ in lunge distance or projection angle", "read": "abstract" },
+    { "id": "dossantos2025", "doi": "10.1016/j.jbmt.2025.08.011", "says": "One instruction cut the angle by 72 percent in adolescents, and pain did not change", "read": "excerpt" },
+    { "id": "stickler2015", "doi": "10.1016/j.ptsp.2014.05.002", "says": "Hip abduction strength explained 22 percent of the variation in the angle", "read": "excerpt" },
+    { "id": "alzahrani2021", "doi": "10.3390/ijerph18147669", "says": "Seven studies on hip strength gave every possible answer", "read": "abstract" },
+    { "id": "bell2008", "doi": "10.1016/j.apmr.2007.11.048", "says": "People corrected by a heel lift had stronger hips than controls", "read": "excerpt" },
+    { "id": "dimitriou2023", "doi": "10.1002/jor.25644", "says": "Blocking the gluteal nerves did not significantly change squat joint angles, 10 adults", "read": "abstract" },
+    { "id": "ghasemi2026", "doi": "10.1080/14763141.2026.2619893", "says": "Raised heels change ankle and knee motion in healthy adults too", "read": "excerpt" },
+    { "id": "chisholm2012", "doi": "10.3138/ptc.2011-41", "says": "A real change is 1.0 cm on one side and 1.5 cm between sides", "read": "excerpt" },
+    { "id": "mcbride2026", "doi": "10.1016/j.msksp.2026.103525", "says": "Knee-to-wall norms by age and sex from 899 adults, with no cut-off for limited", "read": "abstract" },
+    { "id": "trajkovic2022", "doi": "10.3390/diagnostics12020442", "says": "A handheld dynamometer had more than 10 percent error in most tests, 23 adults", "read": "abstract" }
+  ]
+}
