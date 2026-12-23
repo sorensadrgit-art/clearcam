@@ -68,6 +68,7 @@ class DetectiveLiveBrowser(unittest.TestCase):
         page = self.open_app('')
         page.wait_for_timeout(2000)
         self.assertEqual({u.split('/src/detective/')[1] for u in self.requests if '/src/detective/' in u}, {'switch.mjs'})
+        self.assertTrue(any('/tasks-vision@' in u for u in self.requests), 'the app did not start, so this test proved nothing')
         self.assertEqual(self.errors, [])
 
     def test_live_frames_arrive_with_the_right_angle(self):
@@ -80,6 +81,33 @@ class DetectiveLiveBrowser(unittest.TestCase):
         self.assertEqual(set(types), {'nowMs', 'width', 'height', 'exerciseId', 'model', 'landmarks', 'worldLandmarks', 'yawDeg', 'tilt',
                                       'light', 'recording', 'angles', 'rejectedKeys', 'usable'})
         self.assertEqual((types['landmarks'], types['worldLandmarks'], types['model'], types['yawDeg']), ('array 33', 'array 33', 'string', 'number'))
+        self.assertEqual(self.errors, [])
+
+    def test_cases_and_a_long_capture_survive_a_reload_in_the_real_database(self):
+        page = self.open_app('')
+        report = """async save => {
+          const { openCaseStore } = await import('/src/detective/case-store.mjs');
+          const { createFrameRecorder } = await import('/src/detective/capture.mjs');
+          const store = await openCaseStore();
+          if (save) {
+            for (let n = 1; n <= 30; n++) await store.saveCase({ id: 'case-' + n, personCode: 'P' + n, captures: {}, results: [], log: [] });
+            const recorder = createFrameRecorder();
+            for (let f = 0; f < 1200; f++) recorder.add({ nowMs: f * 1000 / 30, model: 'heavy',
+              landmarks: Array.from({ length: 33 }, (_, i) => ({ x: Math.sin(f + i), y: Math.cos(f - i), z: i / 33, visibility: .5 })),
+              worldLandmarks: f % 100 ? Array.from({ length: 33 }, (_, i) => ({ x: i / 7, y: f / 7, z: -i })) : null });
+            await store.saveCapture({ id: 'cap-1', caseId: 'case-1', ...recorder.finish() });
+          }
+          const { frames } = await store.getCapture('cap-1');
+          const sum = values => values.reduce((total, v, i) => total + (Number.isNaN(v) ? 1 : v * (i % 13 + 1)), 0);
+          return { cases: (await store.listCases()).length, frames: frames.t.length, missing: frames.world.filter(Number.isNaN).length,
+            kinds: [frames.t, frames.image, frames.world].map(a => a.constructor.name), sums: [frames.t, frames.image, frames.world].map(sum) };
+        }"""
+        saved = page.evaluate(report, True)
+        page.reload(wait_until='load')
+        kept = page.evaluate(report, False)
+        self.assertEqual(kept, saved)
+        self.assertEqual((kept['cases'], kept['frames'], kept['missing']), (30, 1200, 12 * 33 * 3))
+        self.assertEqual(kept['kinds'], ['Float64Array', 'Float32Array', 'Float32Array'])
         self.assertEqual(self.errors, [])
 
 
