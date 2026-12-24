@@ -424,9 +424,15 @@ The owner downloaded `LabValidation_withVideos.zip` through their SimTK account 
 - No correction has been fitted (task 2.8) and the PC check and RTMPose are not scored yet (tasks 2.6 and 2.7), so gate 2 as a whole is not decided.
 - Results, clips and manifests are in `C:\kinelab-data\opencap-runs\`, not in the repo.
 
+### Decision before the PC check is scored: the gate reading is accepted (2026-12-24)
+
+The owner accepted the gate reading as written in `PROTOCOL.md`: the squat, both squat trials together, the 70° view (`Cam0` and `Cam4`), mean absolute error, the worse knee, the worse of the two cameras. PC check: 5° or less passes; between 5° and 10° is "feedback only". The PBL result is labelled as the demo's settings, not the paper's.
+
+When this was decided the live half had already been scored under the same reading (9.4°, task 2.5). The PC check had not been scored: PBL had finished 27 of its 36 gate clips, the last 9 were being run, and no accuracy number had been worked out. The scoring script (`tools/kinelab-pc-check/score-pbl.mjs`) was written before the score too, and tried only on made-up files with known errors.
+
 ### Waiting on the owner
 
-Nothing blocks task 2.5. The gate reading stays open to the owner until the first score: 70° view, worse knee, worse of the two 70° cameras, both squat trials together.
+- Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
 
 ### AI-use log
 
