@@ -308,6 +308,26 @@ The review found that a frame with no person was left out of the series but not 
 
 Checked: `test_pc_check.py` has two more tests, on the weights (11 in all), and they pass. Not checked: a clip with a missing person has still not been run through PBL, so the effect on the fitted angles is reasoned from PBL's source and not measured.
 
+### Task 2.7, setup: RTMPose on the PC (2026-12-24)
+
+The owner asked for this setup in writing on 2026-12-24. Everything is in Ubuntu on the PC, outside the repo. Nothing was scored.
+
+Section 8, step 4, as written: `uv venv ~/.venv/rtm --python 3.12`, `rtmlib` 0.0.16 (Apache-2.0), `onnxruntime` swapped for `onnxruntime-gpu` 1.32.0 (MIT). `BodyWithFeet(mode='performance', backend='onnxruntime', device='cuda')` downloads two models from `download.openmmlab.com`: `yolox_x_8xb8-300e_humanart-a39d44ed.onnx` (396 MB) and `rtmpose-x_simcc-body7_pt-body7-halpe26_700e-384x288-7fb6e239_20230606.onnx` (200 MB). Their SHA-256 values are in `/opt/kinelab-pc/rtm-models.sha256`. The models' own licence was not read.
+
+**One trap.** `get_available_providers()` listed `CUDAExecutionProvider`, which is the plan's check, but both models then ran on the processor: this build needs CUDA 13 and cuDNN 9, and neither was installed. The check that counts is each session's `get_providers()`. Fixed with the package's own extras, `onnxruntime-gpu[cuda,cudnn]`, plus `nvidia-cublas`, and `/opt/kinelab-pc/rtm-env.sh`, which adds them to `LD_LIBRARY_PATH`. The environment is now 2.7 GB.
+
+**PBL's sample clip, 43 frames** (`/opt/kinelab-pc/rtm_try.py`, not in the repo):
+
+| | On the processor | On the graphics card |
+| --- | --- | --- |
+| Provider of both sessions | `CPUExecutionProvider` | `CUDAExecutionProvider` |
+| Frames with a person | 43 of 43 | 43 of 43 |
+| Points per person | 26 | 26 |
+| Median time per frame, after the first | 1053 ms | 85 ms |
+| GPU memory, peak | not sampled | 3767 MiB of 8188 (1714 before the run) |
+
+**What this does not show.** No joint angle was computed and nothing was compared with a reference. The times include detection on every frame and come from one run of one clip.
+
 ### Waiting on the owner (the rest of task 2.2, and tasks 2.5 to 2.9)
 
 OpenCap `LabValidation_withVideos` is not downloaded; it needs the owner's SimTK account. Tasks 2.5 to 2.9 score against it.
