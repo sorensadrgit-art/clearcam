@@ -214,6 +214,10 @@ Approved by the owner on 2026-12-24, for two files outside this plan's list: `sr
 - The leg-recovery switch did not start its worker with the fake camera, so the worker was started directly from a test page.
 - Not checked: a real phone or camera. The guard does not cover any other address the library might use in a later version.
 
+- **Finding: the tracker library posts a usage log on its own**, to `https://odml.pa.googleapis.com/v1/log`, twice per run of the clip runner. Its content was not read. The script refuses and counts it. The live app loads the same library, so it probably does the same; that was not checked.
+- Playwright's Chromium played the repo's H.264 clip. Whether it plays the datasets' clips is not known yet.
+- The script's own 4 checks run with `python tools/kinelab-pc-check/test_live_clip_run.py`. CI does not run them.
+
 ### After PR 121: three review findings on `bench/detective-validate.mjs`, all fixed
 
 PR 121 was merged to `main` by the owner on 2026-12-23 (squash `a2a88f0`). Its automated review left three findings. Each was reproduced as a failing test first.
