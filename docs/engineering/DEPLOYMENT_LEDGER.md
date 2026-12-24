@@ -17,7 +17,7 @@ The approved historical Pages deployment `112f6cc7-3c32-4ec2-aea5-12b296d680a6` 
 
 ## Live re-check (2026-12-24, read-only)
 
-Requested by the owner. Every path under `apps/kinelab-motion` was fetched from the two app origins between 01:40 and 02:15 UTC and hashed as a Git blob, then compared with every commit since 2026-12-10 on every branch and pull request. Nothing was deployed, changed or signed in to; the Render and Cloudflare dashboards were not read. Hashes and the script are in [`evidence/2026-12-24-live-recheck/`](evidence/2026-12-24-live-recheck/).
+Requested by the owner. Every path under `apps/kinelab-motion` was fetched from the two app origins in the hour before 01:57 UTC and hashed as a Git blob, then compared with every commit since 2026-12-10 on every branch and pull request. Nothing was deployed, changed or signed in to; the Render and Cloudflare dashboards were not read. Hashes and the script are in [`evidence/2026-12-24-live-recheck/`](evidence/2026-12-24-live-recheck/).
 
 | Origin | Served now | Against this ledger |
 | --- | --- | --- |
