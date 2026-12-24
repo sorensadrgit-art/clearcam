@@ -161,9 +161,25 @@ run 2  numbersSha256 cf66791a3ba96691664c6ebca5f9df668a1440f705f81e0957dc20a8cee
 
 - The first run, with the network, gave the same checksum. A person was tracked in 81 of 90 frames of the adaptive pass and none of the direct pass. That clip is a street scene: it shows repeatability only and says nothing about accuracy.
 - "Network off" here means every request outside the local server and the saved files was refused by the browser. The PC's network adapter stayed on.
-- **Finding: the tracker library posts a usage log on its own**, to `https://odml.pa.googleapis.com/v1/log`, twice per run of the clip runner. Its content was not read. The script refuses and counts it. The live app loads the same library, so it probably does the same; that was not checked.
+- **Finding: the tracker library posts a usage log on its own**, to `https://odml.pa.googleapis.com/v1/log`, twice per run of the clip runner. Its content was not read. The script refuses and counts it. The live app does the same: see the check below.
 - Playwright's Chromium played the repo's H.264 clip. Whether it plays the datasets' clips is not known yet.
 - The script's own 4 checks run with `python tools/kinelab-pc-check/test_live_clip_run.py`. CI does not run them.
+
+### Check: does the live app send the usage log? Yes
+
+Asked for by the owner on 2026-12-23. The live app (`index.html`, detective off, as on `main`) was run in Chromium with a fake camera and the saved tracker files, and every request to an outside address was recorded and refused.
+
+| Run | Outside requests |
+| --- | --- |
+| 25 s | None |
+| 75 s | One: `POST https://odml.pa.googleapis.com/v1/log`, `application/x-protobuf`, 143 bytes |
+
+- The library's own code sends its queue every 60 seconds and once more when a tracker is closed. That is why the short run showed nothing and the clip runner, which closes a tracker after each pass, showed two.
+- The 143 bytes hold the library version `1.2.3` and a few small numbers. That is too small to hold a picture. What each number means was not worked out.
+- Like any request, it also shows the sender's network address to the receiver, and the library adds its own key as a header.
+- This comes from MediaPipe Tasks Vision 1.2.3, not from the detective, and it was there before this work. The app's start screen says "Local processing".
+- Nothing was changed. Switching it off would mean an edit under `src/tracking/`, outside this plan's file list, and whether the library has a switch for it was not looked up.
+- Not checked: a real phone, a real camera, or what the receiver does with it.
 
 ### After PR 121: three review findings on `bench/detective-validate.mjs`, all fixed
 
