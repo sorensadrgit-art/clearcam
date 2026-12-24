@@ -279,7 +279,28 @@ The three passing parts took 248 s. GPU memory peaked at 3904 MiB of 8188, from 
 
 A person was found in every frame of both. Seven times the frames cost 52 MiB more memory and 24 s more fitting, so 8 GB is enough for a 10-second clip at the demo's settings. The looped clip jumps at each repeat, so it tests memory and time only. The first attempt at the full fit stopped before fitting on a bug in the script's own progress line, since fixed; PBL was not at fault.
 
-**What this does not show.** The loss is PBL's internal fit error, not joint-angle error: no accuracy number exists yet. The paper's 25,000 steps were not run. The four differences between demo and paper in section 8 are not restored. No `kinelab-detective.pc-check/1` file has been written.
+**The PC-check tool** (`tools/kinelab-pc-check/pc_check.py`, with `test_pc_check.py`, 9 tests written first). It imports PBL at run time from PBL's own folder; no PBL code, model or clip is in the repo. It writes the `kinelab-detective.pc-check/1` file of section 8 with four series: knee flexion and hip adduction, right and left, in degrees. Run on PBL's sample clip (43 frames, 10,000 steps): exit 0, every frame used, largest gap 0.033 s, the checksum in the file equals the clip's, PBL's folder still clean.
+
+| Series | Lowest | Highest |
+| --- | --- | --- |
+| Right knee flexion | 6.7° | 118.5° |
+| Left knee flexion | 4.9° | 114.0° |
+| Right hip adduction | -8.2° | 16.7° |
+| Left hip adduction | -13.8° | 4.1° |
+
+These are what PBL reported for a runner, with no reference to compare against. They are not accuracy numbers and carry no range.
+
+Choices the plan leaves open, made here:
+
+- Knee flexion is PBL's `knee_angle` with the sign turned, so bending is positive. Hip adduction keeps PBL's sign. Neither sign convention was checked against a reference.
+- `settings` states what was really used: `iterations 10000`, `confidence "ones"`, `tilt false`, `lens "galaxy-s20"`. The plan's example shows the paper's settings, which are not restored.
+- `quality.pblMeanReprojectionRaw` replaces the example's `meanReprojectionPx`: the number is PBL's own loss term and its unit was not verified, so it is not called pixels.
+- A frame where no person is found is left out of every series, never filled in. `framesUsed` counts the rest.
+- The checksum is of the clip as given. The tool does not convert the clip; section 8's `ffmpeg` step is still done by hand.
+
+Five behaviours were broken on purpose after the tests passed. Four failed a test (knee sign, radians for degrees, keeping a no-person frame, incomplete settings). The fifth, removing the missing-joint check, still stops the run, with a less clear message.
+
+**What this does not show.** No accuracy number exists yet. The paper's 25,000 steps were not run. The four differences between demo and paper in section 8 are not restored. The tool has not seen a squat clip, a clip with a missing person, or a clip with a varying frame rate. CI does not run `test_pc_check.py`.
 
 ### Waiting on the owner (the rest of task 2.2, and tasks 2.5 to 2.9)
 
