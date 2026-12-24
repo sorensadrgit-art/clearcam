@@ -181,6 +181,22 @@ Asked for by the owner on 2026-12-23. The live app (`index.html`, detective off,
 - Nothing was changed. Switching it off would mean an edit under `src/tracking/`, outside this plan's file list, and whether the library has a switch for it was not looked up.
 - Not checked: a real phone, a real camera, or what the receiver does with it.
 
+### Check: can the usage log be switched off? Not by an option; a guard works
+
+Asked for by the owner on 2026-12-24.
+
+- **No supported switch.** The 1.2.3 library builds its logger for every task, with no option read. An open request upstream, `google-ai-edge/mediapipe` issue 6407 (opened 2026-11-16), asks for one and has no maintainer answer. A commenter there reports the same in 1.3.0.
+- **A guard works.** The logger calls the page's own `fetch` when it sends. A wrapper that rejects only `https://odml.pa.googleapis.com/` was injected by the test browser, with no app file changed (real output):
+
+```text
+clip runner, guard on     outside requests []  guarded 2  numbersSha256 cf66791a3ba96691664c6ebca5f9df668a1440f705f81e0957dc20a8cee64ebd  page errors []  console errors []
+live app 80 s, guard on   outside requests []  guarded 1  page errors []  console errors []
+```
+
+- The checksum is the same as without the guard, so tracking is unchanged.
+- Not tested: the leg-recovery worker. It loads the library a second time and has its own `fetch`, so it needs the same guard.
+- Nothing in the app was changed. The fix would touch `src/tracking/`, outside this plan's file list, so it waits for the owner's yes.
+
 ### After PR 121: three review findings on `bench/detective-validate.mjs`, all fixed
 
 PR 121 was merged to `main` by the owner on 2026-12-23 (squash `a2a88f0`). Its automated review left three findings. Each was reproduced as a failing test first.
