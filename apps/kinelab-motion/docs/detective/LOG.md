@@ -230,9 +230,21 @@ PR 121 was merged to `main` by the owner on 2026-12-23 (squash `a2a88f0`). Its a
 
 One of this phase's own tests was changed for the first fix: it had asserted that the conversion keeps only time and angles, which was the defect. It now asserts more, not less. Script tests: 7 before, 10 after.
 
-### Waiting on the owner (tasks 2.2 and 2.5 to 2.9)
+### Task 2.2, first half: REHAB24-6 downloaded (2026-12-24)
 
-No dataset or clip was downloaded and nothing was installed. Only the six tracker files above were fetched.
+The owner approved this download in writing on 2026-12-24 and accepted its terms. It is outside the repo, in `C:\kinelab-data\rehab24-6\`.
+
+- **Source:** https://zenodo.org/records/13305826 (DOI 10.5281/zenodo.13305826), nine files, 5,670,629,324 bytes.
+- **Checked:** `md5sum -c` against the nine MD5 values in Zenodo's record: nine of nine OK.
+- **Terms:** saved beside the files as `LICENSE.txt`, dated. The page's wording is "academic or non-profit organization noncomercial research use only" and asks for the SISAP 2024 paper to be cited. Zenodo's licence field says `cc-by-nc-4.0`. The narrower wording is the one followed.
+- **File list:** `FILES.txt` beside the files (size, MD5, SHA-256 of each download, and every file inside each zip). Its SHA-256 is `e7938b88622fd0944d04d94de44e510fd5f3d56ea05b561163493da9d9f07f4d`.
+- **Contents, read from the zips and `Segmentation.csv` without unpacking:** 65 recordings of 10 people, two cameras each (130 `.mp4`), 1,072 labelled repetitions. Squats are exercise 6: 195 repetitions by 9 people, 4 of them flagged `mocap_erroneous`, 98 facing camera 17 and 97 half-profile.
+- **Use:** tuning only (task 2.8), never scoring. Nine people did squats, not ten, so the leave-people-out fit has nine.
+- **Not done:** the zips are not unpacked, no clip was played, and no number was computed from the data. `git status` in the repo shows none of it.
+
+### Waiting on the owner (the rest of task 2.2, and tasks 2.5 to 2.9)
+
+OpenCap `LabValidation_withVideos` is not downloaded; it needs the owner's SimTK account. Ubuntu (WSL) is not installed. Nothing was installed on the PC.
 
 ### AI-use log
 
