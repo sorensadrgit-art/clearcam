@@ -92,4 +92,24 @@ These cannot be filled in until the files are on disk. Each is closed by an amen
 
 ## Amendments
 
-None yet.
+### 2026-12-23, before any score: tracker files (closes open item 5)
+
+The live engine is run with `tools/kinelab-pc-check/live_clip_run.py run`, which answers the tracker's requests from saved files, checks each against its checksum and refuses every other outside request. MediaPipe Tasks Vision 1.2.3:
+
+| File | Bytes | SHA-256 |
+| --- | --- | --- |
+| `+esm` (library) | 154938 | `34b0433c30a4d141b23c38e525b4d4414b4c8c3332f852eea260d3a6b0ac00e3` |
+| `vision_wasm_internal.js` | 336624 | `2aa5fd3fdd3d8208cd7587df0bb19fb6925c4ea16a76dd025aedc1f64d6a6309` |
+| `vision_wasm_internal.wasm` | 14665716 | `225bc06c0f51a9cf31fea0e9e0b0243e9e01fb5ef332cc1a7fa6656dbdfdaabf` |
+| `pose_landmarker_full.task` | 9398198 | `5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1` |
+| `pose_landmarker_heavy.task` | 30664242 | `64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b` |
+| `pose_landmarker_lite.task` | 5777746 | `59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a` |
+
+The clip runner always asks for the Full model. Scoring Heavy "beside it" needs a way to choose the model there, which does not exist yet; until it does, only Full is scored live.
+
+### 2026-12-23, before any score: failed trials and rep windows (from the review of PR 121)
+
+- A trial in which the app's rep rules find no rep is "failed" too, and is marked `no_reps`. It is never left silently empty.
+- The reps found in a failed trial count as unmeasurable, so they lower "share measurable".
+- For a clip-runner export, rep windows come from the rep state the runner recorded during the run. They are not rebuilt from the angles.
+- A measured `.mot` may bring columns that are not scored (a hip for sit-to-stand). They only let the app's rep rules run.
