@@ -295,12 +295,18 @@ Choices the plan leaves open, made here:
 - Knee flexion is PBL's `knee_angle` with the sign turned, so bending is positive. Hip adduction keeps PBL's sign. Neither sign convention was checked against a reference.
 - `settings` states what was really used: `iterations 10000`, `confidence "ones"`, `tilt false`, `lens "galaxy-s20"`. The plan's example shows the paper's settings, which are not restored.
 - `quality.pblMeanReprojectionRaw` replaces the example's `meanReprojectionPx`: the number is PBL's own loss term and its unit was not verified, so it is not called pixels.
-- A frame where no person is found is left out of every series, never filled in. `framesUsed` counts the rest.
+- A frame where no person is found is left out of every series, never filled in, and since the review fix below weighs nothing in the fit. `framesUsed` counts the frames with a person.
 - The checksum is of the clip as given. The tool does not convert the clip; section 8's `ffmpeg` step is still done by hand.
 
 Five behaviours were broken on purpose after the tests passed. Four failed a test (knee sign, radians for degrees, keeping a no-person frame, incomplete settings). The fifth, removing the missing-joint check, still stops the run, with a less clear message.
 
 **What this does not show.** No accuracy number exists yet. The paper's 25,000 steps were not run. The four differences between demo and paper in section 8 are not restored. The tool has not seen a squat clip, a clip with a missing person, or a clip with a varying frame rate. CI does not run `test_pc_check.py`.
+
+### After PR 126 review: one finding on `pc_check.py`, fixed
+
+The review found that a frame with no person was left out of the series but not out of the fit. Its keypoints were zeros and every keypoint had confidence 1, so the fit took the zeros for a body at the origin, which moved the fitted pose of the frames around it. The tool now gives the keypoints of such a frame confidence 0. PBL multiplies each keypoint's error by its confidence (`monocular_trajectory.py` at PBL's pinned commit `118de08`), so the frame weighs nothing. A frame with a person still weighs 1, so the run above, where every frame had one, is not changed by this.
+
+Checked: `test_pc_check.py` has two more tests, on the weights (11 in all), and they pass. Not checked: a clip with a missing person has still not been run through PBL, so the effect on the fitted angles is reasoned from PBL's source and not measured.
 
 ### Waiting on the owner (the rest of task 2.2, and tasks 2.5 to 2.9)
 

@@ -50,6 +50,16 @@ class Angles(unittest.TestCase):
             report([[0, 0, float('nan'), 0, 0]])
 
 
+class FitWeights(unittest.TestCase):
+    def test_a_frame_with_no_person_weighs_nothing_in_the_fit(self):
+        # Its keypoints are zeros: at weight 1 they are a body at the origin. Left out is not enough.
+        c = pc_check.fit_weights([True, False, True], 4)
+        self.assertEqual(c, [[1.0] * 4, [0.0] * 4, [1.0] * 4])
+
+    def test_a_frame_with_a_person_weighs_one_as_before(self):
+        self.assertEqual(pc_check.fit_weights([True, True], 3), [[1.0] * 3, [1.0] * 3])
+
+
 class Envelope(unittest.TestCase):
     def test_the_fields_of_the_plans_format(self):
         r = report([[0, 0, -1.0, 0, 0]], pbl_reprojection=72.2)

@@ -30,6 +30,16 @@ def file_sha256(path):
     return h.hexdigest()
 
 
+def fit_weights(found, n_keypoints):
+    """One weight per keypoint of each frame: 1 where a person was found, 0 where none was.
+
+    PBL multiplies each keypoint's error by this weight (monocular_trajectory.py), so the zeros put
+    in place of a missing person pull on the fit not at all. At weight 1 they count as real
+    observations at the origin, and move the fitted pose of the frames around them.
+    """
+    return [[1.0 if ok else 0.0] * n_keypoints for ok in found]
+
+
 def build_report(times, qpos, joint_names, found, clip_sha256, fps, engine_commit, settings, capture_id,
                  pbl_reprojection=None):
     """Plain lists in, the report dict out. A frame where no person was found is left out, never filled in."""
@@ -82,7 +92,8 @@ def measure(clip, steps):
     cap.release()
     times = np.arange(len(kp3)) / fps
     data = MonocularDataset(timestamps=[times], keypoints_2d=[kp2[None]], keypoints_3d=[kp3[None]],
-                            keypoint_confidence=[np.ones_like(kp2[..., 0])[None]],
+                            # PBL reads each item as an array (dataset.padded_stack), hence the array here.
+                            keypoint_confidence=[np.asarray(fit_weights(found, kp2.shape[1]))],
                             camera_params=get_samsung_calibration(), phone_attitude=None)
     model = get_model(data, xml_path='monocular_demos/biomechanics_mjx/data/humanoid/humanoid_torque.xml',
                       joint_names=joint_names)
