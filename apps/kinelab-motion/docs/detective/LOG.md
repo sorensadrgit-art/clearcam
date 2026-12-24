@@ -270,7 +270,16 @@ The owner asked for the Ubuntu install and then for this setup, in writing, on 2
 
 The three passing parts took 248 s. GPU memory peaked at 3904 MiB of 8188, from 1074 MiB before the run.
 
-**What this does not show.** The fit ran 10 steps; the demo uses 10,000 and the paper 25,000. Whether 8 GB is enough for a full fit is still not known. The four differences between demo and paper in section 8 are not restored. No `kinelab-detective.pc-check/1` file has been written.
+**Full-length fit, demo settings** (10,000 steps, `lr_init_value=1e-3`, all-ones confidences, Samsung lens, no phone tilt), run with a 40-line script kept beside PBL in `/opt/kinelab-pc/full_fit.py`, not in the repo:
+
+| Clip | Frames | Detection | Fit | GPU memory, peak of 8188 MiB | PBL's own loss, step 1,000 to end |
+| --- | --- | --- | --- | --- | --- |
+| PBL's sample, as shipped | 43 | 97 s | 157 s | 4390 (1073 before the run) | 16.63 to 14.53 |
+| The same clip looped 7 times, 30 frames a second | 301 | 131 s | 181 s | 4442 (1126 before the run) | 16.51 to 14.52 |
+
+A person was found in every frame of both. Seven times the frames cost 52 MiB more memory and 24 s more fitting, so 8 GB is enough for a 10-second clip at the demo's settings. The looped clip jumps at each repeat, so it tests memory and time only. The first attempt at the full fit stopped before fitting on a bug in the script's own progress line, since fixed; PBL was not at fault.
+
+**What this does not show.** The loss is PBL's internal fit error, not joint-angle error: no accuracy number exists yet. The paper's 25,000 steps were not run. The four differences between demo and paper in section 8 are not restored. No `kinelab-detective.pc-check/1` file has been written.
 
 ### Waiting on the owner (the rest of task 2.2, and tasks 2.5 to 2.9)
 
