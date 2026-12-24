@@ -165,6 +165,18 @@ run 2  numbersSha256 cf66791a3ba96691664c6ebca5f9df668a1440f705f81e0957dc20a8cee
 - Playwright's Chromium played the repo's H.264 clip. Whether it plays the datasets' clips is not known yet.
 - The script's own 4 checks run with `python tools/kinelab-pc-check/test_live_clip_run.py`. CI does not run them.
 
+### After PR 121: three review findings on `bench/detective-validate.mjs`, all fixed
+
+PR 121 was merged to `main` by the owner on 2026-12-23 (squash `a2a88f0`). Its automated review left three findings. Each was reproduced as a failing test first.
+
+| Finding | Fix |
+| --- | --- |
+| A clip-runner export lost its recorded rep state, so reps were found a second, different way | The conversion keeps every recorded field; only the time is converted |
+| A trial whose clocks could not be matched did not lower "share measurable" | Its reps count as unmeasurable |
+| A sit-to-stand `.mot` without a hip angle gave zero reps and no warning | Unscored columns can be passed to find the reps; a trial with no reps is marked `no_reps` and counted as failed |
+
+One of this phase's own tests was changed for the first fix: it had asserted that the conversion keeps only time and angles, which was the defect. It now asserts more, not less. Script tests: 7 before, 10 after.
+
 ### Waiting on the owner (tasks 2.2 and 2.5 to 2.9)
 
 No dataset or clip was downloaded and nothing was installed. Only the six tracker files above were fetched.

@@ -106,3 +106,10 @@ The live engine is run with `tools/kinelab-pc-check/live_clip_run.py run`, which
 | `pose_landmarker_lite.task` | 5777746 | `59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a` |
 
 The clip runner always asks for the Full model. Scoring Heavy "beside it" needs a way to choose the model there, which does not exist yet; until it does, only Full is scored live.
+
+### 2026-12-23, before any score: failed trials and rep windows (from the review of PR 121)
+
+- A trial in which the app's rep rules find no rep is "failed" too, and is marked `no_reps`. It is never left silently empty.
+- The reps found in a failed trial count as unmeasurable, so they lower "share measurable".
+- For a clip-runner export, rep windows come from the rep state the runner recorded during the run. They are not rebuilt from the angles.
+- A measured `.mot` may bring columns that are not scored (a hip for sit-to-stand). They only let the app's rep rules run.
