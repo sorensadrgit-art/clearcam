@@ -11,7 +11,7 @@
  *
  * The measured side ("app") may be a clip-runner export ("pass": index or preset, default 0),
  * an exported session, an OpenSim .mot/.sto ("appColumns": { appKey: column }, default the
- * reference column), or joint positions ({ timeSec, points }, with "angles": { appKey: [a, b, c] }).
+ * reference column; a key that is not scored, such as rightHip, only helps find the reps), or joint positions ({ timeSec, points }, with "angles": { appKey: [a, b, c] }).
  *
  * bench/validate.mjs pools every rep as if it were a separate person, so its intervals come
  * out too narrow. Here a person counts once: their mean difference over all their reps. The
@@ -24,18 +24,23 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { blandAltman } from '../src/validation/agreement.mjs';
 import { compareJoint } from '../src/validation/compare.mjs';
+import { analyzeReps } from '../src/exercises/rep-analysis.mjs';
 import { parseOpenSimMot, parseReference, defaultTransform, REFERENCE_TRANSFORMS } from '../src/validation/reference-io.mjs';
 import { defaultExerciseRegistry } from '../src/exercises/exercise-registry.mjs';
 
 const PERSON_CODE = /^[A-Z]{1,3}\d{1,4}$/;
 const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
 
-/** A clip-runner export (passes[].frames[].mediaTimeSec) as a session (frames[].timeMs). */
+/**
+ * A clip-runner export (passes[].frames[].mediaTimeSec) as a session (frames[].timeMs).
+ * Everything else the runner recorded is kept: its rep state decides the rep windows, exactly
+ * as it did in the run. Rebuilding that from angles alone finds different reps.
+ */
 export function clipRunToSession(result, { pass = 0, exerciseId = null } = {}) {
   const passes = result?.passes ?? [];
   const chosen = typeof pass === 'number' ? passes[pass] : passes.find(p => p.preset === pass);
   if (!chosen) throw new Error(`clip run has no pass ${pass}`);
-  return { exerciseId, frames: chosen.frames.map(f => ({ timeMs: Math.round(f.mediaTimeSec * 1e6) / 1e3, angles: f.angles })) };
+  return { exerciseId, frames: chosen.frames.map(f => ({ ...f, timeMs: Math.round(f.mediaTimeSec * 1e6) / 1e3 })) };
 }
 
 /** A parsed .mot as a session. map: { appKey: { column, transform } }. */
@@ -135,7 +140,12 @@ export function summarizeByPerson(trials) {
 
 function loadMeasured(text, trial, joints, exerciseId, referenceFormat) {
   if (/\.(mot|sto)$/i.test(trial.app)) {
-    const map = Object.fromEntries(joints.map(j => [j.appKey, { column: trial.appColumns?.[j.appKey] ?? j.refColumn, transform: j.transform ?? defaultTransform(referenceFormat, j.refColumn) }]));
+    const scored = new Set(joints.map(j => j.appKey));
+    const map = Object.fromEntries([
+      ...joints.map(j => [j.appKey, { column: trial.appColumns?.[j.appKey] ?? j.refColumn, transform: j.transform ?? defaultTransform(referenceFormat, j.refColumn) }]),
+      // Columns for angles that are not scored (a hip for sit-to-stand): they only let the app's rep rules run.
+      ...Object.entries(trial.appColumns ?? {}).filter(([key]) => !scored.has(key)).map(([key, column]) => [key, { column, transform: defaultTransform('opensim', column) }]),
+    ]);
     return motToSession(parseOpenSimMot(text), map, exerciseId);
   }
   const data = JSON.parse(text);
@@ -160,9 +170,12 @@ export function runDetectiveValidation(manifest, read = p => readFileSync(p, 'ut
         refColumn: j.refColumn, appKey: j.appKey, transform: j.transform ?? defaultTransform(reference.format, j.refColumn),
         appSource: manifest.source ?? 'offline', lagMs: trial.lagMs ?? null,
       });
-      const failed = res.alignment === 'failed' || !res.repLevel;
-      perJoint[j.key].push({ person: trial.person, scored: failed ? [] : res.repLevel.reps, excluded: failed ? 0 : res.repLevel.excluded, failed });
-      trials.push({ person: trial.person, app: trial.app, ref: trial.ref, joint: j.key, alignment: res.alignment, lagMs: res.lagMs, lagCorrelation: res.lagCorrelation, reps: res.repLevel?.reps.length ?? 0, excluded: res.repLevel?.excluded ?? null, frameLevelRmseDeg: res.frameLevel?.rmse ?? null });
+      // Reps the app found, whether or not they could be scored: a failed trial's reps count as unmeasurable.
+      const found = analyzeReps(session.frames, session.exerciseId).length;
+      const noReps = res.alignment !== 'failed' && !((res.repLevel?.reps.length ?? 0) + (res.repLevel?.excluded ?? 0));
+      const failed = res.alignment === 'failed' || noReps;
+      perJoint[j.key].push({ person: trial.person, scored: failed ? [] : res.repLevel.reps, excluded: failed ? found : res.repLevel.excluded, failed });
+      trials.push({ person: trial.person, app: trial.app, ref: trial.ref, joint: j.key, alignment: noReps ? 'no_reps' : res.alignment, lagMs: res.lagMs, lagCorrelation: res.lagCorrelation, reps: res.repLevel?.reps.length ?? 0, excluded: res.repLevel?.excluded ?? null, frameLevelRmseDeg: res.frameLevel?.rmse ?? null });
     }
   }
   return { format: 'kinelab-detective.validation/1', convention: 'interior', unit: 'one value per person', exercise: manifest.exercise ?? null, rows: Object.fromEntries(Object.entries(perJoint).map(([key, list]) => [key, summarizeByPerson(list)])), trials };

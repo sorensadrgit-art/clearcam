@@ -24,8 +24,13 @@ function clipRun(errorDeg, wobble = 0) {
 const reference = () => mot(times().map(t => [t, flexionAt(t)]));
 
 test('the clip runner’s media time in seconds becomes the validator’s time in milliseconds', () => {
-  const session = clipRunToSession({ passes: [{ preset: 'adaptive', frames: [{ id: 0, mediaTimeSec: 0.5, angles: { rightKnee: 170 } }] }, { preset: 'direct', frames: [{ id: 0, mediaTimeSec: 0.5, angles: { rightKnee: 160 } }] }] }, { pass: 'direct', exerciseId: 'squat' });
-  assert.deepEqual(session, { exerciseId: 'squat', frames: [{ timeMs: 500, angles: { rightKnee: 160 } }] });
+  const session = clipRunToSession({ passes: [{ preset: 'adaptive', frames: [{ id: 0, mediaTimeSec: 0.5, angles: { rightKnee: 170 } }] }, { preset: 'direct', frames: [{ id: 0, mediaTimeSec: 0.5, angles: { rightKnee: 160 }, status: 'descent', reps: 2, landmarks: [{ x: 0.5, y: 0.5, z: 0 }], trackingQuality: 'good' }] }] }, { pass: 'direct', exerciseId: 'squat' });
+  assert.equal(session.exerciseId, 'squat');
+  assert.equal(session.frames[0].timeMs, 500);
+  assert.deepEqual(session.frames[0].angles, { rightKnee: 160 });
+  // What the clip runner recorded about reps is kept, so reps are not found a second, different way.
+  assert.deepEqual([session.frames[0].status, session.frames[0].reps, session.frames[0].trackingQuality], ['descent', 2, 'good']);
+  assert.deepEqual(session.frames[0].landmarks, [{ x: 0.5, y: 0.5, z: 0 }]);
   assert.throws(() => clipRunToSession({ passes: [] }, { pass: 'adaptive' }), /no pass/);
 });
 
@@ -106,4 +111,40 @@ test('a trial needs a person code, never a name', () => {
   const run = person => runDetectiveValidation({ exercise: 'squat', joints: ['knee_angle_r:rightKnee'], trials: [{ person, app: 'a.json', ref: 'r.mot' }] }, () => '{}');
   assert.throws(() => run(undefined), /person code/);
   assert.throws(() => run('Jane Doe'), /person code/);
+});
+
+test('a clip run that recorded its own reps is scored on those reps, not on a second guess', () => {
+  // The recorded status says nothing ever left 'ready', so there are no reps to score, whatever the angles look like.
+  const run = clipRun(3);
+  run.passes[0].frames.forEach(f => { f.status = 'ready'; f.reps = 0; });
+  const out = runDetectiveValidation({ exercise: 'squat', joints: ['knee_angle_r:rightKnee'], trials: [{ person: 'P01', app: 'a.json', ref: 'r.mot' }] },
+    p => (p === 'a.json' ? JSON.stringify(run) : reference()));
+  assert.equal(out.rows['knee_angle_r:rightKnee'].reps, 0);
+  assert.equal(out.trials[0].alignment, 'no_reps', 'a trial with no reps is marked, never silently empty');
+  assert.equal(out.rows['knee_angle_r:rightKnee'].trialsFailed, 1);
+});
+
+test('a trial whose clocks cannot be matched lowers the share measurable', () => {
+  const files = { 'ref.mot': reference(), 'good.json': JSON.stringify(clipRun(3)) };
+  // The reference for the second trial lies 60 s away, far outside the lag search.
+  files['far.mot'] = mot(times().map(t => [t + 60000, flexionAt(t)]));
+  const row = runDetectiveValidation({ exercise: 'squat', joints: ['knee_angle_r:rightKnee'], trials: [
+    { person: 'P01', app: 'good.json', ref: 'ref.mot' }, { person: 'P02', app: 'good.json', ref: 'far.mot' },
+  ] }, p => files[p]).rows['knee_angle_r:rightKnee'];
+  assert.equal(row.trialsFailed, 1);
+  assert.equal(row.reps, 5);
+  close(row.shareMeasurable, 0.5, 1e-9, 'five scored of ten found');
+});
+
+test('a sit-to-stand .mot can bring a hip column that finds the reps and is never scored', () => {
+  // Four sit-to-stands: knee and hip both go from 90 degrees of bend to straight and back.
+  const ts = []; for (let t = 0; t <= 16000; t += 1000 / FPS) ts.push(t);
+  const bend = t => (t > 2000 && t < 14000 ? 45 * (1 + Math.cos(((t - 2000) % 3000) / 3000 * 2 * Math.PI)) : 90);
+  const both = `IK\ninDegrees=yes\nendheader\ntime\tknee_angle_r\thip_flexion_r\n` + ts.map(t => `${(t / 1000).toFixed(5)}\t${bend(t).toFixed(3)}\t${bend(t).toFixed(3)}`).join('\n');
+  const manifest = appColumns => ({ exercise: 'sit_to_stand', joints: ['knee_angle_r:rightKnee'], trials: [{ person: 'P01', app: 'm.mot', ref: 'r.mot', ...(appColumns ? { appColumns } : {}) }] });
+  const withHip = runDetectiveValidation(manifest({ rightHip: 'hip_flexion_r' }), () => both);
+  assert.deepEqual(Object.keys(withHip.rows), ['knee_angle_r:rightKnee'], 'the hip is not scored');
+  assert.ok(withHip.rows['knee_angle_r:rightKnee'].reps >= 3, `reps found: ${withHip.rows['knee_angle_r:rightKnee'].reps}`);
+  const without = runDetectiveValidation(manifest(null), () => both);
+  assert.equal(without.trials[0].alignment, 'no_reps', 'without the hip no rep is found, and the trial says so');
 });
