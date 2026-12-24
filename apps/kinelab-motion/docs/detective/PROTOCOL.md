@@ -113,3 +113,25 @@ The clip runner always asks for the Full model. Scoring Heavy "beside it" needs 
 - The reps found in a failed trial count as unmeasurable, so they lower "share measurable".
 - For a clip-runner export, rep windows come from the rep state the runner recorded during the run. They are not rebuilt from the angles.
 - A measured `.mot` may bring columns that are not scored (a hip for sit-to-stand). They only let the app's rep rules run.
+
+### 2026-12-24, before any score: the OpenCap files (closes open items 1 to 4)
+
+Written from the files on disk, before any tracker has seen a clip. Zip `LabValidation_withVideos.zip`, 19977058086 bytes, SHA-256 `c36f8c24b8c779b742ad69711644f0d79a6da1d2e57ecde40a97b127309ed5b1`.
+
+**People.** The set has 10 folders, `subject2` to `subject11`. `subject6` has reference files but no video; its `VideoData/README.txt` says the participant chose not to share them. So 9 people can be scored, not the 10 the table above says. Codes: `P01` to `P09` are `subject2`, `3`, `4`, `5`, `7`, `8`, `9`, `10`, `11`, in that order.
+
+**Trials (item 1).** Each person has exactly four squat or sit-to-stand trials, and all four are used: `squats1`, `squatsAsym1`, `STS1`, `STSweakLegs1`. Each movement is reported as its own row. The gate is judged on the two squat trials together (`squats1` and `squatsAsym1`); each is also shown alone.
+
+**Cameras (item 1).** Five phones, `Cam0` to `Cam4`. OpenCap's own script (`ReproducePaperResults/labValidationVideosToKinematics.py` in `stanfordnmbl/opencap-core`) names `Cam1` and `Cam3` as the ±45° pair and `Cam2` as 0°, which leaves `Cam0` and `Cam4` as ±70°. The set's calibration files agree on the order: measured against `Cam2`'s viewing direction, `Cam0` and `Cam4` sit at 58° to 70° and `Cam1` and `Cam3` at 32° to 43°, one on each side, for all 9 people. "70°" and "45°" are therefore the paper's nominal names, not measured angles. `Cam2` is not scored.
+
+- 70° view: `Cam0` and `Cam4`. 45° view: `Cam1` and `Cam3`. Each camera gets its own table.
+- The gate is judged on the worse of the two 70° cameras.
+- Clip used: `VideoData/Session0/<Cam>/<trial>/<trial>_syncdWithMocap.avi`. All 144 such clips exist (9 people, 4 trials, 4 cameras): 720×1280, 60 frames a second, MPEG-4 in AVI. The preparation command is unchanged apart from the input name.
+
+**Clock (item 2).** Every reference `.mot` starts at 0 s and has 100 rows a second. 132 of the 144 clips are as long as their reference file to within 0.02 s. The other 12 are the `STSweakLegs1` clips of `subject3`, `subject7` and `subject9`, which are 1.00 s, 0.87 s and 1.92 s shorter than the reference. A shared clock is not assumed for any clip: the lag is estimated per trial as fixed above, and a trial whose lag cannot be found is "failed". The 1.92 s case is close to the ±2000 ms search limit.
+
+**Knee columns (item 3).** `knee_angle_r` and `knee_angle_l`, in `OpenSimData/Mocap/IK/<trial>.mot`, in degrees, bend positive (0° to 3° standing, 87° to 124° at the bottom of `squats1`). The `180 − x` conversion above stands.
+
+**Both knees in view (item 4).** One frame per person per 70° camera was looked at, taken at the deepest right-knee bend of `squats1`. Both legs are in the picture for all 9 people in both cameras. The far knee is partly behind the near leg in most of them. This is one frame each, judged by eye; how often the tracker reports each knee is measured in the run itself.
+
+**What the clips are not.** The legs carry reflective markers, tape and EMG sensors, several people wear a face mask, and the room is a motion lab. A tracker may behave differently on a student in plain clothes.
