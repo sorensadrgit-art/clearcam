@@ -242,9 +242,39 @@ The owner approved this download in writing on 2026-12-24 and accepted its terms
 - **Use:** tuning only (task 2.8), never scoring. Nine people did squats, not ten, so the leave-people-out fit has nine.
 - **Not done:** the zips are not unpacked, no clip was played, and no number was computed from the data. `git status` in the repo shows none of it.
 
+### Task 2.6, setup: Ubuntu and PBL on the PC (2026-12-24)
+
+The owner asked for the Ubuntu install and then for this setup, in writing, on 2026-12-24. Everything below is on the PC, outside the repo. No clip of a person other than PBL's own sample was processed, and no accuracy number exists yet.
+
+**Ubuntu.** `wsl` first answered `Wsl/CallMsi/Install/REGDB_E_CLASSNOTREG`, and its own repair failed with the same error. Cause: the Store package (3.0.5) was present but its system component was not installed. The owner installed `wsl.3.0.5.0.x64.msi` from Microsoft's GitHub release (SHA-256 `2313efc5...a525eaa`, as published). `wsl --install -d Ubuntu-24.04 --no-launch` then worked without a restart. `C:\Users\<name>\.wslconfig` sets `memory=11GB`, `swap=16GB`; Ubuntu reports 10 GB and 16 GB. `nvidia-smi` inside Ubuntu lists the RTX 4070 Laptop GPU, 8188 MiB. Ubuntu has no user account yet, so everything runs as root.
+
+**PBL.** Section 8, step 2, as written, with these results:
+
+| Item | Result |
+| --- | --- |
+| Code | `MonocularBiomechanics` at `118de08f5cfc91ba8eb02de53aa21f76cba6b75e`, in `/opt/kinelab-pc/`, unmodified (`git status` clean). Licence: AGPL-3.0 |
+| Packages | `uv sync --extra cuda` (uv 0.14.0): Python 3.12.3, JAX 0.10.1, TensorFlow 2.21.0, 7.6 GB. The `setuptools` pin was not needed |
+| Pose model | MeTRAbs, fetched by PBL from `bit.ly/metrabs_l`, which resolves to `metrabs_eff2l_y4_384px_800k_28ds.tar.gz` at RWTH Aachen. 1.1 GB. Its licence was not read yet |
+| GPU, JAX | Seen at once |
+| GPU, TensorFlow | Not seen at first: it could not load the NVIDIA libraries that `uv` had installed inside the environment. Fixed outside PBL by `/opt/kinelab-pc/pbl-env.sh`, which adds them to `LD_LIBRARY_PATH` |
+| Pose model location | PBL's default is `/tmp/tfhub_modules`, which is cleared. Moved to `/opt/kinelab-pc/tfhub` via `TFHUB_CACHE_DIR`; checksums of its 4 files in `/opt/kinelab-pc/tfhub.sha256` (that file's SHA-256: `531af4b1f2cc26081400a1cac737a5e981f5a06a6ca35bb1dfe2b906639c5e48`) |
+
+**PBL's own test on its own sample clip** (`tests/test_pipeline.py`, `data/running_sagittal.mp4`):
+
+| Part | Result |
+| --- | --- |
+| Video reader | Passed |
+| MeTRAbs detection | Passed |
+| Biomechanical fit, 10 steps | Passed |
+| Overlay render | Segmentation fault. PBL's README says WSL is not supported for overlays. The PC check does not need this part |
+
+The three passing parts took 248 s. GPU memory peaked at 3904 MiB of 8188, from 1074 MiB before the run.
+
+**What this does not show.** The fit ran 10 steps; the demo uses 10,000 and the paper 25,000. Whether 8 GB is enough for a full fit is still not known. The four differences between demo and paper in section 8 are not restored. No `kinelab-detective.pc-check/1` file has been written.
+
 ### Waiting on the owner (the rest of task 2.2, and tasks 2.5 to 2.9)
 
-OpenCap `LabValidation_withVideos` is not downloaded; it needs the owner's SimTK account. Ubuntu (WSL) is not installed. Nothing was installed on the PC.
+OpenCap `LabValidation_withVideos` is not downloaded; it needs the owner's SimTK account. Tasks 2.5 to 2.9 score against it.
 
 ### AI-use log
 
