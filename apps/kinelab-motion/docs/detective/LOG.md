@@ -350,6 +350,80 @@ The owner downloaded `LabValidation_withVideos.zip` through their SimTK account 
 
 **Not checked.** The 45° and 70° names are the paper's; the calibration files give 32° to 43° and 58° to 70° between viewing directions, which is not the same measure. Whether Playwright's Chromium plays the converted clips. The full Apache text against what the form showed below the visible lines.
 
+### Task 2.5: the live engine on the OpenCap clips (2026-12-24)
+
+**Run.** All 144 prepared clips (9 people, 4 trials, 4 cameras) went through `tools/kinelab-pc-check/live_clip_run.py` with `run-live.sh`: MediaPipe Tasks Vision 1.2.3, Full model, GPU delegate, in Microsoft Edge (Playwright's Chromium has no H.264), every outside request refused. 144 of 144 runs finished, none failed, none asked for anything outside the saved tracker files. The batch took about 3 h 45 min. Clips were prepared with the protocol's `ffmpeg` command (`prepare-opencap.sh`); their checksums are in `C:\kinelab-data\opencap-prepared\SHA256SUMS.txt`.
+
+**Scoring.** `bench/detective-validate.mjs` on the 20 manifests from `make-manifests.py`, at commit `700dae3` of the scoring code (unchanged on `main`). Reference: the set's marker-based `IK/<trial>.mot`. One value per person; app angle minus reference, 180° = straight knee. "Range" is the plan's half-range: the outer edge of the confidence interval of the 95% limits of agreement.
+
+**Gate 2, live half, as fixed before the run** (squat, 70° view, both squat trials, worse knee, worse camera): mean absolute error **9.4°** (`Cam4`, left knee). The limit is under 10°, so it passes, narrowly. The range beside that number is **±35.4°** (bias +6.0°, SD 8.9°, 9 people), so a single person's value can be far off even though the average error is under the limit.
+
+| Movement | View | Knee | People | Trials failed | Reps | Measurable | MAE ° | Bias ° | SD ° | Range ° |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| squat-both | 70° `Cam0` | right | 9 | 0 of 18 | 88 | 100% | 5.2 | +3.5 | 4.5 | ±18.2 |
+| squat-both | 70° `Cam0` | left | 9 | 0 of 18 | 85 | 97% | 7.0 | -4.4 | 6.6 | ±26.2 |
+| squat-both | 70° `Cam4` | right | 9 | 1 of 18 | 84 | 99% | 5.9 | -1.6 | 5.7 | ±20.3 |
+| squat-both | 70° `Cam4` | left | 9 | 1 of 18 | 85 | 100% | 9.4 | +6.0 | 8.9 | ±35.4 |
+| squat-both | 45° `Cam1` | right | 9 | 0 of 18 | 90 | 100% | 8.4 | +0.2 | 10.0 | ±33.1 |
+| squat-both | 45° `Cam1` | left | 9 | 0 of 18 | 90 | 100% | 10.6 | -3.6 | 11.8 | ±42.5 |
+| squat-both | 45° `Cam3` | right | 9 | 0 of 18 | 88 | 100% | 7.9 | -1.4 | 8.3 | ±28.8 |
+| squat-both | 45° `Cam3` | left | 9 | 0 of 18 | 88 | 100% | 8.6 | +3.6 | 7.2 | ±27.2 |
+| squats1 | 70° `Cam0` | right | 9 | 0 of 9 | 45 | 100% | 6.4 | +5.3 | 5.8 | ±24.4 |
+| squats1 | 70° `Cam0` | left | 9 | 0 of 9 | 44 | 98% | 4.4 | -1.2 | 4.9 | ±17.5 |
+| squats1 | 70° `Cam4` | right | 9 | 0 of 9 | 45 | 98% | 6.4 | -3.2 | 6.7 | ±25.2 |
+| squats1 | 70° `Cam4` | left | 9 | 0 of 9 | 46 | 100% | 9.5 | +5.9 | 9.5 | ±37.3 |
+| squats1 | 45° `Cam1` | right | 9 | 0 of 9 | 45 | 100% | 8.6 | +2.4 | 10.2 | ±36.1 |
+| squats1 | 45° `Cam1` | left | 9 | 0 of 9 | 45 | 100% | 6.8 | +1.7 | 9.2 | ±31.9 |
+| squats1 | 45° `Cam3` | right | 9 | 0 of 9 | 45 | 100% | 7.9 | -3.1 | 8.9 | ±32.4 |
+| squats1 | 45° `Cam3` | left | 9 | 0 of 9 | 45 | 100% | 7.0 | +0.3 | 7.9 | ±26.3 |
+| squatsAsym1 | 70° `Cam0` | right | 9 | 0 of 9 | 43 | 100% | 3.9 | +1.5 | 4.5 | ±16.5 |
+| squatsAsym1 | 70° `Cam0` | left | 9 | 0 of 9 | 41 | 95% | 10.0 | -8.6 | 8.4 | ±36.2 |
+| squatsAsym1 | 70° `Cam4` | right | 8 | 1 of 9 | 39 | 100% | 5.3 | +0.7 | 6.4 | ±22.5 |
+| squatsAsym1 | 70° `Cam4` | left | 8 | 1 of 9 | 39 | 100% | 8.3 | +4.6 | 8.0 | ±31.9 |
+| squatsAsym1 | 45° `Cam1` | right | 9 | 0 of 9 | 45 | 100% | 8.0 | -1.7 | 10.9 | ±37.7 |
+| squatsAsym1 | 45° `Cam1` | left | 9 | 0 of 9 | 45 | 100% | 13.9 | -8.4 | 16.2 | ±61.8 |
+| squatsAsym1 | 45° `Cam3` | right | 9 | 0 of 9 | 43 | 100% | 7.8 | +0.6 | 9.4 | ±31.7 |
+| squatsAsym1 | 45° `Cam3` | left | 9 | 0 of 9 | 43 | 100% | 10.4 | +7.0 | 9.9 | ±39.4 |
+| STS1 | 70° `Cam0` | right | 9 | 0 of 9 | 45 | 100% | 4.7 | -0.8 | 5.8 | ±19.8 |
+| STS1 | 70° `Cam0` | left | 8 | 0 of 9 | 40 | 89% | 3.4 | -2.1 | 3.1 | ±12.6 |
+| STS1 | 70° `Cam4` | right | 9 | 0 of 9 | 45 | 100% | 3.3 | +1.3 | 3.9 | ±14.0 |
+| STS1 | 70° `Cam4` | left | 9 | 0 of 9 | 45 | 100% | 3.8 | +1.6 | 4.2 | ±15.5 |
+| STS1 | 45° `Cam1` | right | 9 | 0 of 9 | 45 | 100% | 6.3 | -5.5 | 4.7 | ±21.2 |
+| STS1 | 45° `Cam1` | left | 9 | 0 of 9 | 45 | 100% | 10.1 | -10.1 | 4.3 | ±24.1 |
+| STS1 | 45° `Cam3` | right | 9 | 0 of 9 | 45 | 100% | 5.4 | -5.2 | 3.6 | ±17.0 |
+| STS1 | 45° `Cam3` | left | 9 | 0 of 9 | 45 | 100% | 9.9 | -9.9 | 2.0 | ±16.7 |
+| STSweakLegs1 | 70° `Cam0` | right | 9 | 0 of 9 | 42 | 96% | 4.3 | -0.9 | 5.1 | ±17.5 |
+| STSweakLegs1 | 70° `Cam0` | left | 8 | 0 of 9 | 38 | 86% | 3.3 | -0.9 | 4.0 | ±14.6 |
+| STSweakLegs1 | 70° `Cam4` | right | 9 | 0 of 9 | 40 | 89% | 3.2 | +0.3 | 3.8 | ±12.8 |
+| STSweakLegs1 | 70° `Cam4` | left | 9 | 0 of 9 | 44 | 98% | 4.1 | +1.1 | 4.6 | ±16.3 |
+| STSweakLegs1 | 45° `Cam1` | right | 9 | 0 of 9 | 45 | 100% | 5.4 | -2.8 | 5.4 | ±20.8 |
+| STSweakLegs1 | 45° `Cam1` | left | 9 | 0 of 9 | 45 | 100% | 7.1 | -7.0 | 4.0 | ±20.3 |
+| STSweakLegs1 | 45° `Cam3` | right | 9 | 0 of 9 | 45 | 100% | 5.4 | -3.5 | 5.1 | ±20.3 |
+| STSweakLegs1 | 45° `Cam3` | left | 9 | 0 of 9 | 45 | 100% | 7.9 | -7.7 | 5.0 | ±24.0 |
+
+**What stands out.**
+- The knee farther from a 70° camera is the worse one: left from `Cam4` (9.4°), left from `Cam0` (7.0°), against 5.2° and 5.9° for the right.
+- The 45° cameras are not better than the 70° ones for the squat (7.9° to 10.6°).
+- The sit-to-stand rows score the straightest knee, not the deepest bend (protocol), so they are not comparable with the squat rows. From the 45° cameras they carry a steady bias of 5° to 10° toward "more bent".
+- The asymmetric squat is the hardest clip: up to 13.9° (left knee, `Cam1`).
+
+**Checks on the scoring itself.**
+- Time lag: found for all 288 trial-and-knee rows, between −240 ms and +290 ms, median 95 ms; none near the ±2000 ms limit. Lag correlation: median 0.98, lowest 0.79.
+- The 12 clips that are shorter than their reference got lags of −10 to +290 ms like the rest, so they are cut at the end, not shifted.
+- Within one trial, the lag differs between cameras and knees by a median of 140 ms (up to 270 ms). A rep's extreme value is not sensitive to that; frame-by-frame error would be.
+
+**Not scored, and why.**
+- `P01`, `squatsAsym1`, `Cam4`: the app's rep rules found no rep (`no_reps`), both knees. Counted as a failed trial; `P01` still has a value in the combined squat row from `squats1`.
+- `P01`, left knee, `Cam0`, both sit-to-stand trials: all 5 reps excluded by the protocol's sample rules, so `P01` has no value in those two rows.
+
+**What this does not show.**
+- One run per clip. Whether a second run gives the same numbers was shown for one street clip in task 2.4, not for these.
+- Only the Full model; Heavy cannot be chosen in the clip runner.
+- People in a motion lab with markers, tape and EMG sensors on their legs, several in face masks, filmed by fixed phones. Nothing here says how the tracker does on a student in plain clothes, on a hand-held phone, or in a true side view.
+- 9 people is few: the ranges are wide partly for that reason.
+- No correction has been fitted (task 2.8) and the PC check and RTMPose are not scored yet (tasks 2.6 and 2.7), so gate 2 as a whole is not decided.
+- Results, clips and manifests are in `C:\kinelab-data\opencap-runs\`, not in the repo.
+
 ### Waiting on the owner
 
 Nothing blocks task 2.5. The gate reading stays open to the owner until the first score: 70° view, worse knee, worse of the two 70° cameras, both squat trials together.
