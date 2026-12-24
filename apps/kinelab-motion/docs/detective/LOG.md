@@ -242,9 +242,75 @@ The owner approved this download in writing on 2026-12-24 and accepted its terms
 - **Use:** tuning only (task 2.8), never scoring. Nine people did squats, not ten, so the leave-people-out fit has nine.
 - **Not done:** the zips are not unpacked, no clip was played, and no number was computed from the data. `git status` in the repo shows none of it.
 
+### Task 2.6, setup: Ubuntu and PBL on the PC (2026-12-24)
+
+The owner asked for the Ubuntu install and then for this setup, in writing, on 2026-12-24. Everything below is on the PC, outside the repo. No clip of a person other than PBL's own sample was processed, and no accuracy number exists yet.
+
+**Ubuntu.** `wsl` first answered `Wsl/CallMsi/Install/REGDB_E_CLASSNOTREG`, and its own repair failed with the same error. Cause: the Store package (3.0.5) was present but its system component was not installed. The owner installed `wsl.3.0.5.0.x64.msi` from Microsoft's GitHub release (SHA-256 `2313efc5...a525eaa`, as published). `wsl --install -d Ubuntu-24.04 --no-launch` then worked without a restart. `C:\Users\<name>\.wslconfig` sets `memory=11GB`, `swap=16GB`; Ubuntu reports 10 GB and 16 GB. `nvidia-smi` inside Ubuntu lists the RTX 4070 Laptop GPU, 8188 MiB. Ubuntu has no user account yet, so everything runs as root.
+
+**PBL.** Section 8, step 2, as written, with these results:
+
+| Item | Result |
+| --- | --- |
+| Code | `MonocularBiomechanics` at `118de08f5cfc91ba8eb02de53aa21f76cba6b75e`, in `/opt/kinelab-pc/`, unmodified (`git status` clean). Licence: AGPL-3.0 |
+| Packages | `uv sync --extra cuda` (uv 0.14.0): Python 3.12.3, JAX 0.10.1, TensorFlow 2.21.0, 7.6 GB. The `setuptools` pin was not needed |
+| Pose model | MeTRAbs, fetched by PBL from `bit.ly/metrabs_l`, which resolves to `metrabs_eff2l_y4_384px_800k_28ds.tar.gz` at RWTH Aachen. 1.1 GB. Its licence was not read yet |
+| GPU, JAX | Seen at once |
+| GPU, TensorFlow | Not seen at first: it could not load the NVIDIA libraries that `uv` had installed inside the environment. Fixed outside PBL by `/opt/kinelab-pc/pbl-env.sh`, which adds them to `LD_LIBRARY_PATH` |
+| Pose model location | PBL's default is `/tmp/tfhub_modules`, which is cleared. Moved to `/opt/kinelab-pc/tfhub` via `TFHUB_CACHE_DIR`; checksums of its 4 files in `/opt/kinelab-pc/tfhub.sha256` (that file's SHA-256: `531af4b1f2cc26081400a1cac737a5e981f5a06a6ca35bb1dfe2b906639c5e48`) |
+
+**PBL's own test on its own sample clip** (`tests/test_pipeline.py`, `data/running_sagittal.mp4`):
+
+| Part | Result |
+| --- | --- |
+| Video reader | Passed |
+| MeTRAbs detection | Passed |
+| Biomechanical fit, 10 steps | Passed |
+| Overlay render | Segmentation fault. PBL's README says WSL is not supported for overlays. The PC check does not need this part |
+
+The three passing parts took 248 s. GPU memory peaked at 3904 MiB of 8188, from 1074 MiB before the run.
+
+**Full-length fit, demo settings** (10,000 steps, `lr_init_value=1e-3`, all-ones confidences, Samsung lens, no phone tilt), run with a 40-line script kept beside PBL in `/opt/kinelab-pc/full_fit.py`, not in the repo:
+
+| Clip | Frames | Detection | Fit | GPU memory, peak of 8188 MiB | PBL's own loss, step 1,000 to end |
+| --- | --- | --- | --- | --- | --- |
+| PBL's sample, as shipped | 43 | 97 s | 157 s | 4390 (1073 before the run) | 16.63 to 14.53 |
+| The same clip looped 7 times, 30 frames a second | 301 | 131 s | 181 s | 4442 (1126 before the run) | 16.51 to 14.52 |
+
+A person was found in every frame of both. Seven times the frames cost 52 MiB more memory and 24 s more fitting, so 8 GB is enough for a 10-second clip at the demo's settings. The looped clip jumps at each repeat, so it tests memory and time only. The first attempt at the full fit stopped before fitting on a bug in the script's own progress line, since fixed; PBL was not at fault.
+
+**The PC-check tool** (`tools/kinelab-pc-check/pc_check.py`, with `test_pc_check.py`, 9 tests written first). It imports PBL at run time from PBL's own folder; no PBL code, model or clip is in the repo. It writes the `kinelab-detective.pc-check/1` file of section 8 with four series: knee flexion and hip adduction, right and left, in degrees. Run on PBL's sample clip (43 frames, 10,000 steps): exit 0, every frame used, largest gap 0.033 s, the checksum in the file equals the clip's, PBL's folder still clean.
+
+| Series | Lowest | Highest |
+| --- | --- | --- |
+| Right knee flexion | 6.7° | 118.5° |
+| Left knee flexion | 4.9° | 114.0° |
+| Right hip adduction | -8.2° | 16.7° |
+| Left hip adduction | -13.8° | 4.1° |
+
+These are what PBL reported for a runner, with no reference to compare against. They are not accuracy numbers and carry no range.
+
+Choices the plan leaves open, made here:
+
+- Knee flexion is PBL's `knee_angle` with the sign turned, so bending is positive. Hip adduction keeps PBL's sign. Neither sign convention was checked against a reference.
+- `settings` states what was really used: `iterations 10000`, `confidence "ones"`, `tilt false`, `lens "galaxy-s20"`. The plan's example shows the paper's settings, which are not restored.
+- `quality.pblMeanReprojectionRaw` replaces the example's `meanReprojectionPx`: the number is PBL's own loss term and its unit was not verified, so it is not called pixels.
+- A frame where no person is found is left out of every series, never filled in, and since the review fix below weighs nothing in the fit. `framesUsed` counts the frames with a person.
+- The checksum is of the clip as given. The tool does not convert the clip; section 8's `ffmpeg` step is still done by hand.
+
+Five behaviours were broken on purpose after the tests passed. Four failed a test (knee sign, radians for degrees, keeping a no-person frame, incomplete settings). The fifth, removing the missing-joint check, still stops the run, with a less clear message.
+
+**What this does not show.** No accuracy number exists yet. The paper's 25,000 steps were not run. The four differences between demo and paper in section 8 are not restored. The tool has not seen a squat clip, a clip with a missing person, or a clip with a varying frame rate. CI does not run `test_pc_check.py`.
+
+### After PR 126 review: one finding on `pc_check.py`, fixed
+
+The review found that a frame with no person was left out of the series but not out of the fit. Its keypoints were zeros and every keypoint had confidence 1, so the fit took the zeros for a body at the origin, which moved the fitted pose of the frames around it. The tool now gives the keypoints of such a frame confidence 0. PBL multiplies each keypoint's error by its confidence (`monocular_trajectory.py` at PBL's pinned commit `118de08`), so the frame weighs nothing. A frame with a person still weighs 1, so the run above, where every frame had one, is not changed by this.
+
+Checked: `test_pc_check.py` has two more tests, on the weights (11 in all), and they pass. Not checked: a clip with a missing person has still not been run through PBL, so the effect on the fitted angles is reasoned from PBL's source and not measured.
+
 ### Waiting on the owner (the rest of task 2.2, and tasks 2.5 to 2.9)
 
-OpenCap `LabValidation_withVideos` is not downloaded; it needs the owner's SimTK account. Ubuntu (WSL) is not installed. Nothing was installed on the PC.
+OpenCap `LabValidation_withVideos` is not downloaded; it needs the owner's SimTK account. Tasks 2.5 to 2.9 score against it.
 
 ### AI-use log
 
