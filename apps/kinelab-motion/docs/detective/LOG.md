@@ -147,9 +147,27 @@ pooled reps: limits -0.782 to 6.782, upper limit's interval 6.178 to 7.386   (co
 - **Person codes** must look like `P01`; anything else is refused, so a name cannot slip into a results file.
 - **The gate view and knee were fixed in the protocol** (70°, worse knee). The plan does not say which; this is the stricter reading and needs the owner's yes.
 
-### Waiting on the owner (tasks 2.2 and 2.4 to 2.9)
+### Task 2.4: tracker files saved, and a lab-only way to load them
 
-Nothing was downloaded, installed or accepted. No dataset, model or clip is on this PC from this work.
+Approved by the owner on 2026-12-23. The app is unchanged: `tools/kinelab-pc-check/live_clip_run.py` opens the clip runner in Chromium and answers the tracker's requests from a folder outside the repo.
+
+- Saved to `C:\kinelab-data\trackers\` (59 MB, 6 files, checksums in `tracker-files.json` there and in the protocol). `git status` shows none of it.
+- Same clip twice, every outside request refused (real output, 3 s of `test/videos/MOT16-03.mp4`, 90 frames a pass, Full model, GPU delegate):
+
+```text
+run 1  numbersSha256 cf66791a3ba96691664c6ebca5f9df668a1440f705f81e0957dc20a8cee64ebd  refused []  usageLogsRefused 2
+run 2  numbersSha256 cf66791a3ba96691664c6ebca5f9df668a1440f705f81e0957dc20a8cee64ebd  refused []  usageLogsRefused 2
+```
+
+- The first run, with the network, gave the same checksum. A person was tracked in 81 of 90 frames of the adaptive pass and none of the direct pass. That clip is a street scene: it shows repeatability only and says nothing about accuracy.
+- "Network off" here means every request outside the local server and the saved files was refused by the browser. The PC's network adapter stayed on.
+- **Finding: the tracker library posts a usage log on its own**, to `https://odml.pa.googleapis.com/v1/log`, twice per run of the clip runner. Its content was not read. The script refuses and counts it. The live app loads the same library, so it probably does the same; that was not checked.
+- Playwright's Chromium played the repo's H.264 clip. Whether it plays the datasets' clips is not known yet.
+- The script's own 4 checks run with `python tools/kinelab-pc-check/test_live_clip_run.py`. CI does not run them.
+
+### Waiting on the owner (tasks 2.2 and 2.5 to 2.9)
+
+No dataset or clip was downloaded and nothing was installed. Only the six tracker files above were fetched.
 
 ### AI-use log
 
