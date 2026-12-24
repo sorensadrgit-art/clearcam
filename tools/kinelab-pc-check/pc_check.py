@@ -92,8 +92,8 @@ def measure(clip, steps):
     cap.release()
     times = np.arange(len(kp3)) / fps
     data = MonocularDataset(timestamps=[times], keypoints_2d=[kp2[None]], keypoints_3d=[kp3[None]],
-                            # PBL reads each item as an array (dataset.padded_stack), hence the array here.
-                            keypoint_confidence=[np.asarray(fit_weights(found, kp2.shape[1]))],
+                            # PBL wants (cameras, times, keypoints) arrays (dataset.py), hence the array and [None].
+                            keypoint_confidence=[np.asarray(fit_weights(found, kp2.shape[1]))[None]],
                             camera_params=get_samsung_calibration(), phone_attitude=None)
     model = get_model(data, xml_path='monocular_demos/biomechanics_mjx/data/humanoid/humanoid_torque.xml',
                       joint_names=joint_names)
