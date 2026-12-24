@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { parseOpenSimMot } from '../src/validation/reference-io.mjs';
 import {
-  clipRunToSession, motToSession, pointsToSession, jointAngleDeg, summarizeByPerson, runDetectiveValidation,
+  clipRunToSession, motToSession, pointsToSession, pcCheckToSession, jointAngleDeg, summarizeByPerson, runDetectiveValidation,
 } from '../bench/detective-validate.mjs';
 
 const close = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} vs ${b}`);
@@ -147,4 +147,39 @@ test('a sit-to-stand .mot can bring a hip column that finds the reps and is neve
   assert.ok(withHip.rows['knee_angle_r:rightKnee'].reps >= 3, `reps found: ${withHip.rows['knee_angle_r:rightKnee'].reps}`);
   const without = runDetectiveValidation(manifest(null), () => both);
   assert.equal(without.trials[0].alignment, 'no_reps', 'without the hip no rep is found, and the trial says so');
+});
+
+/** A made-up PC-check file (plan section 8): knee flexion in degrees, bend positive. */
+const pcCheck = (errorDeg, extra = {}) => JSON.stringify({
+  format: 'kinelab-detective.pc-check/1', engine: 'pbl', fps: FPS,
+  angles: { rightKneeFlexionDeg: times().map(t => [t / 1000, flexionAt(t) + errorDeg]), ...extra },
+});
+
+test('a PC-check file is scored against the reference, in the app’s convention', () => {
+  const files = { 'ref.mot': reference() };
+  const trials = [1, 2, 3, 4].map(p => {
+    files[`pc${p}.json`] = pcCheck(-p);   // reads p degrees less bend
+    return { person: `P0${p}`, app: `pc${p}.json`, ref: 'ref.mot' };
+  });
+  const out = runDetectiveValidation({ exercise: 'squat', joints: ['knee_angle_r:rightKnee'], trials }, p => files[p]);
+  const row = out.rows['knee_angle_r:rightKnee'];
+  assert.equal(row.people, 4);
+  assert.equal(row.reps, 20);
+  close(row.biasDeg, 2.5, 0.2, 'less bend reads higher when 180 is straight');
+});
+
+test('a PC-check session keeps seconds as milliseconds and turns bend into the interior angle', () => {
+  const session = pcCheckToSession(JSON.parse(pcCheck(0, { leftKneeFlexionDeg: [[0, 10], [0.5, 30]], rightHipAdductionDeg: [[0, 5]] })));
+  assert.deepEqual(session.frames[0], { timeMs: 0, angles: { rightKnee: 180, leftKnee: 170 } });
+  const half = session.frames.find(f => f.timeMs === 500);
+  assert.equal(half.angles.leftKnee, 150);
+  assert.equal(session.frames.at(-1).angles.leftKnee, undefined, 'a frame the left series lacks has no left value, not a made-up one');
+  assert.ok(!('rightHipAdduction' in session.frames[0].angles), 'hip adduction has no app angle and is not passed on');
+});
+
+test('a PC-check file of an unknown format, or without a scored knee, is refused', () => {
+  const files = { 'ref.mot': reference(), 'old.json': JSON.stringify({ format: 'kinelab-detective.pc-check/2', angles: {} }), 'left.json': JSON.stringify({ format: 'kinelab-detective.pc-check/1', angles: { leftKneeFlexionDeg: [[0, 1]] } }) };
+  const run = app => runDetectiveValidation({ exercise: 'squat', joints: ['knee_angle_r:rightKnee'], trials: [{ person: 'P01', app, ref: 'ref.mot' }] }, p => files[p]);
+  assert.throws(() => run('old.json'), /not a clip run/);
+  assert.throws(() => run('left.json'), /rightKnee/);
 });

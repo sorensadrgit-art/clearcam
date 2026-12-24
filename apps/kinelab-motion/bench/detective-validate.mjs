@@ -11,7 +11,8 @@
  *
  * The measured side ("app") may be a clip-runner export ("pass": index or preset, default 0),
  * an exported session, an OpenSim .mot/.sto ("appColumns": { appKey: column }, default the
- * reference column; a key that is not scored, such as rightHip, only helps find the reps), or joint positions ({ timeSec, points }, with "angles": { appKey: [a, b, c] }).
+ * reference column; a key that is not scored, such as rightHip, only helps find the reps), or joint positions ({ timeSec, points }, with "angles": { appKey: [a, b, c] }),
+ * or a PC-check file (format "kinelab-detective.pc-check/1": rightKnee and leftKnee only).
  *
  * bench/validate.mjs pools every rep as if it were a separate person, so its intervals come
  * out too narrow. Here a person counts once: their mean difference over all their reps. The
@@ -54,6 +55,26 @@ export function motToSession(parsed, map, exerciseId = null) {
     exerciseId,
     frames: parsed.timeMs.map((timeMs, i) => ({ timeMs, angles: Object.fromEntries(series.map(([key, values, fn]) => [key, values[i] === null ? null : fn(values[i])])) })),
   };
+}
+
+const PC_CHECK_FORMAT = 'kinelab-detective.pc-check/1';
+const PC_CHECK_ANGLES = { rightKnee: 'rightKneeFlexionDeg', leftKnee: 'leftKneeFlexionDeg' };
+
+/**
+ * A PC-check file (tools/kinelab-pc-check/pc_check.py) as a session. Its knee series are bend
+ * in degrees, bend positive; the app's angle is 180 minus that. Its hip series is adduction,
+ * which the app has no angle for, so it is not passed on.
+ */
+export function pcCheckToSession(data, exerciseId = null) {
+  const byTime = new Map();
+  for (const [key, series] of Object.entries(PC_CHECK_ANGLES)) {
+    for (const [timeSec, bendDeg] of data.angles?.[series] ?? []) {
+      const timeMs = Math.round(timeSec * 1e6) / 1e3;
+      if (!byTime.has(timeMs)) byTime.set(timeMs, { timeMs, angles: {} });
+      byTime.get(timeMs).angles[key] = 180 - bendDeg;
+    }
+  }
+  return { exerciseId, frames: [...byTime.values()].sort((x, y) => x.timeMs - y.timeMs) };
 }
 
 /** Interior angle at b, in degrees, from three positions ([x, y] or [x, y, z]); null when it cannot be measured. */
@@ -150,9 +171,14 @@ function loadMeasured(text, trial, joints, exerciseId, referenceFormat) {
   }
   const data = JSON.parse(text);
   if (Array.isArray(data.passes)) return clipRunToSession(data, { pass: trial.pass ?? 0, exerciseId });
+  if (data.format === PC_CHECK_FORMAT) {
+    const session = pcCheckToSession(data, exerciseId);
+    for (const j of joints) if (!session.frames.some(f => f.angles[j.appKey] !== undefined)) throw new Error(`${trial.app}: the PC-check file has no ${j.appKey} series`);
+    return session;
+  }
   if (data.points) return pointsToSession(data, trial.angles, exerciseId);
   if (Array.isArray(data.frames)) return { ...data, exerciseId: exerciseId ?? data.exerciseId ?? null };
-  throw new Error(`${trial.app}: not a clip run, a session, joint positions or a .mot`);
+  throw new Error(`${trial.app}: not a clip run, a session, joint positions, a PC-check file or a .mot`);
 }
 
 /** @param {{ exercise?: string, joints: string[], trials: Object[], source?: 'offline'|'live' }} manifest */
