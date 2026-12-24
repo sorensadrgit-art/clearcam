@@ -328,9 +328,31 @@ Section 8, step 4, as written: `uv venv ~/.venv/rtm --python 3.12`, `rtmlib` 0.0
 
 **What this does not show.** No joint angle was computed and nothing was compared with a reference. The times include detection on every frame and come from one run of one clip.
 
-### Waiting on the owner (the rest of task 2.2, and tasks 2.5 to 2.9)
+### Task 2.2, second half: OpenCap lab validation on disk (2026-12-24)
 
-OpenCap `LabValidation_withVideos` is not downloaded; it needs the owner's SimTK account. Tasks 2.5 to 2.9 score against it.
+The owner downloaded `LabValidation_withVideos.zip` through their SimTK account and accepted its licence on the download form (Apache License 2.0, copyright Stanford University, as shown there).
+
+| Item | Value |
+| --- | --- |
+| Zip | 19977058086 bytes, SHA-256 `c36f8c24b8c779b742ad69711644f0d79a6da1d2e57ecde40a97b127309ed5b1` |
+| Unpacked to | `C:\kinelab-data\opencap\`, outside the repo and outside OneDrive |
+| Files | 12057 files, 24630566297 bytes, every one CRC-checked while unpacking |
+| Left out | 1794 `desktop.ini` files |
+| Beside it | `FILES.txt` (size and path of every file) and `LICENSE.txt` (a dated note of the licence as shown; not the full text) |
+
+- The first download was the wrong file set (`FieldStudy`: no video, no lab reference). It was not used and was left where the owner saved it.
+- The owner also unpacked the zip into a OneDrive folder. That copy was read but not changed; the scored copy is the one above.
+- The zip holds `.dll`, `.cpp` and `.pickle` files. None is run. The camera calibration pickles were read through a reader that only allows numpy arrays.
+- `subject6` has no video, so 9 people can be scored.
+- Open items 1 to 4 of `PROTOCOL.md` are closed by its amendment of this date. No tracker has seen a clip and no score exists.
+
+**Choices made where the plan is silent,** all fixed before any score: both 70° cameras are scored and the gate takes the worse one; the gate uses both squat trials together; `Cam2` (0°) is not scored.
+
+**Not checked.** The 45° and 70° names are the paper's; the calibration files give 32° to 43° and 58° to 70° between viewing directions, which is not the same measure. Whether Playwright's Chromium plays the converted clips. The full Apache text against what the form showed below the visible lines.
+
+### Waiting on the owner
+
+Nothing blocks task 2.5. The gate reading stays open to the owner until the first score: 70° view, worse knee, worse of the two 70° cameras, both squat trials together.
 
 ### AI-use log
 
