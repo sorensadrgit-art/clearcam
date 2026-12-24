@@ -161,6 +161,59 @@ run 2  numbersSha256 cf66791a3ba96691664c6ebca5f9df668a1440f705f81e0957dc20a8cee
 
 - The first run, with the network, gave the same checksum. A person was tracked in 81 of 90 frames of the adaptive pass and none of the direct pass. That clip is a street scene: it shows repeatability only and says nothing about accuracy.
 - "Network off" here means every request outside the local server and the saved files was refused by the browser. The PC's network adapter stayed on.
+- **Finding: the tracker library posts a usage log on its own**, to `https://odml.pa.googleapis.com/v1/log`, twice per run of the clip runner. Its content was not read. The script refuses and counts it. The live app does the same: see the check below.
+- Playwright's Chromium played the repo's H.264 clip. Whether it plays the datasets' clips is not known yet.
+- The script's own 4 checks run with `python tools/kinelab-pc-check/test_live_clip_run.py`. CI does not run them.
+
+### Check: does the live app send the usage log? Yes
+
+Asked for by the owner on 2026-12-23. The live app (`index.html`, detective off, as on `main`) was run in Chromium with a fake camera and the saved tracker files, and every request to an outside address was recorded and refused.
+
+| Run | Outside requests |
+| --- | --- |
+| 25 s | None |
+| 75 s | One: `POST https://odml.pa.googleapis.com/v1/log`, `application/x-protobuf`, 143 bytes |
+
+- The library's own code sends its queue every 60 seconds and once more when a tracker is closed. That is why the short run showed nothing and the clip runner, which closes a tracker after each pass, showed two.
+- The 143 bytes hold the library version `1.2.3` and a few small numbers. That is too small to hold a picture. What each number means was not worked out.
+- Like any request, it also shows the sender's network address to the receiver, and the library adds its own key as a header.
+- This comes from MediaPipe Tasks Vision 1.2.3, not from the detective, and it was there before this work. The app's start screen says "Local processing".
+- Nothing was changed. Switching it off would mean an edit under `src/tracking/`, outside this plan's file list, and whether the library has a switch for it was not looked up.
+- Not checked: a real phone, a real camera, or what the receiver does with it.
+
+### Check: can the usage log be switched off? Not by an option; a guard works
+
+Asked for by the owner on 2026-12-24.
+
+- **No supported switch.** The 1.2.3 library builds its logger for every task, with no option read. An open request upstream, `google-ai-edge/mediapipe` issue 6407 (opened 2026-11-16), asks for one and has no maintainer answer. A commenter there reports the same in 1.3.0.
+- **A guard works.** The logger calls the page's own `fetch` when it sends. A wrapper that rejects only `https://odml.pa.googleapis.com/` was injected by the test browser, with no app file changed (real output):
+
+```text
+clip runner, guard on     outside requests []  guarded 2  numbersSha256 cf66791a3ba96691664c6ebca5f9df668a1440f705f81e0957dc20a8cee64ebd  page errors []  console errors []
+live app 80 s, guard on   outside requests []  guarded 1  page errors []  console errors []
+```
+
+- The checksum is the same as without the guard, so tracking is unchanged.
+- Not tested: the leg-recovery worker. It loads the library a second time and has its own `fetch`, so it needs the same guard.
+- Nothing in the app was changed. The fix would touch `src/tracking/`, outside this plan's file list, so it waits for the owner's yes.
+
+### Fix: the usage log no longer leaves the browser
+
+Approved by the owner on 2026-12-24, for two files outside this plan's list: `src/tracking/mediapipe-runner.mjs` (17 lines added) and `src/tracking/recovery-worker.mjs` (one line changed, one added). `blockUsageLog()` refuses `https://odml.pa.googleapis.com/` in the scope's own `fetch`; the runner calls it before the library loads, and so does the leg-recovery worker.
+
+- Tests first: `tests/usage-log-guard.test.mjs`, 5 tests. With the function but without the two calls, the two wiring tests failed; with the calls, 5 of 5 pass.
+- In a browser, every outside request recorded and refused (real output, before is `main` at `4bfd9db`):
+
+| Run | Before | After |
+| --- | --- | --- |
+| Live app, 90 s | 1 request to the usage log | none |
+| Leg-recovery worker started directly, one detection, 70 s | 1 request to the usage log | none |
+| Clip runner on saved tracker files | 2 refused by the script | 0 reached the script, same checksum `cf66791a…` |
+
+- App tests 1893 of 1893 (5 new), anatomy tools 261, cloud preview 10, benchmark hash unchanged, detective browser test `Ran 3 tests … OK`.
+- The leg-recovery switch did not start its worker with the fake camera, so the worker was started directly from a test page.
+- Not checked: a real phone or camera. The guard does not cover any other address the library might use in a later version.
+
 - **Finding: the tracker library posts a usage log on its own**, to `https://odml.pa.googleapis.com/v1/log`, twice per run of the clip runner. Its content was not read. The script refuses and counts it. The live app loads the same library, so it probably does the same; that was not checked.
 - Playwright's Chromium played the repo's H.264 clip. Whether it plays the datasets' clips is not known yet.
 - The script's own 4 checks run with `python tools/kinelab-pc-check/test_live_clip_run.py`. CI does not run them.

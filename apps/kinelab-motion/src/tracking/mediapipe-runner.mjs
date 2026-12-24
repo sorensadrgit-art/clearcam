@@ -14,6 +14,22 @@ export const MODEL_URLS = Object.freeze({
   lite: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
 });
 
+/**
+ * The library posts usage stats to this address every minute and when a tracker closes, and has
+ * no option to stop it (google-ai-edge/mediapipe issue 6407). It sends through the scope's own
+ * fetch, so refusing the address there keeps the request from ever leaving. Call once per scope
+ * (page or worker) before the library loads.
+ */
+export const USAGE_LOG_ORIGIN = 'https://odml.pa.googleapis.com/';
+export function blockUsageLog(scope = globalThis) {
+  if (scope.fetch.blocksUsageLog) return;
+  const send = scope.fetch.bind(scope);
+  scope.fetch = (input, init) => (String(input?.url ?? input).startsWith(USAGE_LOG_ORIGIN)
+    ? Promise.reject(new TypeError('KineLab does not send MediaPipe usage logs'))
+    : send(input, init));
+  scope.fetch.blocksUsageLog = true;
+}
+
 /** Most to least accurate; each step is faster. */
 export const MODEL_LADDER = Object.freeze(['heavy', 'full', 'lite']);
 
@@ -126,6 +142,7 @@ export class MediaPipeRunner {
     this.isInitializing = true;
     onStatusUpdate('Loading MediaPipe vision tasks library…');
 
+    blockUsageLog();
     const { FilesetResolver, PoseLandmarker } = await this.loadVision();
     const fileset = await FilesetResolver.forVisionTasks(`${CDN_BASE}/wasm`);
 
