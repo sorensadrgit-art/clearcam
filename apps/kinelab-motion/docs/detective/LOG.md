@@ -197,6 +197,23 @@ live app 80 s, guard on   outside requests []  guarded 1  page errors []  consol
 - Not tested: the leg-recovery worker. It loads the library a second time and has its own `fetch`, so it needs the same guard.
 - Nothing in the app was changed. The fix would touch `src/tracking/`, outside this plan's file list, so it waits for the owner's yes.
 
+### Fix: the usage log no longer leaves the browser
+
+Approved by the owner on 2026-12-24, for two files outside this plan's list: `src/tracking/mediapipe-runner.mjs` (17 lines added) and `src/tracking/recovery-worker.mjs` (one line changed, one added). `blockUsageLog()` refuses `https://odml.pa.googleapis.com/` in the scope's own `fetch`; the runner calls it before the library loads, and so does the leg-recovery worker.
+
+- Tests first: `tests/usage-log-guard.test.mjs`, 5 tests. With the function but without the two calls, the two wiring tests failed; with the calls, 5 of 5 pass.
+- In a browser, every outside request recorded and refused (real output, before is `main` at `4bfd9db`):
+
+| Run | Before | After |
+| --- | --- | --- |
+| Live app, 90 s | 1 request to the usage log | none |
+| Leg-recovery worker started directly, one detection, 70 s | 1 request to the usage log | none |
+| Clip runner on saved tracker files | 2 refused by the script | 0 reached the script, same checksum `cf66791a…` |
+
+- App tests 1893 of 1893 (5 new), anatomy tools 261, cloud preview 10, benchmark hash unchanged, detective browser test `Ran 3 tests … OK`.
+- The leg-recovery switch did not start its worker with the fake camera, so the worker was started directly from a test page.
+- Not checked: a real phone or camera. The guard does not cover any other address the library might use in a later version.
+
 ### After PR 121: three review findings on `bench/detective-validate.mjs`, all fixed
 
 PR 121 was merged to `main` by the owner on 2026-12-23 (squash `a2a88f0`). Its automated review left three findings. Each was reproduced as a failing test first.
