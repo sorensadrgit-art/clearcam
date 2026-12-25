@@ -430,8 +430,52 @@ The owner accepted the gate reading as written in `PROTOCOL.md`: the squat, both
 
 When this was decided the live half had already been scored under the same reading (9.4°, task 2.5). The PC check had not been scored: PBL had finished 27 of its 36 gate clips, the last 9 were being run, and no accuracy number had been worked out. The scoring script (`tools/kinelab-pc-check/score-pbl.mjs`) was written before the score too, and tried only on made-up files with known errors.
 
+### Task 2.6: the PC check on the 36 gate clips, demo settings (2026-12-24)
+
+**Gate 2, PC half, as fixed before the score** (squat, 70° view, both squat trials, worse knee, worse camera): mean absolute error **10.04°** (`Cam0`, left knee), range **±28.7°** (bias -10.0°, SD 5.7°, 9 people). The limit is 5° or less, so **PBL at its demo's settings does not pass**. It is also 0.04° above the "feedback only" band (5° to 10°). The protocol has no rule for a PC result above 10°, so what follows from it is the owner's to decide; it is not rounded into the band here.
+
+These are PBL's demo settings (10,000 steps, all-ones confidences, Samsung lens, no phone tilt), not the paper's. This says nothing about PBL as published.
+
+App angle minus reference, 180° = straight knee, so a negative bias means PBL reads the knee as more bent. One value per person; "range" as in task 2.5. No trial failed and every rep could be scored, in every row.
+
+| Movement | View | Knee | People | Reps | MAE ° | Bias ° | SD ° | Range ° | Live MAE °, task 2.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| squat-both | 70° `Cam0` | right | 9 | 91 | 5.3 | -3.9 | 4.6 | ±19.2 | 5.2 |
+| squat-both | 70° `Cam0` | left | 9 | 91 | **10.0** | -10.0 | 5.7 | ±28.7 | 7.0 |
+| squat-both | 70° `Cam4` | right | 9 | 89 | 6.0 | -6.0 | 2.1 | ±13.0 | 5.9 |
+| squat-both | 70° `Cam4` | left | 9 | 89 | 4.0 | +0.3 | 5.3 | ±17.9 | 9.4 |
+| squats1 | 70° `Cam0` | right | 9 | 46 | 4.1 | -2.4 | 4.6 | ±17.5 | 6.4 |
+| squats1 | 70° `Cam0` | left | 9 | 46 | 8.4 | -8.4 | 4.4 | ±23.0 | 4.4 |
+| squats1 | 70° `Cam4` | right | 9 | 46 | 7.1 | -7.1 | 3.0 | ±17.0 | 6.4 |
+| squats1 | 70° `Cam4` | left | 9 | 46 | 3.5 | -0.2 | 5.2 | ±17.4 | 9.5 |
+| squatsAsym1 | 70° `Cam0` | right | 9 | 45 | 6.6 | -5.4 | 4.9 | ±21.6 | 3.9 |
+| squatsAsym1 | 70° `Cam0` | left | 9 | 45 | 11.6 | -11.5 | 7.3 | ±35.4 | 10.0 |
+| squatsAsym1 | 70° `Cam4` | right | 9 | 43 | 4.9 | -4.9 | 1.7 | ±10.3 | 5.3 |
+| squatsAsym1 | 70° `Cam4` | left | 9 | 43 | 4.6 | +0.9 | 5.7 | ±19.8 | 8.3 |
+
+The live column is for reading side by side only: the live run found slightly different reps and lost one trial (`P01`, `squatsAsym1`, `Cam4`).
+
+**Checks.**
+- `score-pbl.mjs` at commit `556917c`: 36 of 36 files have the right format, PBL commit, settings, frame rate and clip checksum, and a person in every frame.
+- Time lag found for all 72 trial-and-knee rows of the combined squat: -170 ms to +180 ms, median 60 ms, lowest correlation 0.995. No rep excluded.
+- The gate row was worked out a second way, without the rep rules: highest bend in each PBL file against highest bend in its reference file. Mean absolute difference 9.9° against 10.04°, same direction. By person it runs from about 1° (`P06`) to 18° (`P08`), so the miss is not one bad clip.
+
+**Run.** PBL took about 5 to 6 minutes a clip. GPU memory peaked near 4.4 of 8 GB in the setup runs; it was not measured in this batch.
+- The first 27 clips finished between 12:41 and 14:59, when the run ended with the session that had started it.
+- A second run at 17:34 had all 9 remaining clips `Killed` after about 80 s each. No `.wslconfig` existed then, so the 11 GB and 16 GB of swap in the setup notes above were not in effect and WSL's defaults applied. Running out of memory is the likely cause; no kernel log was kept, so it is not confirmed.
+- At 17:49 a `.wslconfig` with `memory=12GB`, `swap=4GB` was made and WSL restarted. The same 9 clips then finished, the last at 18:45. According to the person watching the PC, nothing else was changed. When the earlier file went missing is not known, so neither are the limits for the first 27 clips.
+
+**Correction.** The entry above says no accuracy number had been worked out when the gate reading was accepted. A test manifest for one clip (`P01`, `squats1`, `Cam0`, 12:42 the same day) is on the PC, so that single clip was probably scored to test the tool. No gate row was: 9 of its clips did not exist yet.
+
+**What this does not show.**
+- The paper's settings: 25,000 steps, confidence from 10 views, phone tilt, the right lens. None of it is built yet.
+- The 45° cameras, the sit-to-stands and the other 108 clips. PBL has not been run on them.
+- Whether a second run gives the same angles.
+- 9 people is few, and 10.04° is not a measurable distance from 10°. The distance from 5° is the finding.
+
 ### Waiting on the owner
 
+- What a PC result above 10° means. The protocol only covers 5° or less and 5° to 10°.
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
 
 ### AI-use log
@@ -439,3 +483,4 @@ When this was decided the live half had already been scored under the same readi
 | Tool | Version | Files | Checked by a person |
 | --- | --- | --- | --- |
 | Claude Code | Claude Fable 5.2 | Everything in this phase: `src/detective/*`, `tests/detective-*`, `tests/fixtures/detective-*`, `tests/test_detective_live_browser.py`, the 13 lines in `src/app.mjs`, this log | Nothing yet |
+| Claude Code | See the commit | Task 2.6 score: `tools/kinelab-pc-check/score-pbl.mjs`, the gate-reading and PC-check entries in this log | Nothing yet |
