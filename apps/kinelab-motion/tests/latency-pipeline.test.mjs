@@ -259,7 +259,7 @@ test('a camera pause is not read as a slow device, but a slow frame rate still i
     controller.setCurrentModel('full');
     let fell = false;
     for (let i = 0; i < 400; i++) {
-      now += gapMs + (pauses.includes(i) ? 1200 : 0);
+      now += (typeof gapMs === 'function' ? gapMs(i) : gapMs) + (pauses.includes(i) ? 1200 : 0);
       const start = now;
       now += 30;
       monitor.endInference(start);
@@ -270,4 +270,6 @@ test('a camera pause is not read as a slow device, but a slow frame rate still i
   assert.equal(run(5, []), false);
   assert.equal(run(5, [100, 101, 200, 317]), false, 'the camera stopped for a moment');
   assert.equal(run(170, []), true, '5 frames a second is slow even when each inference is quick');
+  assert.equal(run(500, []), true, 'frames that always come late are slow, not paused');
+  assert.equal(run(i => (i % 2 ? 500 : 5), []), true, 'so are frames where every second one comes late');
 });
