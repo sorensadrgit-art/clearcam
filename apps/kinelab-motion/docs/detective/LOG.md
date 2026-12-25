@@ -639,6 +639,8 @@ With 2 of the 28 clips tracked, the first side-view clip had no angle for the ri
 
 The correction field says `not_scored`: the REHAB24-6 run was at 3 of 28 clips. Nothing in the app reads the file.
 
+**After PR 142: one review finding, fixed.** The errors were rounded to two decimals before the gate was read, so a PC check at 5.004° would have passed a limit of 5°. The gate is now read from the full numbers and only the saved ones are rounded. No result was that close to a limit (nearest: 10.04° against 10°), so no verdict changes.
+
 ### Waiting on the owner
 
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.

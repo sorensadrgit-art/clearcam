@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FORMAT, MEASURES, buildTrustData, gateOf, showOf } from '../bench/detective-trust-data.mjs';
+import { FORMAT, MEASURES, buildTrustData, gateOf, judged, showOf } from '../bench/detective-trust-data.mjs';
 
 const row = (maeDeg, rangeDeg = 20) => ({ maeDeg, rangeDeg });
 const gate = (kind, ...maes) => gateOf({ kind, movement: 'squat', viewDeg: 70, rows: maes.map(m => row(m)) });
@@ -17,6 +17,13 @@ test('a missing value, another view or another movement never gets a number show
   assert.equal(gateOf({ kind: 'live', movement: 'squat', viewDeg: 45, rows: [row(1)] }), 'not_judged');
   assert.equal(gateOf({ kind: 'live', movement: 'sit to stand', viewDeg: 70, rows: [row(1)] }), 'not_judged');
   assert.deepEqual(['passes', 'feedback_only', 'fails', 'not_judged', undefined].map(showOf), ['with_range', 'feedback_only', 'hidden', 'hidden', 'hidden']);
+});
+
+test('the gate is judged on the full number, and only the saved one is rounded', () => {
+  const at = (kind, maeDeg) => { const m = judged({ kind, movement: 'squat', viewDeg: 70, rows: [row(maeDeg, 20.126)] }); return [m.gate, m.show, m.rows[0].maeDeg, m.rows[0].rangeDeg]; };
+  assert.deepEqual(at('pcCheck', 5.004), ['feedback_only', 'feedback_only', 5, 20.13]);
+  assert.deepEqual(at('pcCheck', 10.004), ['fails', 'hidden', 10, 20.13]);
+  assert.deepEqual(at('live', 9.996), ['passes', 'with_range', 10, 20.13]);
 });
 
 /** Nine people, five squats each; the tracker reads every knee 6 degrees too straight. */
