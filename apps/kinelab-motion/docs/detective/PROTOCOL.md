@@ -162,3 +162,15 @@ Written after the demo-settings score was known (10.04°, a fail) and on the sam
 **Judged by** the same gate reading as before: both squat trials together, `Cam0` and `Cam4`, worse knee, worse camera. 5° or less passes. Over 5° and up to 10° is "feedback only". Above 10° is a fail, as the owner decided for the demo settings.
 
 **Order of work.** First `check_paper_fit.py`, which uses a made-up person and no clip. Then one gate clip for its time and memory; its angles are not compared with the reference. Then the other 35. Scored once, when all 36 files exist. If the tool has to be corrected, all 36 are run again with the corrected version and the log says so; `score-pbl.mjs` refuses a mix.
+
+### 2026-12-24, before any RTMPose angle: how RTMPose is run and judged (task 2.7)
+
+Written while the PBL paper-settings batch was running and unscored. The live score (9.4°) and the PBL demo score (10.04°) were known.
+
+- **Run:** `rtm_check.py`, rtmlib 0.0.16, `BodyWithFeet`, mode `performance`, the two model files already on the PC (checksums saved with every result), on the graphics card. The same 36 prepared gate clips as PBL.
+- **Person followed:** the largest box the person detector finds in each frame. The number of frames with more than one person is saved.
+- **A frame with nobody in it is left out.** rtmlib itself does not do this: when its detector finds no one, it guesses a skeleton from the whole picture. The tool therefore calls the detector first.
+- **Angle:** 180° minus the angle between hip, knee and ankle in the picture, for each knee. It is a flat, 2D angle. The cameras are not side-on, so a bent knee can look more or less bent than it is. That is part of what is measured, and it is not corrected here.
+- **No threshold on the keypoint scores**, and lens distortion is not removed. This is the library as shipped.
+- **Scored** by `score-pbl.mjs DATA_DIR rtmpose`, through the same path as PBL, with the same smoothing, time matching and exclusions.
+- **Judged** as a PC check, by the same gate reading: both squat trials together, `Cam0` and `Cam4`, worse knee, worse camera. 5° or less passes, over 5° and up to 10° is "feedback only", above 10° is a fail.

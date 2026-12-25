@@ -495,6 +495,14 @@ The settings, their sources and what could not be restored are fixed in `PROTOCO
 
 **Not checked.** The recipe has never run inside PBL. There is no accuracy number, no measured time and no memory figure for it.
 
+### Task 2.7: RTMPose scoring tool, built but not run (2026-12-24)
+
+The rules are in `PROTOCOL.md` (last amendment). Built in `tools/kinelab-pc-check/`: `rtm_check.py`, its tests, `run-rtm.sh` for the 36 gate clips, and an `rtmpose` mode in `score-pbl.mjs`.
+
+**Correction to the setup entry above.** It says a person was found in 43 of 43 frames of the sample clip. That count could not have come out lower: rtmlib returns a guessed skeleton when its detector finds no one. The new tool asks the detector first and leaves such frames out.
+
+**Checked.** Three tests of the tool's own arithmetic pass. On made-up files the scorer gives the same demo and paper results as before, scores a clean `rtmpose` set, and refuses a PBL file placed in it. **Not checked:** the tool has not run on any clip, so there is no angle and no accuracy number.
+
 ### Waiting on the owner
 
 - Whether to run PBL at the paper's settings on the 36 gate clips.
@@ -507,3 +515,4 @@ The settings, their sources and what could not be restored are fixed in `PROTOCO
 | Claude Code | Claude Fable 5.2 | Everything in this phase: `src/detective/*`, `tests/detective-*`, `tests/fixtures/detective-*`, `tests/test_detective_live_browser.py`, the 13 lines in `src/app.mjs`, this log | Nothing yet |
 | Claude Code | See the commit | Task 2.6 score: `tools/kinelab-pc-check/score-pbl.mjs`, the gate-reading and PC-check entries in this log | Nothing yet |
 | Claude Code | See the commit | Task 2.6 paper settings: the `paper` recipe in `pc_check.py` and its tests, `make_cameras.py`, `check_paper_fit.py`, `run-pbl-paper.sh`, the `paper` mode of `score-pbl.mjs`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |
+| Claude Code | See the commit | Task 2.7 tool: `rtm_check.py` and its tests, `run-rtm.sh`, the `rtmpose` mode of `score-pbl.mjs`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |
