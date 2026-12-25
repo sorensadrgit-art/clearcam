@@ -33,7 +33,11 @@ The owner gave an explicit go for this exact commit. An earlier relayed go was h
 
 **The mixed state found on 2026-12-24 is explained.** PR #99 (`2ba8025`) auto-deployed at 22:01:47Z on 2026-12-13 and was rolled back to `bf8dda8` at 22:49:23Z. The reason was not recorded. PR #99 and #100 both described release checks as still outstanding, which fits a rollback of an unapproved publish, but that is an inference. This deployment includes PR #99 and everything merged after it.
 
-**Not verified:** a real phone, a real person, and data stored in browsers by the previous version. The Cloudflare origins were not changed, and T36 stays on HOLD.
+**Stored data, checked after the deployment.** In Chromium, one browser profile ran `bf8dda8`, `8a6fba8`, `bf8dda8` and `8a6fba8` in turn on one local origin, recording a session in each. Every earlier session opened, its video played, and the stored data did not change. A rollback to `bf8dda8` therefore keeps recordings made with `8a6fba8`. The camera and pose were made up.
+
+**Known difference for returning users:** the app now opens in Free Tracking every time (intended by PR #117) and overwrites the saved exercise. A rollback does not bring that choice back.
+
+**Not verified:** a real phone, a real person, Safari and Firefox, backups moved between versions, and the rollback on Render itself. The Cloudflare origins were not changed, and T36 stays on HOLD.
 
 ## Live re-check (2026-12-24, read-only)
 
