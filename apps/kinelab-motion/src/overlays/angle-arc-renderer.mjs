@@ -15,6 +15,30 @@ function measuredTriplet(landmarks, def, threshold) {
   });
 }
 
+/**
+ * The part of the canvas that stays on screen. Auto framing and preview zoom enlarge .follow-layer
+ * inside a stage that crops it. While a zoom is still moving, only the part that is on screen both
+ * now and at the end counts, so a label is not cut on the way.
+ */
+export function visibleArea(canvas, width, height) {
+  const area = { left: 0, top: 0, right: width, bottom: height };
+  const layer = canvas?.closest?.('.follow-layer');
+  const w = layer?.clientWidth, h = layer?.clientHeight;
+  if (!(w > 0 && h > 0)) return area;
+  const now = new DOMMatrix(getComputedStyle(layer).transform);
+  const end = layer.style.transform; // '', 'scale(z)' or 'translate(x%, y%) scale(z)'
+  const [x = 0, y = 0] = (end.match(/-?[\d.]+(?=%)/g) ?? []).map(Number);
+  const fit = Math.min(w / width, h / height); // object-fit: contain
+  for (const [zoom, dx, dy] of [[now.a, now.e, now.f], [Number(/scale\(([\d.]+)/.exec(end)?.[1] ?? 1), x * w / 100, y * h / 100]]) {
+    if (!(zoom > 0)) continue;
+    area.left = Math.max(area.left, width / 2 - (w / 2 + dx) / zoom / fit);
+    area.right = Math.min(area.right, width / 2 + (w / 2 - dx) / zoom / fit);
+    area.top = Math.max(area.top, height / 2 - (h / 2 + dy) / zoom / fit);
+    area.bottom = Math.min(area.bottom, height / 2 + (h / 2 - dy) / zoom / fit);
+  }
+  return area;
+}
+
 export class AngleArcRenderer {
   /**
    * Draws circular angle sweep arcs at joints with measured angles.
@@ -94,6 +118,7 @@ export class AngleArcRenderer {
 
     ctx.save();
     const placed = [];
+    const area = visibleArea(ctx.canvas, canvasWidth, canvasHeight);
     const fontSize = Math.max(11, 14 * scale);
     ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
 
@@ -119,12 +144,17 @@ export class AngleArcRenderer {
       const offsetX = isLeft ? -boxWidth - 10 * scale : 10 * scale;
       const offsetY = -boxHeight / 2;
 
-      const x = Math.max(6, Math.min(canvasWidth - boxWidth - 6, pj.x + offsetX));
-      const start = Math.max(6, Math.min(canvasHeight - boxHeight - 6, pj.y + offsetY));
+      let x = Math.max(6, Math.min(canvasWidth - boxWidth - 6, pj.x + offsetX));
+      let start = Math.max(6, Math.min(canvasHeight - boxHeight - 6, pj.y + offsetY));
+      // A joint and label that are both zoomed out of view stay out of view.
+      if (Math.max(pj.x, x + boxWidth) < area.left || Math.min(pj.x, x) > area.right ||
+        Math.max(pj.y, start + boxHeight) < area.top || Math.min(pj.y, start) > area.bottom) continue;
+      x = Math.max(area.left + 6, Math.min(area.right - boxWidth - 6, x));
+      start = Math.max(area.top + 6, Math.min(area.bottom - boxHeight - 6, start));
       const y = [0, 1, -1, 2, -2].map(step => start + step * (boxHeight + 2 * scale))
-        .find(top => top >= 6 && top + boxHeight <= canvasHeight - 6 &&
+        .find(top => top >= area.top + 6 && top + boxHeight <= area.bottom - 5.99 &&
           placed.every(b => x + boxWidth <= b.x || b.x + b.width <= x || Math.abs(b.y - top) >= boxHeight));
-      if (y === undefined || boxWidth > canvasWidth - 12) continue;
+      if (y === undefined || boxWidth > area.right - area.left - 12) continue;
       placed.push({ x, y, width: boxWidth });
 
       // Dark translucent pill badge

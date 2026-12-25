@@ -409,6 +409,83 @@ class GuidedRomBrowser(unittest.TestCase):
                         for node in page.locator(selector).all():
                             expect(node).to_have_text('')
 
+    def test_angle_labels_are_never_cut_by_the_zoomed_camera_picture(self):
+        """Auto framing and preview zoom crop the canvas. A label that loses a digit is a wrong reading."""
+        shots = os.environ.get('KINELAB_SHOTS')
+        for width, height in ((344, 882), (360, 800), (412, 915), (1440, 900)):
+            with self.open_app(width, height) as page:
+                self.install_synthetic_camera(page)
+                page.evaluate("""async () => {
+                  // A deep squat far from the camera: the whole body is seen, so auto framing enlarges the picture.
+                  const { MediaPipeRunner } = await import('./src/tracking/mediapipe-runner.mjs');
+                  const { generateSquatSequence } = await import('./bench/synthetic-pose.mjs');
+                  const { landmarks, worldLandmarks } = generateSquatSequence({reps: 1, seed: 3, maxFlexDeg: 115}).frames[81];
+                  const small = landmarks.map(p => ({...p, x: .5 + (p.x - .5) * .45, y: .5 + (p.y - .5) * .45}));
+                  MediaPipeRunner.prototype.detectForVideo = () => ({landmarks: small.map(p => ({...p})), worldLandmarks: worldLandmarks.map(p => ({...p}))});
+                  navigator.mediaDevices.getUserMedia = async () => syntheticCamera.captureStream(30);
+                  const proto = CanvasRenderingContext2D.prototype, {clearRect, roundRect, fillText} = proto;
+                  const pose = context => context.canvas.id === 'pose-canvas';
+                  let box;
+                  window.drawn = [];
+                  proto.clearRect = function(...args) { if (pose(this)) drawn = []; return clearRect.apply(this, args); };
+                  proto.roundRect = function(...args) { if (pose(this)) box = args; return roundRect.apply(this, args); };
+                  proto.fillText = function(text, ...rest) {
+                    if (pose(this) && text.includes('\u00b0')) drawn.push({text, box});
+                    return fillText.call(this, text, ...rest);
+                  };
+                  const layer = document.querySelector('#follow-layer'), stage = document.querySelector('#video-stage');
+                  window.labelsOnScreen = () => {
+                    const canvas = document.querySelector('#pose-canvas'), r = canvas.getBoundingClientRect(), s = stage.getBoundingClientRect();
+                    const fit = Math.min(r.width / canvas.width, r.height / canvas.height);
+                    const left = r.left + (r.width - fit * canvas.width) / 2, top = r.top + (r.height - fit * canvas.height) / 2;
+                    return drawn.map(({text, box: [x, y, w, h]}) => ({text, left: left + x * fit - s.left, right: s.right - left - (x + w) * fit,
+                      top: top + y * fit - s.top, bottom: s.bottom - top - (y + h) * fit, width: w * fit, height: h * fit}));
+                  };
+                  window.settled = scale => {
+                    const m = new DOMMatrix(getComputedStyle(layer).transform);
+                    return Math.abs(m.a - scale) < .001 && !layer.getAnimations().length;
+                  };
+                }""")
+                page.locator('.advanced-controls').evaluate('el => { el.open = true; }')
+                page.locator('#model-choice').select_option('full')
+                for mirroring in ('off', 'on'):
+                    page.evaluate("""value => {
+                      document.querySelector('#open-settings').click();
+                      const control = document.querySelector('#cfg-camera-mirror');
+                      control.value = value; control.dispatchEvent(new Event('change', {bubbles: true}));
+                      document.querySelector('#close-settings').click();
+                    }""", mirroring)
+                    page.get_by_role('button', name='Start ROM session').click()
+                    expect(page.locator('#guided-range')).to_have_text('\u00b135\u00b0', timeout=10000)
+                    self.assertEqual(page.locator('#camera-video').evaluate('el => el.style.transform'),
+                                     'scaleX(-1)' if mirroring == 'on' else 'none')
+                    for action, scale in (('auto', 1.12), ('wide', 1), ('in', 3)):
+                        button = page.locator(f'[data-zoom="{action}"]')
+                        for _ in range(10):
+                            button.evaluate('el => el.click()')
+                            if action != 'in' or button.is_disabled():
+                                break
+                        page.wait_for_function('scale => settled(scale)', arg=scale, timeout=5000)
+                        for size in ('compact', 'large', 'xl'):
+                            page.locator('#angle-size').select_option(size)
+                            page.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+                            # On a loaded machine the made-up pose can expire for a frame; read a frame that has labels.
+                            labels = page.wait_for_function('() => drawn.length && labelsOnScreen()', timeout=5000).json_value()
+                            name = f'{width}-{mirroring}-{scale}-{size}'
+                            if shots:
+                                page.locator('#video-stage').screenshot(path=f'{shots}/{name}.png')
+                            with self.subTest(name):
+                                if scale < 3:
+                                    self.assertTrue([label for label in labels if label['text'].endswith('\u00b0 \u00b135\u00b0')], labels)
+                                for label in labels:
+                                    self.assertGreaterEqual(min(label[side] for side in ('left', 'right', 'top', 'bottom')), 0, label)
+                                for i, a in enumerate(labels):
+                                    for b in labels[:i]:
+                                        self.assertTrue(abs(a['top'] - b['top']) >= a['height'] - .01 or a['left'] >= b['left'] + b['width'] - .01
+                                                        or b['left'] >= a['left'] + a['width'] - .01, (a, b))
+                    page.locator('#stop-button').click()
+                    expect(page.get_by_role('button', name='Start ROM session')).to_be_enabled()
+
     def test_default_model_is_full_on_phones_and_heavy_on_computers(self):
         """With no setting changed, a side-on squat on a phone must show the tested range."""
         android = 'Mozilla/5.0 (Linux; Android 14; SM-S928U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36'
