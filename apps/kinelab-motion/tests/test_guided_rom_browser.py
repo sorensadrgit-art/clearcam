@@ -504,6 +504,46 @@ class GuidedRomBrowser(unittest.TestCase):
             finally:
                 context.close()
 
+    def test_start_error_and_live_messages_are_on_a_phone_screen(self):
+        with self.open_app(412, 915) as page:
+            on_screen = """() => { const r = document.querySelector('#app-message').getBoundingClientRect();
+              return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; }"""
+            page.evaluate("() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('no', 'NotAllowedError'); }; }")
+            page.get_by_role('button', name='Start ROM session').click()
+            expect(page.locator('#app-message')).to_contain_text('Camera permission denied')
+            page.wait_for_function(on_screen, timeout=3000)
+            self.install_synthetic_camera(page)
+            page.get_by_role('button', name='Start ROM session').click()
+            expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=10000)
+            page.wait_for_function(on_screen, timeout=3000)
+
+    def test_a_recording_shown_after_stopping_marks_its_knee_angles(self):
+        with self.open_app(412, 915) as page:
+            self.install_synthetic_camera(page)
+            page.get_by_role('button', name='Start ROM session').click()
+            expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=10000)
+            page.locator('#record-button').click()
+            page.wait_for_timeout(700)
+            page.evaluate("""() => {
+              const fill = CanvasRenderingContext2D.prototype.fillText;
+              window.replayLabels = [];
+              CanvasRenderingContext2D.prototype.fillText = function(text, ...rest) {
+                if (/^\\d+°/.test(text) && /^(700|bold) /.test(this.font)) replayLabels.push(text);
+                return fill.call(this, text, ...rest);
+              };
+            }""")
+            page.locator('#stop-button').click()
+            page.wait_for_function("Number(document.querySelector('#timeline-scrubber').max) > 3")
+            page.evaluate('() => { replayLabels.length = 0; }')
+            page.locator('#timeline-scrubber').evaluate("el => { el.value = '3'; el.dispatchEvent(new Event('input', {bubbles: true})); }")
+            page.wait_for_function('replayLabels.length > 0', timeout=5000)
+            labels = page.evaluate('replayLabels')
+            self.assertTrue([label for label in labels if label.endswith('° ±?')], labels)
+            knees = page.locator('#angle-list .angle-row').filter(has_text='knee')
+            for i in range(knees.count()):
+                if '°' in knees.nth(i).locator('.angle-value').text_content():
+                    expect(knees.nth(i).locator('.knee-range')).to_contain_text('±?')
+
     def test_rep_range_baseline_and_side_difference_are_marked_as_untested(self):
         with self.open_app(412, 915) as page:
             page.evaluate("""async () => {

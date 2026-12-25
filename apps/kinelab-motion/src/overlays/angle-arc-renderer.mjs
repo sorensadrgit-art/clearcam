@@ -112,7 +112,7 @@ export class AngleArcRenderer {
     highContrast = false,
     scale = 1.0,
     minVisibility = 0.55,
-    kneeRange = null, // live view only: the range that belongs beside a knee angle
+    kneeRange = null, // the range that belongs beside a knee angle
   } = {}) {
     if (!landmarks || !angles) return;
 

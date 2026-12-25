@@ -249,3 +249,25 @@ test('display FPS survives lighting and model resets but clears between sessions
   monitor.endInference(now - 10);
   assert.equal(monitor.displayFps, '<1');
 });
+
+test('a camera pause is not read as a slow device, but a slow frame rate still is', async t => {
+  const { AdaptiveController } = await import('../src/tracking/adaptive-controller.mjs');
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const run = (gapMs, pauses) => {
+    const monitor = new PerformanceMonitor(), controller = new AdaptiveController();
+    controller.setCurrentModel('full');
+    let fell = false;
+    for (let i = 0; i < 400; i++) {
+      now += gapMs + (pauses.includes(i) ? 1200 : 0);
+      const start = now;
+      now += 30;
+      monitor.endInference(start);
+      fell ||= controller.evaluate(monitor.getMetrics(false), now).shouldFallback;
+    }
+    return fell;
+  };
+  assert.equal(run(5, []), false);
+  assert.equal(run(5, [100, 101, 200, 317]), false, 'the camera stopped for a moment');
+  assert.equal(run(170, []), true, '5 frames a second is slow even when each inference is quick');
+});

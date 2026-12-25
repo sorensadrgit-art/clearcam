@@ -70,7 +70,7 @@ import { buildConstraintLadder, acquireCamera, tuneTrack, describeCapture, Caden
 import { mountRecovery, recoveryBlocks } from './tracking/leg-recovery.mjs';
 import { mountPair } from './paired/panel.mjs';
 import { detectiveEnabled } from './detective/switch.mjs';
-import { changeMark, isKnee, kneeRange, loadTrustData } from './ui/knee-range.mjs';
+import { REPLAY_RANGE, changeMark, isKnee, kneeRange, loadTrustData } from './ui/knee-range.mjs';
 import { PortablePanel, bindReview, showMovementReport } from './ui/portable-panel.mjs';
 const el = id => document.getElementById(id);
 
@@ -624,8 +624,9 @@ function renderReplayTelemetry(frame) {
   renderTelemetry(frame.angles, null, null, true, 640, 480, {
     reliabilityLandmarks: recordedLandmarks(frame.landmarks),
     view: null,
+    range: REPLAY_RANGE,
   });
-  renderSymmetry(frame.angles);
+  renderSymmetry(frame.angles, REPLAY_RANGE);
 }
 
 let anatomyBridge = null;
@@ -810,7 +811,7 @@ function updateAngleDimUI(dimension = 'auto', view = null) {
 function renderTelemetry(angles, smoothedLandmarks = null, worldLandmarks = null, use3DSegments = true, width = 640, height = 480, {
   reliabilityLandmarks = smoothedLandmarks,
   view = appState.lastView,
-  range = null, // live only
+  range = null,
 } = {}) {
   const reliability = angleReliability(angles, reliabilityLandmarks, view);
   for (const def of ANGLE_DEFINITIONS) {
@@ -1787,6 +1788,7 @@ async function startCamera() {
           : 'Unable to start. Verify camera connection, network access for model, then retry.',
       true
     );
+    nodes.message.scrollIntoView({ block: 'nearest' });
   }
 }
 
@@ -2146,6 +2148,7 @@ player.subscribe((frame, isPlaying) => {
     showJointMarkers: cfg.overlays.showJointMarkers,
     showDegreeLabels: cfg.overlays.showDegreeLabels,
     showAngleArcs: cfg.overlays.showAngleArcs,
+    kneeRange: REPLAY_RANGE,
     mirrored: false,
   });
 
@@ -2162,6 +2165,7 @@ player.subscribe((frame, isPlaying) => {
       showDegreeLabels: cfg.overlays.showDegreeLabels,
       showAngleArcs: cfg.overlays.showAngleArcs,
       showGhost: cfg.overlays.showGhost,
+      kneeRange: REPLAY_RANGE,
       mirrored: false,
     });
     renderReplayTelemetry(frame);

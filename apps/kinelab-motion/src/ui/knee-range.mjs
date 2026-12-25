@@ -14,6 +14,9 @@ const unknown = why => Object.freeze({ deg: null, short: '±?', long: 'Range unk
 
 export const UNKNOWN_RANGE = unknown('The accuracy data has not loaded.');
 
+/** Recordings do not store which settings and view were used, so no range can be given for them. */
+export const REPLAY_RANGE = unknown('Saved recordings have no tested range.');
+
 export const isKnee = key => /knee$/i.test(String(key ?? ''));
 
 /** The lab comparison covered single knee angles only, not a range of motion or a difference between two of them. */
