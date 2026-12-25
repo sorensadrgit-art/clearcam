@@ -237,7 +237,7 @@ Written after the result was known, so it is not a rule fixed in advance. It can
 
 **Not blind.** Written after every other score was known, including the Full model's on these same 36 clips (9.4°, ±35.4°, worst row `Cam4` left knee). No angle from the Heavy model on these clips had been computed. **Not approved:** the owner has not yet decided whether to run it. This entry only fixes the rules in case they do.
 
-**Why.** Phones and computers both start on Heavy with the default settings, and the app shows "Range unknown" there because only Full was scored. (The table of trackers above calls Full the phone default. That holds only in the Adaptive and Low Light modes.) Full stays the headline and gate 2 stays as decided, whatever Heavy does.
+**Why.** Computers start on Heavy with the default settings, and the app shows "Range unknown" there because only Full was scored. (Phones did too in the release of 2026-12-25, `8a6fba8`, until the owner had them start on Full.) Full stays the headline and gate 2 stays as decided, whatever Heavy does.
 
 **Run.** `run-live-heavy.sh`, which calls the same `live_clip_run.py` and clip runner as task 2.5 with `--model heavy`.
 
@@ -258,7 +258,7 @@ Written after the result was known, so it is not a rule fixed in advance. It can
 | Outcome | Meaning |
 | --- | --- |
 | Passes | Heavy may be proposed for its **own** range, under the same conditions as Full: squats, Auto angle setting, at most 35° from side-on. Full's ±35° is never used for Heavy, or the other way round. If Heavy's range is wider than Full's, the wider number is the one shown |
-| Fails | Heavy keeps "Range unknown". Its error is reported. Whether the app should then start on Full is a separate question |
+| Fails | Heavy keeps "Range unknown". Its error is reported. Whether computers should then start on Full is a separate question |
 | Cannot be scored (it does not run on the GPU, or not all 36 clips finish) | Heavy keeps "Range unknown", and the log says why. No partial score |
 
 - **Heavy better or worse than Full:** reported side by side as a description. 9 people and one run each are too few to call one model more accurate.

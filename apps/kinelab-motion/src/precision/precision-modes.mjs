@@ -13,8 +13,8 @@ function deepFreeze(obj) {
 export const PRECISION_MODES = deepFreeze({
   maximum: {
     label: 'Maximum enhancement',
-    description: 'Heavy model preference, responsive lighting assistance, joint-angle checks and brief visual tracking continuity. Adapts to the performance your device can sustain.',
-    preferredModel: 'heavy',
+    description: 'Responsive lighting assistance, joint-angle checks and brief visual tracking continuity. With Model on Auto, starts on Full on phones and Heavy on computers, then adapts to the performance your device can sustain.',
+    preferredModel: null, // device default: the accuracy range was tested on Full, so phones start there
     minSubjectPx: 480,
     enhancement: true,
     responsiveLighting: true,
