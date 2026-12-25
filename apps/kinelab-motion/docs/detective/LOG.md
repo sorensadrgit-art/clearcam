@@ -641,6 +641,12 @@ The correction field says `not_scored`: the REHAB24-6 run was at 3 of 28 clips. 
 
 **After PR 142: one review finding, fixed.** The errors were rounded to two decimals before the gate was read, so a PC check at 5.004° would have passed a limit of 5°. The gate is now read from the full numbers and only the saved ones are rounded. No result was that close to a limit (nearest: 10.04° against 10°), so no verdict changes.
 
+### Task 2.8: ready to score, before any REHAB24-6 error was computed (2026-12-25)
+
+- **Second method written in advance.** `check_correction.py` works the correction out without the scorer, the app's rep rules or a lag estimate. On made-up clips with a sloped error that differs per person, the two agree within 0.1° in every row. A difference of more than about 1° on the real clips needs an explanation.
+- **Dry run on the PC with made-up clips.** The scoring command ran to the end in a temporary folder and gave the known answer. No REHAB24-6 result was scored.
+- **What had been seen.** At 05:03 EST, 7 of 28 clips were tracked. Only the number of frames with an angle was counted: in the three side clips the left knee has an angle in every frame, the right knee in 0 of 3,321, 106 of 1,209 and 21 of 1,446.
+
 ### Waiting on the owner
 
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
