@@ -108,7 +108,7 @@ means the plan names it; "Recommended" means no gate text requires it.
 | AND-MID-1 | Target Android phone | Chrome | Front and rear | Mid | **REQUIRED** | `FORMAL-QUALIFICATION-PLAN.md:10` ("Target Android Chrome + TalkBack") |
 | DSK-USB-CHR | Desktop | Chrome | External USB webcam | Mid | Recommended | Camera variant; no gate text |
 | DSK-MAC-CHR | Mac | Chrome | Built-in webcam | Mid | Recommended | No gate text |
-| AND-LOW-1 | Low-end Android phone | Chrome | Front and rear | Low | Recommended | No gate text. The app offers a Lite model for "Low-end devices" (`index.html:440`); Auto uses Full on phones (`index.html:131`). |
+| AND-LOW-1 | Low-end Android phone | Chrome | Front and rear | Low | Recommended | No gate text. The app offers a Lite model for "Low-end devices" (`index.html:440`); With default settings Auto starts phones on Heavy; the label in the app says Full. |
 | IOS-OLD | Older iPhone | Safari | Front and rear | Low | Recommended | No gate text |
 | TAB-IPAD | iPad | Safari | Front and rear | Mid | Recommended | No gate text |
 

@@ -68,7 +68,8 @@ The correction is therefore marked `held` in `trust-data.json`, without the line
 The owner decided on 2026-12-25 that students see the live knee angle, always with its range.
 
 - **Squats on the Full model with the Auto angle setting, seen from nearly side-on:** `±35°`, the worst range of the 70° views, with a sentence saying where it comes from.
-- **Everything else:** `±?` or "Range unknown". This includes every other movement, turning more than 35° away from side-on, and the Heavy model, which is the default on computers. Phones use Full by default.
+- **Everything else:** `±?` or "Range unknown". This includes every other movement, turning more than 35° away from side-on, and the Heavy model.
+- **With default settings no device shows `±35°` at the start.** Phones and computers both start on Heavy, because the default precision mode asks for it. `±35°` appears when Full is chosen, or when a slow device steps down to Full. An earlier version of this page said that phones use Full by default. That was wrong.
 - PC-check, RTMPose and correction numbers stay hidden.
 - Saved sessions, replays and exports do not show a range yet.
 
