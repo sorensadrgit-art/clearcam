@@ -58,13 +58,15 @@ test('clips and references go through the app’s own rep rules, and an unusable
   const usable = t => t < START + 2 * T + 500 || t > START + 3 * T - 500; // the third repetition is not; 500 ms margin as in rehab_prepare.py
   const csv = `time (s),knee_r,knee_l,knee_r_ok,knee_l_ok\n${times.map(t => { const v = angle(t).toFixed(3); return `${(t / 1000).toFixed(6)},${v},${v},${usable(t) ? `${v},${v}` : ','}`; }).join('\n')}\n`;
   const run = JSON.stringify({ passes: [{ preset: 'adaptive', frames: times.map((t, id) => ({ id, mediaTimeSec: t / 1000, angles: { rightKnee: angle(t) + 6, leftKnee: angle(t) - 4 } })) }, { preset: 'direct', frames: [] }] });
-  const clips = [{ name: 'PM_900_c18_side', person: 'R07', view: 'side' }];
+  const clips = [{ name: 'PM_900_c17_half', person: 'R07', view: 'half' }];
   const rows = rehabRows(clips, p => (p.endsWith('.csv') ? csv : run));
-  assert.deepEqual(Object.keys(rows), ['side rightKnee', 'side leftKnee']);
-  const [right] = rows['side rightKnee'];
+  assert.deepEqual(Object.keys(rows), ['half rightKnee', 'half leftKnee']);
+  // Side-on the right knee is behind the left leg: only the near knee is fitted and judged.
+  assert.deepEqual(Object.keys(rehabRows([{ ...clips[0], view: 'side' }], p => (p.endsWith('.csv') ? csv : run))), ['side leftKnee']);
+  const [right] = rows['half rightKnee'];
   assert.deepEqual([right.person, right.failed, right.scored.length, right.excluded], ['R07', false, REPS - 1, 1]);
   for (const r of right.scored) close(r.app - r.ref, 6, 0.2, 'right');
-  for (const r of rows['side leftKnee'][0].scored) close(r.app - r.ref, -4, 0.2, 'left');
+  for (const r of rows['half leftKnee'][0].scored) close(r.app - r.ref, -4, 0.2, 'left');
 });
 
 test('a clip whose timing cannot be matched still counts its reps as unmeasurable', () => {
@@ -72,6 +74,6 @@ test('a clip whose timing cannot be matched still counts its reps as unmeasurabl
   const angle = t => (t > 1500 && t < 1500 + 5 * T ? 180 - 45 * (1 - Math.cos(((t - 1500) % T) / T * 2 * Math.PI)) : 180);
   const csv = `time (s),knee_r,knee_l,knee_r_ok,knee_l_ok\n${times.map(t => `${(t / 1000).toFixed(6)},170,170,170,170`).join('\n')}\n`; // a flat reference
   const run = JSON.stringify({ passes: [{ preset: 'adaptive', frames: times.map((t, id) => ({ id, mediaTimeSec: t / 1000, angles: { rightKnee: angle(t), leftKnee: angle(t) } })) }, { preset: 'direct', frames: [] }] });
-  const [trial] = rehabRows([{ name: 'x', person: 'R01', view: 'side' }], p => (p.endsWith('.csv') ? csv : run))['side rightKnee'];
+  const [trial] = rehabRows([{ name: 'x', person: 'R01', view: 'half' }], p => (p.endsWith('.csv') ? csv : run))['half rightKnee'];
   assert.deepEqual([trial.person, trial.failed, trial.scored.length, trial.excluded], ['R01', true, 0, 5]);
 });

@@ -195,3 +195,12 @@ Written before any REHAB24-6 clip was cut or tracked. Only the labels and the re
 
 - **One clip per unbroken stretch in one direction**, not one per direction. In `PM_105` the person faces camera 17, then turns to the half-profile, then faces camera 17 again. That is 10 stretches facing camera 17 and 9 in half-profile, so 28 clips. Which reps count does not change.
 - **No range, no approval.** If the worst row has too few people for a range, the correction is not used. The rule already asked for a range that does not get wider; the first version of the tool let a missing one through.
+
+### 2026-12-25, before any correction number: the far knee in the side view (task 2.8)
+
+Changed after 2 of the 28 clips had been tracked. What had been seen: how many frames gave a knee angle, and the smallest and largest live angle in those two clips. No error against the reference had been computed.
+
+- **What was wrong:** in the first side-view clip the right knee, which is behind the left leg, got no angle in any of 3321 frames. A row without values can never improve. If the other side-view clips are the same, the rule above could not have approved any correction, whatever the data said.
+- **Now:** in the side view only the knee nearest the camera (left) is fitted and judged. The half-profile keeps both knees. A row without values, or with too few people for a range, still blocks approval.
+- **Effect:** approval becomes possible where it probably was not. It does not touch gate 2.
+- **To check before the error is read:** that the left knee is the measured one in every side-view clip.

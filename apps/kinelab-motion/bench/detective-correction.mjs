@@ -18,6 +18,8 @@ import { runDetectiveValidation, summarizeByPerson } from './detective-validate.
 export const MIN_PEOPLE = 5;
 export const MIN_SLOPE = 0.5; // below this, turning the line round would more than double every error
 const KNEES = { rightKnee: 'knee_r', leftKnee: 'knee_l' };
+// Side view: the person faces camera 17 and camera 18 films their left. The right knee is behind the left leg and is not judged.
+const FAR_KNEE = { side: 'rightKnee' };
 
 /**
  * The line corrected = a + b * app, every person weighing the same however many reps they have.
@@ -69,10 +71,11 @@ export function judgeCorrection(rows) {
   return { use: Number.isFinite(after.halfRangeDeg) && after.maeDeg < before.maeDeg && after.halfRangeDeg <= before.halfRangeDeg, worstRow: { before, after }, line: fitLine(all), table };
 }
 
-/** The REHAB24-6 reps by view and knee. The lag comes from the whole reference; only usable repetitions are then scored. */
+/** The REHAB24-6 reps by view and knee, without the far knee of the side view. The lag comes from the whole reference; only usable repetitions are then scored. */
 export function rehabRows(clips, read) {
   const rows = {};
   for (const view of [...new Set(clips.map(c => c.view))]) for (const [appKey, column] of Object.entries(KNEES)) {
+    if (FAR_KNEE[view] === appKey) continue;
     const trials = clips.filter(c => c.view === view).map(c => ({ person: c.person, app: `${c.name}.json`, ref: `${c.name}.csv` }));
     const manifest = { exercise: 'squat', source: 'live', joints: [`${column}:${appKey}:interior`], trials };
     const whole = runDetectiveValidation(manifest, read, { keepReps: true });
