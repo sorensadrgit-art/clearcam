@@ -597,7 +597,28 @@
   }
  ],
  "correction": {
-  "status": "not_scored"
+  "status": "held",
+  "reason": "worse on the lab clips",
+  "appliesTo": "live tracker, deepest squat bend",
+  "fittedOn": "REHAB24-6",
+  "worstRowOnPeopleLeftOut": {
+   "before": {
+    "maeDeg": 11.95,
+    "rangeDeg": 27.92
+   },
+   "after": {
+    "maeDeg": 6.92,
+    "rangeDeg": 19.5
+   }
+  },
+  "onLabClips": {
+   "rows": 4,
+   "rowsWorse": 3,
+   "worstMaeDeg": {
+    "before": 9.42,
+    "after": 14.04
+   }
+  }
  },
  "notTested": [
   "true side view",
