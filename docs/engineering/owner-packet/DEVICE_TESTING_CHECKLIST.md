@@ -53,7 +53,7 @@ What already exists, so you are not repeating it:
 3. Camera processing stays on the device. The Privacy tab says frames are not uploaded, and also that "The MediaPipe
    library does send anonymous performance and usage metrics to Google" (`apps/kinelab-motion/index.html:637`).
    Reviewing that network traffic is the T03 egress reviewer's job (`docs/engineering/COMPLETION_CHECKLIST.md:47`),
-   not yours. *2026-12-25:* the Render app now blocks that usage log, although its Privacy tab still says it is sent.
+   not yours. *2026-12-25:* the Render app now blocks that usage log, although the Privacy tab in `6928309` says it is sent (corrected on `main` since).
    The Cloudflare app does not block it.
 4. Screenshots: while the camera is live, crop to the controls and telemetry panel, or point the camera at a blank
    wall when the check does not need a body. No faces in evidence (`docs/engineering/RELEASE_GATES.md:54`).

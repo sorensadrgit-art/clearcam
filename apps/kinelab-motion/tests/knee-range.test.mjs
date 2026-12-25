@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { UNKNOWN_RANGE, isKnee, kneeRange, loadTrustData } from '../src/ui/knee-range.mjs';
+import { UNKNOWN_RANGE, changeMark, isKnee, kneeRange, loadTrustData } from '../src/ui/knee-range.mjs';
 import { GuidedRomController } from '../src/ui/guided-rom.mjs';
 import { AngleArcRenderer } from '../src/overlays/angle-arc-renderer.mjs';
 import { measuredJointGuide } from '../src/anatomy/educational-overlays.mjs';
@@ -25,6 +25,12 @@ test('anything that was not tested says so and never borrows the number', () => 
     assert.deepEqual([range.deg, range.short, range.long], [null, '±?', 'Range unknown'], JSON.stringify(change));
     assert.match(range.note, why); assert.doesNotMatch(range.note, /\d+°/);
   }
+});
+
+test('a change or a range of motion at the knee is marked as untested, at other joints it is not', () => {
+  for (const joint of ['Knee', 'knee', 'leftKnee']) assert.equal(changeMark(joint), ' ±?');
+  for (const joint of ['Hip', 'Shoulder', '', null]) assert.equal(changeMark(joint), '');
+  assert.match(kneeRange(TRUST, TESTED).note, /±\?/);
 });
 
 test('missing data, a hidden measure or a missing range gives no number', () => {

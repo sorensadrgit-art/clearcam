@@ -90,7 +90,7 @@
               <button type="button" id="start-button" class="btn btn-primary"><span class="button-mark" aria-hidden="true">◉</span> Start ROM session</button>
               <button type="button" id="stop-button" class="btn btn-secondary" disabled>Stop</button>
               <button type="button" id="switch-button" class="btn btn-ghost" disabled>⇄ <span>Flip</span></button>
-              <button type="button" id="record-button" class="btn btn-record" disabled><span class="rec-dot">●</span> <span>Record session</span></button>
+              <button type="button" id="record-button" class="btn btn-record" disabled><span class="rec-dot">●</span> <span>Record video and angles</span></button>
             </div>
             <div class="tiny-status" id="tracking-pill"><span class="tiny-dot"></span>Waiting for camera</div>
           </div>
@@ -376,7 +376,7 @@
           <section class="symmetry-card" id="symmetry-card">
             <div class="symmetry-head">
               <span class="side-eyebrow">BILATERAL SYMMETRY</span>
-              <span id="overall-sym-badge" class="sym-badge">BALANCED</span>
+              <span id="overall-sym-badge" class="sym-badge">NO DATA</span>
             </div>
             <div class="symmetry-grid" id="symmetry-grid">
               <!-- Rendered dynamically -->
@@ -636,7 +636,7 @@
               <label class="setting-row">
                 <div class="setting-info">
                   <span class="setting-name">Adaptive Performance Fallback</span>
-                  <span class="setting-desc">Auto-switch to Full model if latency exceeds 110ms</span>
+                  <span class="setting-desc">Switches to a faster model when tracking is too slow</span>
                 </div>
                 <input type="checkbox" id="cfg-track-autofallback" checked />
               </label>
@@ -669,7 +669,7 @@
               <label class="setting-row">
                 <div class="setting-info">
                   <span class="setting-name">Angle Calculation Coordinate Space</span>
-                  <span class="setting-desc">3D metric vectors (perspective invariant) vs 2D camera plane</span>
+                  <span class="setting-desc">3D uses the model's own depth estimate. 2D uses the flat camera picture. Auto picks by view, and is the only setting with a tested knee range</span>
                 </div>
                 <select id="cfg-track-angledim">
                   <option value="auto">Auto · view-aware (Recommended)</option>
@@ -681,7 +681,7 @@
               <label class="setting-row">
                 <div class="setting-info">
                   <span class="setting-name">Camera Setup Guidance</span>
-                  <span class="setting-desc">Uses the phone's tilt sensor to prompt: level the phone, stand 2–3 m away, camera at hip height</span>
+                  <span class="setting-desc">Uses the phone's tilt sensor to prompt: level the phone, move closer if you look too small, camera at hip height</span>
                 </div>
                 <input type="checkbox" id="cfg-track-level" checked />
               </label>
@@ -748,7 +748,7 @@
               <label class="setting-row">
                 <div class="setting-info">
                   <span class="setting-name">Angle Convention</span>
-                  <span class="setting-desc">Clinical: knee, hip and elbow as flexion (0° = straight), hip measured trunk–thigh. Interior: the raw 3-point angle (180° = straight). Exports always use interior angles</span>
+                  <span class="setting-desc">Clinical: knee, hip and elbow as flexion (0° = straight), hip measured trunk–thigh. Interior: the raw 3-point angle (180° = straight). JSON and CSV exports always use interior angles</span>
                 </div>
                 <select id="cfg-overlay-convention">
                   <option value="clinical">Clinical flexion (0° = straight)</option>
@@ -826,7 +826,7 @@
                 <span class="privacy-icon">🛡</span>
                 <div>
                   <strong>Local-Only Execution</strong>
-                  <p>Inference occurs entirely inside your browser's WebAssembly sandbox. Video frames are never uploaded to any server or cloud service. The MediaPipe library does send anonymous performance and usage metrics to Google.</p>
+                  <p>Inference occurs entirely inside your browser's WebAssembly sandbox. Video frames are never uploaded to any server or cloud service. The MediaPipe library also tries to send usage statistics to Google. KineLab blocks that request.</p>
                 </div>
               </div>
 
@@ -836,7 +836,7 @@
                   <span class="setting-desc" id="storage-estimate-label">Calculating storage…</span>
                 </div>
                 <div class="button-group">
-                  <button type="button" id="clear-all-sessions-btn" class="btn btn-danger">Clear All Data</button>
+                  <button type="button" id="clear-all-sessions-btn" class="btn btn-danger">Clear all sessions and videos</button>
                 </div>
               </div>
               <div class="setting-row">

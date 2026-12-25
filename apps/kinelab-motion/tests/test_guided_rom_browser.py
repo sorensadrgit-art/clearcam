@@ -1,5 +1,6 @@
 """Guided-ROM UI checks with deterministic measurement input, not camera qualification."""
 import os
+import re
 import sys
 import unittest
 from contextlib import contextmanager
@@ -425,6 +426,31 @@ class GuidedRomBrowser(unittest.TestCase):
                 expect(page.locator('#guided-range')).to_have_text(shown)
             finally:
                 context.close()
+
+    def test_rep_range_baseline_and_side_difference_are_marked_as_untested(self):
+        with self.open_app(412, 915) as page:
+            page.evaluate("""async () => {
+              const { defaultSettingsManager } = await import('./src/settings/settings-manager.mjs');
+              defaultSettingsManager.update({ exercise: { baseline: { standingKneeDeg: 175, standingHipDeg: 172 } } });
+            }""")
+            self.install_synthetic_camera(page)
+            page.evaluate("""async () => {
+              const { MediaPipeRunner } = await import('./src/tracking/mediapipe-runner.mjs');
+              const { generateSquatSequence } = await import('./bench/synthetic-pose.mjs');
+              const frames = generateSquatSequence({reps:4,seed:3}).frames, start = performance.now();
+              MediaPipeRunner.prototype.detectForVideo = () => {
+                const { landmarks, worldLandmarks } = frames[Math.floor((performance.now() - start) / 33.4) % frames.length];
+                return { landmarks, worldLandmarks };
+              };
+            }""")
+            page.get_by_role('button', name='Start ROM session').click()
+            expect(page.locator('#rep-log-last')).to_contain_text(re.compile(r'Rep \d+ · ROM \d+° ±\? ·'), timeout=20000)
+            expect(page.locator('#rep-log-summary')).to_contain_text(re.compile(r'Avg ROM \d+° ±\?'), timeout=20000)
+            self.assertNotRegex(page.locator('#rep-log-summary').inner_text(), r'±\d')
+            expect(page.locator('#baseline-deviation')).to_contain_text(re.compile(r'knee [+-]?[\d.]+° ±\? · hip [+-]?[\d.]+°$'))
+            knee = page.locator('#symmetry-grid .sym-row').filter(has_text='Knee')
+            expect(knee.locator('.sym-diff')).to_have_text(re.compile(r'^Δ[\d.]+° ±\?$'))
+            expect(page.locator('#overall-sym-badge')).not_to_contain_text('±')
 
     def run_synthetic_session(self, polling):
         """Exercises app wiring, not the MediaPipe model or physical-camera accuracy."""

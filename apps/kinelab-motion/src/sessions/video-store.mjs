@@ -69,19 +69,25 @@ export class VideoStore {
           mimeType: blob.type,
           size: blob.size,
         };
-        const req = store.put(record);
-        req.onsuccess = () => resolve(true);
-        req.onerror = (e) => {
-          console.warn('[VideoStore] Error saving video blob:', e.target.error);
+        // Only a finished transaction is saved: with no space left, the write can succeed and still be cancelled.
+        tx.oncomplete = () => resolve(true);
+        tx.onabort = () => {
+          console.warn('[VideoStore] Error saving video blob:', tx.error);
           this.memoryStore.set(sessionId, blob);
           resolve(true);
         };
+        store.put(record);
       } catch (err) {
         console.warn('[VideoStore] Transaction failure:', err);
         this.memoryStore.set(sessionId, blob);
         resolve(true);
       }
     });
+  }
+
+  /** True when this video is only in memory, so it is lost when the page closes. */
+  isTemporary(sessionId) {
+    return this.memoryStore.has(sessionId);
   }
 
   /** Import only: insert without replacing local media or writing to memory. */

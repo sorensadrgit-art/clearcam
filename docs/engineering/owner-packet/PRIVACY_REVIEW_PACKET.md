@@ -6,7 +6,7 @@
 > Checked in the Render code, which differs in these ways:
 > - MediaPipe does try to send a usage log to `odml.pa.googleapis.com` (this answers R5 and question 6). The Render app
 >   blocks it (`src/tracking/mediapipe-runner.mjs:23-32`, `:145`; `src/tracking/recovery-worker.mjs:7`). The Cloudflare
->   build has no such block. The Render Privacy tab still says the metrics are sent (`index.html:829`).
+>   build has no such block. The Privacy tab in `6928309` says the metrics are sent (`index.html:829`); corrected on `main` since.
 > - It can connect two phones directly (WebRTC) and read Bluetooth motion sensors. No video is sent between the phones.
 > - It runs a second pose model in a worker, and downloads that model when a leg joint is uncertain.
 > - The camera defaults are now front camera and 1080p.

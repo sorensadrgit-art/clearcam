@@ -70,7 +70,7 @@ import { buildConstraintLadder, acquireCamera, tuneTrack, describeCapture, Caden
 import { mountRecovery, recoveryBlocks } from './tracking/leg-recovery.mjs';
 import { mountPair } from './paired/panel.mjs';
 import { detectiveEnabled } from './detective/switch.mjs';
-import { isKnee, kneeRange, loadTrustData } from './ui/knee-range.mjs';
+import { changeMark, isKnee, kneeRange, loadTrustData } from './ui/knee-range.mjs';
 import { PortablePanel, bindReview, showMovementReport } from './ui/portable-panel.mjs';
 const el = id => document.getElementById(id);
 
@@ -863,7 +863,7 @@ function renderTelemetry(angles, smoothedLandmarks = null, worldLandmarks = null
       const k = getAngleConvention() === 'clinical' ? -1 : 1;
       const dKnee = Math.round(k * (knee.reduce((s, v) => s + v, 0) / knee.length - baseline.standingKneeDeg) * 10) / 10;
       const dHip = Math.round(k * (hip.reduce((s, v) => s + v, 0) / hip.length - baseline.standingHipDeg) * 10) / 10;
-      baselineEl.textContent = `Baseline Δ knee ${dKnee > 0 ? '+' : ''}${dKnee}° · hip ${dHip > 0 ? '+' : ''}${dHip}°`;
+      baselineEl.textContent = `Baseline Δ knee ${dKnee > 0 ? '+' : ''}${dKnee}°${changeMark('knee')} · hip ${dHip > 0 ? '+' : ''}${dHip}°`;
     } else {
       baselineEl.textContent = baseline ? 'Baseline Δ — (angles unavailable)' : '';
     }
@@ -895,7 +895,7 @@ function renderSymmetry(angles, range = null) {
     if (Number.isFinite(data.diffDeg)) {
       const diffSpan = document.createElement('span');
       diffSpan.className = `sym-diff ${data.isSymmetric ? '' : 'asym'}`;
-      diffSpan.textContent = `Δ${data.diffDeg}°`;
+      diffSpan.textContent = `Δ${data.diffDeg}°${range ? changeMark(id) : ''}`;
       valGroup.appendChild(diffSpan);
     }
 
@@ -905,7 +905,7 @@ function renderSymmetry(angles, range = null) {
 
   if (report.overallAsymmetryDeg !== null) {
     const isGood = report.overallAsymmetryDeg <= 10.0;
-    nodes.overallSymBadge.textContent = isGood ? 'BALANCED' : `ASYM ±${report.overallAsymmetryDeg}°`;
+    nodes.overallSymBadge.textContent = isGood ? 'BALANCED' : `ASYM ${report.overallAsymmetryDeg}°`;
     nodes.overallSymBadge.classList.toggle('is-asym', !isGood);
   } else {
     nodes.overallSymBadge.textContent = 'NO DATA';
@@ -946,14 +946,14 @@ function renderRepLog(rep) {
   if (!nodes.repLog || !profile || !rep) return;
   const [p1, p2] = profile.phases;
   nodes.repLogLast.replaceChildren();
-  nodes.repLogLast.append(`Rep ${rep.index} · ROM ${Math.round(rep.romDeg)}° · ${p1} ${fmtSec(rep.phase1Ms)} / ${p2} ${fmtSec(rep.phase2Ms)} `);
+  nodes.repLogLast.append(`Rep ${rep.index} · ROM ${Math.round(rep.romDeg)}°${changeMark(profile.joint)} · ${p1} ${fmtSec(rep.phase1Ms)} / ${p2} ${fmtSec(rep.phase2Ms)} `);
   const flag = document.createElement('span');
   flag.className = rep.quality === 'ok' ? 'rep-ok' : 'rep-flag';
   flag.textContent = rep.quality === 'ok' ? '✓' : '⚠ low confidence';
   nodes.repLogLast.append(flag);
   const s = repTracker.summary();
   nodes.repLogSummary.textContent = s.reliable
-    ? `Avg ROM ${Math.round(s.avgRomDeg)}°${s.romCvPct !== null ? ` (±${Math.round(s.romCvPct)}%)` : ''} · ${p1} ${fmtSec(s.avgPhase1Ms)} / ${p2} ${fmtSec(s.avgPhase2Ms)}${s.repsPerMin !== null ? ` · ${Math.round(s.repsPerMin)}/min` : ''} · ${s.reliable}/${s.total} reliable`
+    ? `Avg ROM ${Math.round(s.avgRomDeg)}°${changeMark(profile.joint)}${s.romCvPct !== null ? ` · varies ${Math.round(s.romCvPct)}%` : ''} · ${p1} ${fmtSec(s.avgPhase1Ms)} / ${p2} ${fmtSec(s.avgPhase2Ms)}${s.repsPerMin !== null ? ` · ${Math.round(s.repsPerMin)}/min` : ''} · ${s.reliable}/${s.total} reliable`
     : `${s.lowConfidence} low-confidence rep${s.lowConfidence === 1 ? '' : 's'} excluded · improve lighting or framing`;
   nodes.repLog.hidden = false;
 }
@@ -1839,7 +1839,7 @@ function startRecording() {
     nodes.recTimer.textContent = `${m}:${s}`;
   }, 500);
 
-  announce('Session recording started. Video and joint telemetry storing locally.');
+  announce('Recording started. Video, if this browser can record it, and angles are saved on this device only.');
 }
 
 function stopRecording() {
@@ -1856,7 +1856,7 @@ async function finishRecording(stageEpoch) {
   clearInterval(appState.recTimerInterval);
   nodes.recIndicator.hidden = true;
   nodes.recordBtn.classList.remove('is-recording');
-  nodes.recordBtn.querySelector('span:last-child').textContent = 'Record';
+  nodes.recordBtn.querySelector('span:last-child').textContent = 'Record video and angles';
 
   const sessionData = await recorder.stop();
   if (!sessionData || sessionData.frameCount === 0) {
@@ -1877,7 +1877,11 @@ async function finishRecording(stageEpoch) {
     await videoStore.saveVideo(sessionData.id, sessionData.videoBlob);
   }
   updateSessionsList();
-  announce(`Session recorded: ${sessionData.frameCount} frames, ${sessionData.finalReps} reps saved.`);
+  if (videoStore.isTemporary(sessionData.id)) {
+    announce('Angles saved, but this browser could not store the video. It is lost when you close or reload this page: export it now to keep it.', true);
+  } else {
+    announce(`Session recorded: ${sessionData.frameCount} frames, ${sessionData.finalReps} reps saved.`);
+  }
   // Saving is independent of presenting replay. Late saves cannot reclaim
   // the stage after Study entry or involuntary source loss.
   if (mayPresentReplay(stageEpoch)) await loadSessionForPlayback(sessionData.id);

@@ -73,7 +73,7 @@ This table distinguishes **implemented code** from features that are merely conc
 | 33-point body pose | **Implemented** | Uses Google's Pose Landmarker; visual overlay uses a subset of connections/points |
 | Skeleton, joints, labels and arcs | **Implemented** | Real-time canvas graphics over the live preview |
 | Motion trails / direction arrows | **Implemented** | Optional overlays for wrist/ankle movement |
-| Eight joint-angle values | **Implemented** | Left/right knees, hips, elbows, shoulders. **Auto** (default) uses precise 2D image angles side-on and 3D world angles when the body turns oblique; **3D** and **2D** can be forced. The more visible leg is used instead of averaging both. Live knee angles carry a range (rep range of motion, baseline change, saved sessions and exports do not): `±35°` for squats on the Full model with the Auto angle setting, within 35° of side-on, otherwise `±?` or "Range unknown" ([test report](docs/detective/GATE-2.md)). |
+| Eight joint-angle values | **Implemented** | Left/right knees, hips, elbows, shoulders. **Auto** (default) uses precise 2D image angles side-on and 3D world angles when the body turns oblique; **3D** and **2D** can be forced. The more visible leg is used instead of averaging both. Live knee angles carry a range (live rep range of motion, baseline change and left-right difference show `±?`; saved sessions and exports show none): `±35°` for squats on the Full model with the Auto angle setting, within 35° of side-on, otherwise `±?` or "Range unknown" ([test report](docs/detective/GATE-2.md)). |
 | Segment biomechanics & alignment | **Implemented** | Shank (tibial) angle and Trunk (spine) inclination relative to vertical gravity; parallel alignment evaluation |
 | Kinematic bone-length invariance filter | **Implemented** | Physics-informed constraint model that eliminates 3D depth jitter and limb elasticity along direction rays |
 | Decoupled 60/120 FPS pose interpolation | **Implemented** | Native display rate LERP follower decoupling 30 FPS inference from canvas rendering for liquid smooth motion. **Predictive overlay** (default on) extrapolates the drawn skeleton up to 40 ms; display only |
@@ -321,7 +321,7 @@ The “form” sensitivity label is a UI name; it changes internal event thresho
 
 - **Local-Only Execution:** Explains the intended browser-local pose processing.
 - **Saved Motion Sessions:** Shows a rough local-storage usage estimate and saved count.
-- **Clear All Data:** Removes all saved sessions and their videos. It keeps your settings, including the standing baseline.
+- **Clear all sessions and videos:** Removes all saved sessions and their videos. It keeps your settings, including the standing baseline.
 - **Reset Defaults:** Replaces user settings with defaults; this is distinct from clearing sessions.
 
 There is also a settings-schema `recordingMode` value supporting `manual` and `off`, with `manual` as default. Nothing reads it, so `off` does not disable recording, and the UI has no control for it. Recording begins only when the user presses **Record**.

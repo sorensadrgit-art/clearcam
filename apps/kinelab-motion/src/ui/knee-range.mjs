@@ -16,6 +16,9 @@ export const UNKNOWN_RANGE = unknown('The accuracy data has not loaded.');
 
 export const isKnee = key => /knee$/i.test(String(key ?? ''));
 
+/** The lab comparison covered single knee angles only, not a range of motion or a difference between two of them. */
+export const changeMark = joint => (isKnee(joint) ? ` ${UNKNOWN_RANGE.short}` : '');
+
 /** The data file, or null. A failed load leaves the range marked as unknown. */
 export async function loadTrustData(fetcher = globalThis.fetch) {
   try {
@@ -39,5 +42,5 @@ export function kneeRange(trust, { exerciseId, model, angleDimension, yawDeg } =
   if (!Number.isFinite(yawDeg) || Math.abs(yawDeg) > NEAR_SIDE_ON_DEG) return unknown('The range is for a nearly side-on view only.');
   const deg = Math.round(Math.max(...ranges));
   return Object.freeze({ deg, short: `±${deg}°`, long: `±${deg}°`, spoken: `plus or minus ${deg}`,
-    note: `This knee angle can be about ${deg}° off. That comes from ${trust.testedOn.people} people squatting in a lab, filmed from nearly side-on and compared at the deepest bend.` });
+    note: `This knee angle can be about ${deg}° off. That comes from ${trust.testedOn.people} people squatting in a lab, filmed from nearly side-on and compared at the deepest bend. Range of motion and differences between angles were not tested, so they show ±?.` });
 }
