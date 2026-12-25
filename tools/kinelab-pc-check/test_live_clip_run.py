@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 import live_clip_run as lab  # noqa: E402
@@ -80,6 +81,20 @@ class NoOverwriting(unittest.TestCase):
         self.assertEqual(out.read_text(), '{"earlier": true}')
 
 
+class CodeDigest(unittest.TestCase):
+    def tree(self, newline, extra=''):
+        folder = Path(tempfile.mkdtemp())
+        for name in ('tool.py', 'app/bench/clip-runner.html', 'app/bench/a.mjs', 'app/src/deep/b.mjs'):
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_bytes(newline.join(['one', 'two', extra]).encode())
+        with mock.patch.object(lab, '__file__', str(folder / 'tool.py')), mock.patch.object(lab, 'APP', folder / 'app'):
+            return lab.code_digest()
+
+    def test_windows_line_endings_are_not_another_version_but_changed_code_is(self):
+        self.assertEqual(self.tree('\n'), self.tree('\r\n'))
+        self.assertNotEqual(self.tree('\n'), self.tree('\n', 'three'))
+
+
 try:
     import playwright  # noqa: F401
 except ImportError:
@@ -123,6 +138,19 @@ class InTheBrowser(unittest.TestCase):
         self.assertEqual(result['lab']['clipSha256'], lab.sha256(self.CLIP.read_bytes()))
         self.assertEqual((result['lab']['requestedModel'], result['lab']['exercise']), ('heavy', 'squat'))
         self.assertRegex(result['lab']['codeSha256'], '^[0-9a-f]{64}$')
+
+    def test_a_result_is_never_left_half_written(self):
+        with mock.patch.object(lab.os, 'replace', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.run_clip('works', '--model', 'heavy')
+        self.assertFalse(self.out.exists())
+
+    def test_a_result_another_run_saved_meanwhile_is_kept(self):
+        def meanwhile(*_):
+            self.out.write_text('{"earlier": true}')
+            return []
+        with mock.patch.object(lab, 'run_problems', meanwhile), self.assertRaisesRegex(SystemExit, 'already'):
+            self.run_clip('works', '--model', 'heavy')
+        self.assertEqual(self.out.read_text(), '{"earlier": true}')
 
     def test_full_is_still_what_runs_when_no_model_is_named(self):
         self.assertEqual(self.run_clip('works')['runtime']['model'], 'full')

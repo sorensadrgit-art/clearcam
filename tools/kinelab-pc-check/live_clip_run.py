@@ -20,6 +20,7 @@ server on Windows, so run this from a short path.
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 import threading
@@ -51,9 +52,10 @@ def numbers_digest(export):
 
 
 def code_digest():
-    """Checksum of this script and all code the page can load, so results of different versions are never mixed."""
+    """Checksum of this script and all code the page can load, so results of different versions are never mixed.
+    Git for Windows may check the same version out with other line endings: those do not count."""
     files = [Path(__file__), APP / 'bench' / 'clip-runner.html', *sorted((APP / 'bench').glob('*.mjs')), *sorted((APP / 'src').rglob('*.mjs'))]
-    return sha256(''.join(f'{f.name} {sha256(f.read_bytes())}\n' for f in files).encode())
+    return sha256(''.join(f'{f.name} {sha256(f.read_bytes().replace(b"\r\n", b"\n"))}\n' for f in files).encode())
 
 
 def run_problems(export, model, delegate=None):
@@ -198,7 +200,12 @@ def main(argv=None):
     if args.mode == 'run':
         export['lab'] = {'requestedModel': args.model, 'exercise': args.exercise, 'clipSha256': sha256(args.clip.read_bytes()),
                          'modelSha256': sorted(models), 'codeSha256': code_digest()}
-        args.out.write_text(json.dumps(export), encoding='utf-8')
+        part = args.out.with_name(args.out.name + '.part')  # a run stopped while saving leaves no half result
+        part.write_text(json.dumps(export), encoding='utf-8')
+        if args.out.exists() and args.out.stat().st_size:
+            part.unlink()
+            sys.exit(f'{args.out} already holds a result, saved by another run meanwhile. It is kept')
+        os.replace(part, args.out)
 
 
 if __name__ == '__main__':
