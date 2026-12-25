@@ -1788,7 +1788,7 @@ async function startCamera() {
           : 'Unable to start. Verify camera connection, network access for model, then retry.',
       true
     );
-    nodes.message.scrollIntoView({ block: 'nearest' });
+    nodes.message.scrollIntoView?.({ block: 'nearest' });
   }
 }
 

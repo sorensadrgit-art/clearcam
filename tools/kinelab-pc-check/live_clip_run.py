@@ -55,7 +55,8 @@ def code_digest():
     """Checksum of this script and all code the page can load, so results of different versions are never mixed.
     Git for Windows may check the same version out with other line endings: those do not count."""
     files = [Path(__file__), APP / 'bench' / 'clip-runner.html', *sorted((APP / 'bench').glob('*.mjs')), *sorted((APP / 'src').rglob('*.mjs'))]
-    return sha256(''.join(f'{f.name} {sha256(f.read_bytes().replace(b"\r\n", b"\n"))}\n' for f in files).encode())
+    digest = lambda f: sha256(f.read_bytes().replace(b'\r\n', b'\n'))
+    return sha256(''.join(f'{f.name} {digest(f)}\n' for f in files).encode())
 
 
 def run_problems(export, model, delegate=None):
