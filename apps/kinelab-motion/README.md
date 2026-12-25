@@ -69,7 +69,7 @@ This table distinguishes **implemented code** from features that are merely conc
 | --- | --- | --- |
 | One live camera | **Implemented** | Starts a phone or webcam through browser permission |
 | Front/rear camera choice | **Implemented** | Prefers the selected facing mode when supported; Flip restarts capture |
-| Heavy / Full / Lite MediaPipe models | **Implemented** | **Auto** (default) starts every device on Heavy, phones included, because the default precision mode asks for Heavy. Only the Adaptive and Low Light modes leave the choice to the device (Full on phones, Heavy on desktop); initialization and the live auto-fallback step down Heavy → Full → Lite |
+| Heavy / Full / Lite MediaPipe models | **Implemented** | **Auto** (default) starts phones and tablets on Full (about 2× faster) and desktops on Heavy. The Precision mode asks for Heavy on every device; initialization and the live auto-fallback step down Heavy → Full → Lite |
 | 33-point body pose | **Implemented** | Uses Google's Pose Landmarker; visual overlay uses a subset of connections/points |
 | Skeleton, joints, labels and arcs | **Implemented** | Real-time canvas graphics over the live preview |
 | Motion trails / direction arrows | **Implemented** | Optional overlays for wrist/ankle movement |
@@ -274,7 +274,7 @@ The camera request uses `audio: false`, requests roughly 30 FPS as an ideal inpu
 
 | Setting | Available options | Default | Meaning |
 | --- | --- | --- | --- |
-| **MediaPipe Model** | Auto; Heavy; Full; Lite | **Auto** | With the default precision mode, Auto = Heavy on every device. The label in the app still says Full on phones; or force a model |
+| **MediaPipe Model** | Auto; Heavy; Full; Lite | **Auto** | Auto = Full on phones/tablets, Heavy on desktop (Heavy everywhere in the Precision mode); or force a model |
 | **Adaptive Performance Fallback** | On; Off | **On** | Watch high latency or low inference FPS |
 | **Temporal Smoothing (1€ filter)** | Off; Low; Medium; High | **Medium** | Reduce landmark movement jitter |
 | **Confidence Threshold** | 0.45 Lenient; 0.55 Standard; 0.65 Strict | **0.55** | Minimum confidence required for usable landmarks/angles |

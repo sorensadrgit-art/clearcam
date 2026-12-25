@@ -721,11 +721,15 @@ The owner chose "Show angle with range".
 
 **Heavy model test prepared, not run.** `run-live-heavy.sh` runs the 36 gate clips with the Heavy model and `score-pbl.mjs DATA_DIR heavy` scores them. The rules are in `PROTOCOL.md`. `live_clip_run.py` now also refuses a run in which another model stepped in, and never overwrites a result.
 
+**Fixed, 2026-12-25: phones start on Full.** The owner approved the change and its deployment.
+
+- **Change:** the default precision mode no longer asks for Heavy, so Auto follows the device: Full on phones and tablets, Heavy on computers. A model the user chose is kept. The Precision mode still asks for Heavy.
+- **Tests:** a phone profile and a computer, both with default settings. They failed before the change. A made-up camera and pose, not a real phone.
+
 ### Waiting on the owner
 
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
-- Whether phones should start on Full, so that a side-on squat shows `±35°` without changing a setting.
-- Whether to test the Heavy model, so that devices that stay on Heavy get a number too.
+- Whether to test the Heavy model, so that computers get a number too.
 - Whether the correction stays held. Recommended: yes.
 - The phone check, the screen choice, and any deletions on the PC.
 

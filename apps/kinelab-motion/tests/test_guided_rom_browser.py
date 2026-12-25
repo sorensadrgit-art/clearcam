@@ -408,6 +408,24 @@ class GuidedRomBrowser(unittest.TestCase):
                         for node in page.locator(selector).all():
                             expect(node).to_have_text('')
 
+    def test_default_model_is_full_on_phones_and_heavy_on_computers(self):
+        """With no setting changed, a side-on squat on a phone must show the tested range."""
+        android = 'Mozilla/5.0 (Linux; Android 14; SM-S928U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36'
+        for user_agent, model, shown in ((android, 'FULL', '±35°'), (None, 'HEAVY', 'Range unknown')):
+            context = self.browser.new_context(user_agent=user_agent, viewport={'width': 412, 'height': 915}, service_workers='block')
+            try:
+                context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(self.origin + '/') else route.abort())
+                page = context.new_page()
+                page.goto(self.origin + '/', wait_until='networkidle')
+                self.install_synthetic_camera(page)
+                page.locator('#analysis-mode').select_option('squat')
+                page.get_by_role('button', name='Start ROM session').click()
+                expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=10000)
+                expect(page.locator('#model-name')).to_have_text(model)
+                expect(page.locator('#guided-range')).to_have_text(shown)
+            finally:
+                context.close()
+
     def run_synthetic_session(self, polling):
         """Exercises app wiring, not the MediaPipe model or physical-camera accuracy."""
         with self.open_app(1440, 900) as page:
