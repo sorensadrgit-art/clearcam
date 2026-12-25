@@ -1,17 +1,18 @@
-// Task 2.6: checks the 36 PBL gate files, then scores them against the lab reference (gate 2, PC-check half).
-// Needs the manifests from make-manifests.py. Writes manifest-pbl-*.json and result-pbl-*.json (paper: -pbl-paper-) beside them.
-// Usage: node tools/kinelab-pc-check/score-pbl.mjs [DATA_DIR] [demo|paper]      Stops without a score if a file is missing or was not made as the protocol says.
+// Tasks 2.6 and 2.7: checks the 36 gate files of one tracker on the PC (PBL or RTMPose), then scores them against the lab reference (gate 2, PC-check half).
+// Needs the manifests from make-manifests.py. Writes manifest-pbl-*.json and result-pbl-*.json (or -pbl-paper-, -rtmpose-) beside them.
+// Usage: node tools/kinelab-pc-check/score-pbl.mjs [DATA_DIR] [demo|paper|rtmpose]      Stops without a score if a file is missing or was not made as the protocol says.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { runDetectiveValidation } from '../../apps/kinelab-motion/bench/detective-validate.mjs';
 
 const DATA = process.argv[2] ?? 'C:/kinelab-data', RUNS = `${DATA}/opencap-runs`;
 const RECIPES = {
-  demo: { folder: 'pbl-demo', prefix: 'pbl', settings: { iterations: 10000, confidence: 'ones', tilt: false, lens: 'galaxy-s20' } },
-  paper: { folder: 'pbl-paper', prefix: 'pbl-paper', settings: { iterations: 25000, confidence: 'std-of-10-views', tilt: true, lens: 'iPhone13,3' } },
+  demo: { label: 'PBL demo settings', commit: '118de08', folder: 'pbl-demo', prefix: 'pbl', settings: { iterations: 10000, confidence: 'ones', tilt: false, lens: 'galaxy-s20' } },
+  paper: { label: 'PBL paper settings', commit: '118de08', folder: 'pbl-paper', prefix: 'pbl-paper', settings: { iterations: 25000, confidence: 'std-of-10-views', tilt: true, lens: 'iPhone13,3' } },
+  rtmpose: { label: 'RTMPose', commit: 'rtmlib 0.0.16', folder: 'rtmpose', prefix: 'rtmpose', settings: { mode: 'performance', person: 'largest-box', angle: '2d', scoreThreshold: null } },
 };
 const recipe = process.argv[3] ?? 'demo', R = RECIPES[recipe];
-if (!R) { console.log(`Unknown recipe ${recipe}: use demo or paper.`); process.exit(1); }
+if (!R) { console.log(`Unknown recipe ${recipe}: use demo, paper or rtmpose.`); process.exit(1); }
 const tools = new Set();
 const sums = new Map(readFileSync(`${DATA}/opencap-prepared/SHA256SUMS.txt`, 'utf8').trim().split(/\r?\n/).map(l => { const [h, f] = l.split(/\s+\*?/); return [f, h]; }));
 const problems = [], warnings = []; let ok = 0;
@@ -21,7 +22,7 @@ for (let i = 1; i <= 9; i++) for (const t of ['squats1', 'squatsAsym1']) for (co
   try {
     const d = JSON.parse(readFileSync(file, 'utf8')), s = d.settings, bad = [];
     if (d.format !== 'kinelab-detective.pc-check/1') bad.push(`format ${d.format}`);
-    if (!d.engineCommit?.startsWith('118de08')) bad.push(`PBL commit ${d.engineCommit}`);
+    if (!d.engineCommit?.startsWith(R.commit)) bad.push(`engine version ${d.engineCommit}`);
     if (!s || Object.entries(R.settings).some(([k, v]) => s[k] !== v)) bad.push(`settings ${JSON.stringify(s)}`);
     if (d.clipSha256 !== sums.get(`${name}.mp4`)) bad.push('clip checksum does not match SHA256SUMS.txt');
     if (recipe !== 'demo') { // the demo files are older than these two fields
@@ -33,8 +34,8 @@ for (let i = 1; i <= 9; i++) for (const t of ['squats1', 'squatsAsym1']) for (co
     if (bad.length) problems.push(`${name}: ${bad.join('; ')}`); else ok++;
   } catch (e) { problems.push(`${name}: ${e.message}`); }
 }
-if (tools.size > 1) problems.push(`made by ${tools.size} different versions of pc_check.py`);
-console.log(`FILES ${ok} of 36 clean (${recipe} settings)`); problems.forEach(p => console.log('  ' + p)); warnings.forEach(w => console.log('  WARNING ' + w));
+if (tools.size > 1) problems.push(`made by ${tools.size} different versions of the tool`);
+console.log(`FILES ${ok} of 36 clean (${R.label})`); problems.forEach(p => console.log('  ' + p)); warnings.forEach(w => console.log('  WARNING ' + w));
 if (problems.length) { console.log('Not scored: fix the files above first.'); process.exit(1); }
 const f = (v, n = 1) => (v === null || v === undefined ? '-' : v.toFixed(n)), gate = [];
 for (const set of ['squat-both', 'squats1', 'squatsAsym1']) for (const cam of ['Cam0', 'Cam4']) {
@@ -53,4 +54,4 @@ for (const set of ['squat-both', 'squats1', 'squatsAsym1']) for (const cam of ['
   }
 }
 if (gate.some(g => g.mae === null)) console.log('GATE: a row has no value, not decided');
-else { const w = gate.sort((a, b) => b.mae - a.mae)[0]; console.log(`GATE (PBL ${recipe} settings) worst ${w.where}: MAE ${f(w.mae, 2)}, range +-${f(w.range)}, ${w.people} people`); }
+else { const w = gate.sort((a, b) => b.mae - a.mae)[0]; console.log(`GATE (${R.label}) worst ${w.where}: MAE ${f(w.mae, 2)}, range +-${f(w.range)}, ${w.people} people`); }
