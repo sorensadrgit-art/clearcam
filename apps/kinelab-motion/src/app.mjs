@@ -579,7 +579,6 @@ function updateAutoFrame(bounds, now, video) {
 // UI Angle Row Cache
 const angleRows = new Map();
 const angleRowLabels = new Map();
-const kneeRangeNodes = [];
 for (const def of ANGLE_DEFINITIONS) {
   const row = document.createElement('div');
   row.className = 'angle-row';
@@ -593,8 +592,7 @@ for (const def of ANGLE_DEFINITIONS) {
   if (isKnee(def.key)) {
     const range = document.createElement('span');
     range.className = 'knee-range';
-    row.append(range);
-    kneeRangeNodes.push({ key: def.key, node: range });
+    row.append(range); // directly after the value, so both are filled and cleared together
   }
   nodes.angleList.append(row);
   angleRows.set(def.key, value);
@@ -814,13 +812,13 @@ function renderTelemetry(angles, smoothedLandmarks = null, worldLandmarks = null
   view = appState.lastView,
   range = null, // live only
 } = {}) {
-  for (const { key, node } of kneeRangeNodes) node.textContent = range && Number.isFinite(angles?.[key]) ? range.short : '';
   const reliability = angleReliability(angles, reliabilityLandmarks, view);
   for (const def of ANGLE_DEFINITIONS) {
     const valueEl = angleRows.get(def.key);
     const measured = angles?.[def.key];
     valueEl.textContent = formatAngle(def.key, measured);
     valueEl.classList.toggle('unavailable', !Number.isFinite(measured));
+    if (valueEl.nextElementSibling) valueEl.nextElementSibling.textContent = range && Number.isFinite(measured) ? range.short : '';
     const rel = reliability[def.key];
     valueEl.parentElement.classList.toggle('is-uncertain', Boolean(rel?.low));
     valueEl.parentElement.title = rel?.reason ?? '';
@@ -1556,8 +1554,8 @@ function clearMetricsUI() {
   for (const value of angleRows.values()) {
     value.textContent = '—';
     value.classList.add('unavailable');
+    if (value.nextElementSibling) value.nextElementSibling.textContent = '';
   }
-  for (const { node } of kneeRangeNodes) node.textContent = '';
   nodes.inferenceFps.textContent = '--';
   nodes.latencyDisplay.textContent = '--ms';
   updateTrackingHUD('waiting');

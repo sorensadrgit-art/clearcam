@@ -72,7 +72,9 @@ class DetectiveLiveBrowser(unittest.TestCase):
     def test_off_loads_only_the_switch(self):
         page = self.open_app('')
         page.wait_for_timeout(2000)
-        self.assertEqual({u.split('/src/detective/')[1] for u in self.requests if '/src/detective/' in u}, {'switch.mjs'})
+        # No detective code but the switch. The data file is the accuracy range beside every live knee angle.
+        self.assertEqual({u.split('/src/detective/')[1] for u in self.requests if '/src/detective/' in u},
+                         {'switch.mjs', 'knowledge/trust-data.json'})
         self.assertTrue(any('/tasks-vision@' in u for u in self.requests), 'the app did not start, so this test proved nothing')
         self.assertEqual(self.errors, [])
 

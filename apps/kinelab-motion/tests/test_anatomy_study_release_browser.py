@@ -19,6 +19,7 @@ from browser_launch import chromium_launch_args, chromium_sandbox_enabled
 
 PANEL = '/src/anatomy/dev-study-panel.mjs'
 FIXTURE = '/__study_fixture__.mjs'
+TRUST_DATA = '/src/detective/knowledge/trust-data.json'
 
 
 class StudyReleaseBrowser(unittest.TestCase):
@@ -112,6 +113,8 @@ class StudyReleaseBrowser(unittest.TestCase):
                 if url.path == FIXTURE and variant != 'bundled':
                     return route.fulfill(body=(APP / 'tests/fixtures/study-release-fixture.mjs').read_bytes(),
                                          content_type='text/javascript')
+                if url.path == TRUST_DATA:  # the accuracy range shown beside every live knee angle
+                    return route.fulfill(body=(APP / TRUST_DATA.lstrip('/')).read_bytes(), content_type='application/json')
                 target = (APP / url.path.lstrip('/')).resolve()
                 mime = {'.mjs': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary'}.get(target.suffix)
                 if mime and target.is_relative_to(APP) and target.is_file():

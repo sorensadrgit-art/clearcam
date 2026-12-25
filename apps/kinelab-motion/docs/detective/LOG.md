@@ -709,6 +709,7 @@ The owner chose "Show angle with range".
 - **Not covered:** saved sessions, replays, exports, and differences such as range of motion or change from baseline.
 - **Checked** in the full app with a made-up camera and pose at phone and computer width. Not checked on a real phone.
 - **An independent review** found five problems in the first version, all fixed: the number also appeared when facing the camera, the best angle could take over another model's range, two places had no marker, and "not tested" was wrong for sit-to-stands, which were measured but not judged.
+- **CI then failed** in suites that had not been run locally. One was a fault in how the joint list stored its range cells, now simpler. The rest were exact expectations that had to follow the change: `trust-data.json` is now an allowed request, body labels must carry their range, and the detective switched off may load its switch and that data file, still no detective code. The pinned function list moved; 49 of its 50 affected functions are identical and one gained the baseline's `±?`.
 
 ### Waiting on the owner
 
