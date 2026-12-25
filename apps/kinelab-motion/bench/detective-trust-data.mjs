@@ -35,7 +35,7 @@ export const MEASURES = [
 /** The gate's own reading: the squat in the 70 degree view, worst knee and camera. Anything else was not judged. */
 export function gateOf({ kind, movement, viewDeg, rows }) {
   if (movement !== 'squat' || viewDeg !== 70) return 'not_judged';
-  if (!rows.length || rows.some(r => r.maeDeg === null || r.rangeDeg === null)) return 'fails';
+  if (!rows.length || rows.some(r => !Number.isFinite(r.maeDeg) || !Number.isFinite(r.rangeDeg))) return 'fails';
   const worst = Math.max(...rows.map(r => r.maeDeg));
   if (kind === 'live') return worst < LIMITS.live.passBelow ? 'passes' : 'fails';
   return worst <= LIMITS.pcCheck.passUpTo ? 'passes' : worst <= LIMITS.pcCheck.feedbackUpTo ? 'feedback_only' : 'fails';
@@ -44,6 +44,12 @@ export function gateOf({ kind, movement, viewDeg, rows }) {
 export const showOf = gate => ({ passes: 'with_range', feedback_only: 'feedback_only' })[gate] ?? 'hidden';
 
 const round = v => (Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
+
+/** Judged on the full numbers; only what is saved is rounded. Rounding first would let 5.004 pass a limit of 5. */
+export function judged(m) {
+  const gate = gateOf(m), whole = new Set(['people', 'trials', 'trialsFailed', 'reps']);
+  return { ...m, rows: m.rows.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'number' && !whole.has(k) ? round(v) : v]))), gate, show: showOf(gate) };
+}
 
 function correctionOf(c) {
   if (!c) return { status: 'not_scored' };
@@ -61,11 +67,10 @@ export function buildTrustData(read, correction = null) {
       const out = runDetectiveValidation(JSON.parse(read(`manifest-${prefix}${set}-${camera}.json`)), read);
       return Object.entries(out.rows).map(([joint, r]) => ({
         camera, knee: joint.endsWith('leftKnee') ? 'left' : 'right', people: r.people, trials: r.trials, trialsFailed: r.trialsFailed, reps: r.reps,
-        shareMeasurable: round(r.shareMeasurable), maeDeg: round(r.maeDeg), biasDeg: round(r.biasDeg), sdDeg: round(r.sdDeg), rangeDeg: round(r.halfRangeDeg),
+        shareMeasurable: r.shareMeasurable, maeDeg: r.maeDeg, biasDeg: r.biasDeg, sdDeg: r.sdDeg, rangeDeg: r.halfRangeDeg,
       }));
     });
-    const m = { tracker, kind, settings, ...MOVEMENTS[set], viewDeg, rows }, gate = gateOf(m);
-    return { ...m, gate, show: showOf(gate) };
+    return judged({ tracker, kind, settings, ...MOVEMENTS[set], viewDeg, rows });
   });
   return {
     format: FORMAT,
