@@ -93,6 +93,18 @@ def member(archive, ending):
     return found[0]
 
 
+def frame_count(path):
+    return int(subprocess.run(['ffprobe', '-v', 'error', '-count_packets', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', str(path)],
+                              check=True, capture_output=True, text=True).stdout.strip().strip(','))
+
+
+def clip_range(span, video_frames, joint_frames):
+    """(first frame, frame after the last). Both start together; six of the nine videos end one frame before the joints."""
+    if abs(video_frames - joint_frames) > 1:
+        raise ValueError(f'the video has {video_frames} frames and the joints {joint_frames}, so they may not line up')
+    return max(0, span[0] - PAD), min(video_frames, joint_frames, span[1] + PAD + 1)
+
+
 def main(rehab, out):
     rehab, out = Path(rehab), Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -105,13 +117,12 @@ def main(rehab, out):
             source = Path(tmp) / f'{clip["video"]}-{clip["camera"]}.mp4'
             if not source.exists():
                 source.write_bytes(videos.read(member(videos, f'Ex6/{clip["video"]}-{suffix}')))
-            start, stop = max(0, clip['span'][0] - PAD), min(len(knees['knee_r']), clip['span'][1] + PAD + 1)
+            start, stop = clip_range(clip['span'], frame_count(source), len(knees['knee_r']))
             target = out / f'{clip["name"]}.mp4'
             subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', str(source), '-an', '-vf', f'trim=start_frame={start}:end_frame={stop},setpts=PTS-STARTPTS,fps={FPS}',
                             '-c:v', 'libx264', '-crf', '16', str(target)], check=True)
-            count = subprocess.run(['ffprobe', '-v', 'error', '-count_packets', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', str(target)],
-                                   check=True, capture_output=True, text=True).stdout.strip().strip(',')
-            if int(count) != stop - start:
+            count = frame_count(target)
+            if count != stop - start:
                 raise ValueError(f'{clip["name"]}: the clip has {count} frames, the reference {stop - start}')
             (out / f'{clip["name"]}.csv').write_text(reference_csv(knees, start, stop, clip['usable']))
             clip.update(frames=stop - start, firstFrame=start, sha256=hashlib.sha256(target.read_bytes()).hexdigest(), usable=len(clip['usable']))

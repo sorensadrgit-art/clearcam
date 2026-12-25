@@ -74,14 +74,20 @@ class RehabPrepare(unittest.TestCase):
         shown = [i + 10 for i, l in enumerate(lines[1:]) if not l.endswith(',,')]
         self.assertEqual((shown[0], shown[-1], len(shown)), (25, 65, 41))
 
+    def test_a_clip_ends_where_the_shorter_of_video_and_joints_ends(self):
+        self.assertEqual(rp.clip_range((1470, 2740), 2757, 2758), (1440, 2757))   # PM_022: the video is one frame short
+        self.assertEqual(rp.clip_range((10, 480), 3288, 3288), (0, 511))
+        with self.assertRaises(ValueError):
+            rp.clip_range((10, 480), 3286, 3288)
+
     @unittest.skipUnless(shutil.which('ffmpeg'), 'needs ffmpeg')
     def test_a_made_up_recording_goes_all_the_way_through(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
-            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=64x64:rate=30:duration=20', str(tmp / 'v.mp4')], check=True)
-            (tmp / 'Segmentation.csv').write_text('\n'.join([HEADER, *(';'.join(r.values()) for r in (row(100, 150), row(400, 450, 'half-profile')))]))
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=64x64:rate=30:duration=14.0', str(tmp / 'v.mp4')], check=True)
+            (tmp / 'Segmentation.csv').write_text('\n'.join([HEADER, *(';'.join(r.values()) for r in (row(100, 150), row(380, 410, 'half-profile')))]))
             joints = io.BytesIO()
-            np.save(joints, skeleton(np.linspace(0, 100, 600), np.zeros(600)))
+            np.save(joints, skeleton(np.linspace(0, 100, 421), np.zeros(421)))  # one frame more than the video, as in the real set
             with zipfile.ZipFile(tmp / '3d_joints.zip', 'w') as z:
                 z.writestr('Ex6/PM_900-30fps.npy', joints.getvalue())
             with zipfile.ZipFile(tmp / 'videos.zip', 'w') as z:
@@ -91,9 +97,9 @@ class RehabPrepare(unittest.TestCase):
                 rp.main(tmp, tmp / 'out')
             clips = json.loads((tmp / 'out' / 'clips.json').read_text())
             self.assertEqual([(c['name'], c['frames'], c['firstFrame'], c['usable']) for c in clips],
-                             [('PM_900_c18_side', 111, 70, 1), ('PM_900_c17_half', 111, 370, 1), ('PM_900_c18_half', 111, 370, 1)])
+                             [('PM_900_c18_side', 111, 70, 1), ('PM_900_c17_half', 70, 350, 1), ('PM_900_c18_half', 70, 350, 1)])
             first = (tmp / 'out' / 'PM_900_c18_side.csv').read_text().split('\n')[1].split(',')
-            self.assertTrue(math.isclose(float(first[1]), 180 - 70 * 100 / 599, abs_tol=0.001))
+            self.assertTrue(math.isclose(float(first[1]), 180 - 70 * 100 / 420, abs_tol=0.001))
 
 
 if __name__ == '__main__':
