@@ -570,9 +570,57 @@ App angle minus reference, 180° = straight knee, so a negative bias means PBL r
 
 **REHAB24-6 files.** All five zips are back and match the size and MD5 on record. The last one finished on 2026-12-25 at 00:37 EST.
 
+### Task 2.7: RTMPose on the 36 gate clips (2026-12-25)
+
+**Gate 2, RTMPose, as fixed before the run** (squat, 70° view, both squat trials, worse knee, worse camera): mean absolute error **15.9°** (`Cam4`, left knee), range **±36.3°** (bias +15.8°, SD 6.2°, 9 people). The limit is 5°, and above 10° is a fail, so **RTMPose fails**. No row reaches 5°.
+
+App angle minus reference, 180° = straight knee, so a positive bias means RTMPose reads the knee as straighter than it is. One value per person.
+
+| Movement | View | Knee | People | Trials failed | Reps | MAE ° | Bias ° | SD ° | Range ° |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| squat-both | 70° `Cam0` | right | 9 | 0 of 18 | 89 | 10.4 | +10.4 | 2.8 | ±19.7 |
+| squat-both | 70° `Cam0` | left | 9 | 0 of 18 | 89 | 6.6 | +5.7 | 4.3 | ±20.0 |
+| squat-both | 70° `Cam4` | right | 9 | 1 of 18 | 83 | 9.7 | +9.6 | 4.0 | ±22.7 |
+| squat-both | 70° `Cam4` | left | 9 | 1 of 18 | 83 | **15.9** | +15.8 | 6.2 | ±36.3 |
+| squats1 | 70° `Cam0` | right | 9 | 0 of 9 | 46 | 13.1 | +13.1 | 2.8 | ±22.4 |
+| squats1 | 70° `Cam0` | left | 9 | 0 of 9 | 46 | 7.6 | +7.6 | 3.7 | ±19.7 |
+| squats1 | 70° `Cam4` | right | 9 | 0 of 9 | 46 | 8.5 | +8.2 | 5.1 | ±25.1 |
+| squats1 | 70° `Cam4` | left | 9 | 0 of 9 | 46 | 16.5 | +16.5 | 6.3 | ±37.4 |
+| squatsAsym1 | 70° `Cam0` | right | 9 | 0 of 9 | 43 | 7.5 | +7.5 | 5.1 | ±24.4 |
+| squatsAsym1 | 70° `Cam0` | left | 9 | 0 of 9 | 43 | 5.5 | +3.5 | 5.8 | ±22.4 |
+| squatsAsym1 | 70° `Cam4` | right | 8 | 1 of 9 | 37 | 11.8 | +11.8 | 3.8 | ±24.6 |
+| squatsAsym1 | 70° `Cam4` | left | 8 | 1 of 9 | 37 | 15.2 | +15.1 | 6.8 | ±38.2 |
+
+**Reading it.** Every row leans towards a straighter knee. That fits a flat angle measured from a camera that is not side-on, which `PROTOCOL.md` named as a limit before the run. How much of the error comes from the flat angle and how much from the tracker's points was not measured. This is a score of RTMPose with a 2D angle, not of every way to use RTMPose.
+
+**Checks.**
+- `score-pbl.mjs` in `rtmpose` mode at `6620881`, run once: 36 of 36 files have the right format, version, settings, frame rate and clip checksum, and were made by one version of the tool. A person was found in every frame.
+- One failed trial: `P01`, `squatsAsym1`, `Cam4`. Its timing matched the reference (correlation 0.99), but the app's rep rules found no squat in it. The live run lost the same trial. `P01` still has a value from `squats1`.
+- Time lag -170 ms to +180 ms, lowest correlation 0.99. No rep excluded.
+- The four combined rows without the scorer or its rep rules, deepest bend of each squat against the lab file: 10.7°, 6.2°, 10.3° and 16.2°, against 10.4°, 6.6°, 9.7° and 15.9°. By person the gate row runs from about 3° (`P06`) to 23° (`P09`).
+- Several people were seen in part of four clips, all `Cam4`: `P01` `squats1` (64 frames) and `squatsAsym1` (147), `P04` `squats1` (34), `P07` `squats1` (120). A switch to another person would show as a jump in the angle. The largest step between two frames in these clips is 9°, no more than in the other clips, so no switch was seen.
+
+**Run.** One clip first (18 s, 10 GB of memory free, 2.7 of 8 GB on the graphics card), then the other 35 in 860 s, without a failure or a retry.
+
+**What this does not show.** The 45° cameras, the sit-to-stands and the other 108 clips; the smaller RTMPose modes; a 3D angle; whether a second run gives the same numbers.
+
+**Gate 2, all trackers scored so far:**
+
+| Tracker | Limit | MAE ° | Range ° | Result |
+| --- | --- | --- | --- | --- |
+| Live engine | under 10° | 9.4 | ±35.4 | Passes, narrowly |
+| PBL, paper settings | 5° | 9.09 | ±24.4 | Feedback only |
+| PBL, demo settings | 5° | 10.04 | ±28.7 | Fails |
+| RTMPose, 2D angle | 5° | 15.9 | ±36.3 | Fails |
+
+No PC check reaches the 5° limit. The best is PBL at the paper's settings, at "feedback only".
+
+**Task 2.8, one assumption settled.** Stills from camera 18 in `PM_008`, `PM_105` and `PM_126` are upright and show the person from the side. No clip has been cut; that waits for the owner.
+
 ### Waiting on the owner
 
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
+- Whether to cut the 28 REHAB24-6 squat clips and run them through the live engine (task 2.8).
 
 ### AI-use log
 
@@ -584,3 +632,4 @@ App angle minus reference, 180° = straight knee, so a negative bias means PBL r
 | Claude Code | See the commit | Task 2.7 tool: `rtm_check.py` and its tests, `run-rtm.sh`, the `rtmpose` mode of `score-pbl.mjs`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |
 | Claude Code | See the commit | Task 2.8 tools: `rehab_prepare.py` and `detective-correction.mjs` with their tests, `run-live-rehab.sh`, the `keepReps` option in `detective-validate.mjs`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |
 | Claude Code | See the commit | Task 2.6 paper-settings score: the log entry above | Nothing yet |
+| Claude Code | See the commit | Task 2.7 score: the log entry above | Nothing yet |
