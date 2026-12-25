@@ -527,6 +527,49 @@ The rules are in `PROTOCOL.md` (last amendment). Built:
 
 **Checked on the real files, reading only:** all 9 squat recordings have 26 joints with a fourth value of exactly 1, no missing knee value, and are longer than their last label. **Still assumed:** that camera 18's "transposed" videos are upright. No clip has been cut or tracked and there is no correction number.
 
+### Task 2.6: the PC check on the 36 gate clips, paper settings (2026-12-25)
+
+**Gate 2, PBL at the paper's settings, as fixed before the score** (squat, 70° view, both squat trials, worse knee, worse camera): mean absolute error **9.09°** (`Cam0`, left knee), range **±24.4°** (bias -9.0°, SD 4.7°, 9 people). The limit for a pass is 5°, so **it does not pass**. It is over 5° and up to 10°, which the protocol calls **"feedback only"**.
+
+App angle minus reference, 180° = straight knee, so a negative bias means PBL reads the knee as more bent. One value per person. No trial failed and every rep could be scored, in every row.
+
+| Movement | View | Knee | People | Reps | MAE ° | Bias ° | SD ° | Range ° | Demo settings MAE ° | Live MAE ° |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| squat-both | 70° `Cam0` | right | 9 | 91 | 6.7 | -6.3 | 4.1 | ±19.8 | 5.3 | 5.2 |
+| squat-both | 70° `Cam0` | left | 9 | 91 | **9.1** | -9.0 | 4.7 | ±24.4 | 10.0 | 7.0 |
+| squat-both | 70° `Cam4` | right | 9 | 90 | 7.0 | -7.0 | 2.2 | ±14.4 | 6.0 | 5.9 |
+| squat-both | 70° `Cam4` | left | 9 | 90 | 4.5 | -3.6 | 3.9 | ±16.4 | 4.0 | 9.4 |
+| squats1 | 70° `Cam0` | right | 9 | 46 | 5.8 | -5.3 | 4.0 | ±18.4 | 4.1 | 6.4 |
+| squats1 | 70° `Cam0` | left | 9 | 46 | 7.8 | -7.8 | 3.6 | ±19.7 | 8.4 | 4.4 |
+| squats1 | 70° `Cam4` | right | 9 | 46 | 8.0 | -8.0 | 3.0 | ±17.9 | 7.1 | 6.4 |
+| squats1 | 70° `Cam4` | left | 9 | 46 | 4.5 | -3.9 | 3.7 | ±16.0 | 3.5 | 9.5 |
+| squatsAsym1 | 70° `Cam0` | right | 9 | 45 | 7.5 | -7.3 | 4.4 | ±21.6 | 6.6 | 3.9 |
+| squatsAsym1 | 70° `Cam0` | left | 9 | 45 | 10.3 | -10.2 | 6.1 | ±30.5 | 11.6 | 10.0 |
+| squatsAsym1 | 70° `Cam4` | right | 9 | 44 | 6.1 | -6.1 | 1.9 | ±12.4 | 4.9 | 5.3 |
+| squatsAsym1 | 70° `Cam4` | left | 9 | 44 | 4.5 | -3.3 | 4.5 | ±18.3 | 4.6 | 8.3 |
+
+**What the paper's settings changed.** The gate row fell from 10.04° to 9.09°, but the other three combined rows got 0.5° to 1.4° worse. In all four combined rows PBL now reads the knee as more bent than the lab does. A shared lean in one direction can come from the tracker or from the two systems measuring the knee differently; this run cannot tell them apart. No correction was fitted.
+
+**Checks.**
+- `score-pbl.mjs` at `6620881`, run once: 36 of 36 files have the right format, PBL commit, settings, frame rate and clip checksum, were made by one version of the tool (`24622bb1361b`), and have a person in every frame.
+- Time lag found for all 72 trial-and-knee rows of the combined squat: -170 ms to +180 ms, median 60 ms, lowest correlation 0.995. No rep excluded.
+- The four combined rows were worked out a second way, without the scorer or its rep rules: the deepest bend of each squat in the PBL file against the lab file. It gives 6.1°, 9.2°, 7.1° and 4.4°, against 6.7°, 9.1°, 7.0° and 4.5°. By person the gate row runs from about 2° (`P07`) to 17° (`P08`), so it is not one bad clip.
+
+**Run.**
+- First `check_paper_fit.py` on a made-up person: knee angles within 0.03° on average and 0.14° at worst. Then one gate clip for time and memory (511 s). Its angles were not compared with the reference.
+- That clip left only 466 MB of memory free, so the run stopped there. With the owner's approval WSL's swap went from 4 GB to 16 GB; memory stayed at 12 GB.
+- The other 35 clips ran from 19:53 to 01:18 without a failure or a retry, 490 to 761 s each, 557 s on average. Lowest free memory 358 MB, highest swap use 1.3 GB, highest GPU memory 6.1 of 8 GB.
+
+**What this does not show.**
+- PBL exactly as published. `PROTOCOL.md` lists what could not be restored.
+- The 45° cameras, the sit-to-stands and the other 108 clips.
+- Whether a second run gives the same angles.
+- With 9 people, 9.09° and 10.04° are not measurably different. Neither is near 5°, which is the finding.
+
+**Gate 2 as it stands:** the live engine passes (9.4°, range ±35.4°), PBL at its demo settings fails (10.04°, range ±28.7°), PBL at the paper's settings is "feedback only" (9.09°, range ±24.4°). RTMPose is not scored yet.
+
+**REHAB24-6 files.** All five zips are back and match the size and MD5 on record. The last one finished on 2026-12-25 at 00:37 EST.
+
 ### Waiting on the owner
 
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
@@ -540,3 +583,4 @@ The rules are in `PROTOCOL.md` (last amendment). Built:
 | Claude Code | See the commit | Task 2.6 paper settings: the `paper` recipe in `pc_check.py` and its tests, `make_cameras.py`, `check_paper_fit.py`, `run-pbl-paper.sh`, the `paper` mode of `score-pbl.mjs`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |
 | Claude Code | See the commit | Task 2.7 tool: `rtm_check.py` and its tests, `run-rtm.sh`, the `rtmpose` mode of `score-pbl.mjs`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |
 | Claude Code | See the commit | Task 2.8 tools: `rehab_prepare.py` and `detective-correction.mjs` with their tests, `run-live-rehab.sh`, the `keepReps` option in `detective-validate.mjs`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |
+| Claude Code | See the commit | Task 2.6 paper-settings score: the log entry above | Nothing yet |
