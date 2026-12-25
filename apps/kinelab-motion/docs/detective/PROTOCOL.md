@@ -202,5 +202,7 @@ Changed after 2 of the 28 clips had been tracked. What had been seen: how many f
 
 - **What was wrong:** in the first side-view clip the right knee, which is behind the left leg, got no angle in any of 3321 frames. A row without values can never improve. If the other side-view clips are the same, the rule above could not have approved any correction, whatever the data said.
 - **Now:** in the side view only the knee nearest the camera (left) is fitted and judged. The half-profile keeps both knees. A row without values, or with too few people for a range, still blocks approval.
+- **Stricter as well (the owner's condition):** on people left out, the near knee in the side view must get a smaller mean absolute error, and no other judged row may get a larger one. This comes on top of the worst-row rule above.
+- **Far knee:** reported on its own as coverage, the number of frames with an angle in each side-view clip, or "unmeasured". Nothing is claimed about its accuracy.
 - **Effect:** approval becomes possible where it probably was not. It does not touch gate 2.
 - **To check before the error is read:** that the left knee is the measured one in every side-view clip.

@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { applyLine, fitLine, judgeCorrection, leaveOnePersonOut, rehabRows } from '../bench/detective-correction.mjs';
+import { applyLine, farKneeCoverage, fitLine, judgeCorrection, leaveOnePersonOut, rehabRows } from '../bench/detective-correction.mjs';
 
 const close = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} vs ${b}`);
 /** One trial per person; appOf(ref, personIndex) is what the tracker reads. */
@@ -49,6 +49,25 @@ test('a shared error is worth correcting; errors that differ by person are not',
   // A row without one single value can never be called better, nor one with too few people for a range.
   assert.equal(judgeCorrection({ a: people(9, readsTooStraight), b: [{ person: 'R1', scored: [], excluded: 3, failed: true }] }).use, false);
   assert.equal(judgeCorrection({ a: people(9, readsTooStraight), b: people(1, readsTooStraight) }).use, false);
+});
+
+test('the near knee must improve and no other row may get worse, even when the worst row improves', () => {
+  const good = people(9, readsTooStraight);
+  assert.equal(judgeCorrection({ 'side leftKnee': good, 'half leftKnee': good }).use, true);
+  // The half-profile already reads right, so the shared line makes it worse while the worst row still improves.
+  const harmed = judgeCorrection({ 'side leftKnee': people(9, ref => ref - 12), 'half leftKnee': people(9, ref => ref - 12), 'half rightKnee': people(9, ref => ref) });
+  assert.ok(harmed.worstRow.after.maeDeg < harmed.worstRow.before.maeDeg);
+  assert.deepEqual([harmed.use, harmed.gotWorse], [false, ['half rightKnee']]);
+  // The near knee reads right and the others do not: the near knee is the one that gets worse.
+  const near = judgeCorrection({ 'side leftKnee': people(9, ref => ref), 'half leftKnee': people(9, ref => ref - 12), 'half rightKnee': people(9, ref => ref - 12) });
+  assert.deepEqual([near.use, near.nearKneeImproves], [false, false]);
+});
+
+test('the far knee of the side view is reported as coverage only', () => {
+  const frames = [{ rightKnee: null, leftKnee: 90 }, { rightKnee: 100, leftKnee: 91 }, {}].map(angles => ({ angles }));
+  const run = JSON.stringify({ passes: [{ preset: 'adaptive', frames }, { preset: 'direct', frames: [] }] });
+  assert.deepEqual(farKneeCoverage([{ name: 'a', view: 'side' }, { name: 'b', view: 'half' }], () => run),
+    [{ clip: 'a', farKnee: 'rightKnee', frames: 3, farMeasured: 1, nearMeasured: 2 }]);
 });
 
 test('clips and references go through the app’s own rep rules, and an unusable repetition is left out', () => {

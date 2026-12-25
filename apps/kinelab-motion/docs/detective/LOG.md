@@ -623,7 +623,7 @@ The owner said go for cutting the 28 clips and running them through the live eng
 
 ### Task 2.8: only the near knee is judged in the side view (2026-12-25)
 
-With 2 of the 28 clips tracked, the first side-view clip had no angle for the right knee in any of its 3321 frames; the left knee had one in all of them. The rule asks the worst row to improve, and a row without values cannot. If the other side-view clips are the same, no correction could have been approved. Made-up data confirmed it: a correction that removes nearly all of the error was refused as soon as one empty row was added. The owner was told and answered with a general go-ahead. In the side view only the near (left) knee is now fitted and judged; the amendment in `PROTOCOL.md` says what had been seen. No error had been computed. The run on the PC was not touched.
+With 2 of the 28 clips tracked, the first side-view clip had no angle for the right knee in any of its 3321 frames; the left knee had one in all of them. The rule asks the worst row to improve, and a row without values cannot. If the other side-view clips are the same, no correction could have been approved. Made-up data confirmed it: a correction that removes nearly all of the error was refused as soon as one empty row was added. The owner accepted judging only the near (left) knee in the side view, with conditions: recorded before scoring, the far knee reported separately as coverage with no accuracy claim, and approval only if the near knee improves and no other judged row gets worse; the amendment in `PROTOCOL.md` says what had been seen. No error had been computed. The run on the PC was not touched.
 
 ### Waiting on the owner
 
