@@ -1,36 +1,48 @@
 // Task 2.6: checks the 36 PBL gate files, then scores them against the lab reference (gate 2, PC-check half).
-// Needs the manifests from make-manifests.py. Writes manifest-pbl-*.json and result-pbl-*.json beside them.
-// Usage: node tools/kinelab-pc-check/score-pbl.mjs [DATA_DIR]      Stops without a score if a file is missing or was not made as the protocol says.
+// Needs the manifests from make-manifests.py. Writes manifest-pbl-*.json and result-pbl-*.json (paper: -pbl-paper-) beside them.
+// Usage: node tools/kinelab-pc-check/score-pbl.mjs [DATA_DIR] [demo|paper]      Stops without a score if a file is missing or was not made as the protocol says.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { runDetectiveValidation } from '../../apps/kinelab-motion/bench/detective-validate.mjs';
 
 const DATA = process.argv[2] ?? 'C:/kinelab-data', RUNS = `${DATA}/opencap-runs`;
+const RECIPES = {
+  demo: { folder: 'pbl-demo', prefix: 'pbl', settings: { iterations: 10000, confidence: 'ones', tilt: false, lens: 'galaxy-s20' } },
+  paper: { folder: 'pbl-paper', prefix: 'pbl-paper', settings: { iterations: 25000, confidence: 'std-of-10-views', tilt: true, lens: 'iPhone13,3' } },
+};
+const recipe = process.argv[3] ?? 'demo', R = RECIPES[recipe];
+if (!R) { console.log(`Unknown recipe ${recipe}: use demo or paper.`); process.exit(1); }
+const tools = new Set();
 const sums = new Map(readFileSync(`${DATA}/opencap-prepared/SHA256SUMS.txt`, 'utf8').trim().split(/\r?\n/).map(l => { const [h, f] = l.split(/\s+\*?/); return [f, h]; }));
 const problems = [], warnings = []; let ok = 0;
 for (let i = 1; i <= 9; i++) for (const t of ['squats1', 'squatsAsym1']) for (const c of ['Cam0', 'Cam4']) {
-  const name = `P0${i}/${t}_${c}`, file = `${RUNS}/pbl-demo/${name}.json`;
+  const name = `P0${i}/${t}_${c}`, file = `${RUNS}/${R.folder}/${name}.json`;
   if (!existsSync(file)) { problems.push(`${name}: missing`); continue; }
   try {
     const d = JSON.parse(readFileSync(file, 'utf8')), s = d.settings, bad = [];
     if (d.format !== 'kinelab-detective.pc-check/1') bad.push(`format ${d.format}`);
     if (!d.engineCommit?.startsWith('118de08')) bad.push(`PBL commit ${d.engineCommit}`);
-    if (s?.iterations !== 10000 || s.confidence !== 'ones' || s.tilt !== false || s.lens !== 'galaxy-s20') bad.push(`settings ${JSON.stringify(s)}`);
+    if (!s || Object.entries(R.settings).some(([k, v]) => s[k] !== v)) bad.push(`settings ${JSON.stringify(s)}`);
     if (d.clipSha256 !== sums.get(`${name}.mp4`)) bad.push('clip checksum does not match SHA256SUMS.txt');
+    if (recipe !== 'demo') { // the demo files are older than these two fields
+      if (d.recipe !== recipe) bad.push(`recipe ${d.recipe}`);
+      if (d.toolSha256) tools.add(d.toolSha256); else bad.push('no tool checksum');
+    }
     if (Math.abs(d.fps - 30) > 0.01) bad.push(`fps ${d.fps}`);
     if (!(d.quality?.framesUsed >= 1)) warnings.push(`${name}: framesUsed ${d.quality?.framesUsed}`); // allowed: frames without a person are left out
     if (bad.length) problems.push(`${name}: ${bad.join('; ')}`); else ok++;
   } catch (e) { problems.push(`${name}: ${e.message}`); }
 }
-console.log(`FILES ${ok} of 36 clean`); problems.forEach(p => console.log('  ' + p)); warnings.forEach(w => console.log('  WARNING ' + w));
+if (tools.size > 1) problems.push(`made by ${tools.size} different versions of pc_check.py`);
+console.log(`FILES ${ok} of 36 clean (${recipe} settings)`); problems.forEach(p => console.log('  ' + p)); warnings.forEach(w => console.log('  WARNING ' + w));
 if (problems.length) { console.log('Not scored: fix the files above first.'); process.exit(1); }
 const f = (v, n = 1) => (v === null || v === undefined ? '-' : v.toFixed(n)), gate = [];
 for (const set of ['squat-both', 'squats1', 'squatsAsym1']) for (const cam of ['Cam0', 'Cam4']) {
-  const m = JSON.parse(readFileSync(`${RUNS}/manifest-${set}-${cam}.json`, 'utf8').replaceAll('live-full/', 'pbl-demo/'));
+  const m = JSON.parse(readFileSync(`${RUNS}/manifest-${set}-${cam}.json`, 'utf8').replaceAll('live-full/', `${R.folder}/`));
   m.source = 'offline';
-  writeFileSync(`${RUNS}/manifest-pbl-${set}-${cam}.json`, JSON.stringify(m, null, 1));
+  writeFileSync(`${RUNS}/manifest-${R.prefix}-${set}-${cam}.json`, JSON.stringify(m, null, 1));
   const out = runDetectiveValidation(m, p => readFileSync(resolve(RUNS, p), 'utf8'));
-  writeFileSync(`${RUNS}/result-pbl-${set}-${cam}.json`, JSON.stringify(out, null, 2));
+  writeFileSync(`${RUNS}/result-${R.prefix}-${set}-${cam}.json`, JSON.stringify(out, null, 2));
   for (const t of out.trials) if (t.alignment !== 'estimated' || Math.abs(t.lagMs) > 500 || t.lagCorrelation < 0.8 || t.excluded)
     console.log(`  CHECK ${set} ${cam} ${t.app} ${t.joint}: ${t.alignment}, lag ${t.lagMs} ms, r ${f(t.lagCorrelation, 2)}, reps ${t.reps}, excluded ${t.excluded}`);
   const lags = out.trials.filter(t => t.lagMs !== null);
@@ -41,4 +53,4 @@ for (const set of ['squat-both', 'squats1', 'squatsAsym1']) for (const cam of ['
   }
 }
 if (gate.some(g => g.mae === null)) console.log('GATE: a row has no value, not decided');
-else { const w = gate.sort((a, b) => b.mae - a.mae)[0]; console.log(`GATE (PBL demo settings) worst ${w.where}: MAE ${f(w.mae, 2)}, range +-${f(w.range)}, ${w.people} people`); }
+else { const w = gate.sort((a, b) => b.mae - a.mae)[0]; console.log(`GATE (PBL ${recipe} settings) worst ${w.where}: MAE ${f(w.mae, 2)}, range +-${f(w.range)}, ${w.people} people`); }

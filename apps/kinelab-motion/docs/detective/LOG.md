@@ -479,8 +479,25 @@ The owner decided that the demo-settings result counts as a fail: it is not "fee
 
 Gate 2 as it stands: the live engine passes (9.4°, range ±35.4°) and PBL at its demo settings fails (10.04°, range ±28.7°). PBL at the paper's settings and RTMPose are not scored yet; each gets its own score under the same gate reading.
 
+### Task 2.6: PBL at the paper's settings, built but not run (2026-12-24)
+
+The settings, their sources and what could not be restored are fixed in `PROTOCOL.md` (last amendment). Built in `tools/kinelab-pc-check/`:
+
+- `pc_check.py --recipe paper --camera FILE`. The demo recipe is still the default and makes the same PBL calls as before. New files also carry the recipe and the tool's own checksum.
+- `make_cameras.py`: turns OpenCap's calibration into one camera file per person and camera. It refuses a pickle that holds anything but plain arrays.
+- `check_paper_fit.py`: fits a made-up person whose knee angles are known, to catch a wrong axis, sign or lens before any clip is run.
+- `run-pbl-paper.sh`: the 36 gate clips, into `pbl-paper`. It stops at the first failure and never touches `pbl-demo`.
+- `score-pbl.mjs DATA_DIR paper`: the same checks and the same scoring as the demo run.
+
+**Found on the way.** PBL's demo lens is for 1080×1920 video, and the clips are 720×1280. In the scored demo run PBL therefore took the picture's centre to be 180 pixels too far right and 320 too low, which is about 7° and 13° of viewing angle. How much of the 10.04° comes from this is not known. The demo score stands as a score of the demo as shipped.
+
+**Checked without PBL.** 25 tests of the tool's own arithmetic pass. Tilt was compared with OpenCV for 200 random cameras, the lens straightening against a plain pinhole camera (no difference inside the picture), and the confidence against a separate numpy version. The new scorer gives the same demo results as the old one on made-up files, and refuses wrong or mixed paper files.
+
+**Not checked.** The recipe has never run inside PBL. There is no accuracy number, no measured time and no memory figure for it.
+
 ### Waiting on the owner
 
+- Whether to run PBL at the paper's settings on the 36 gate clips.
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
 
 ### AI-use log
@@ -489,3 +506,4 @@ Gate 2 as it stands: the live engine passes (9.4°, range ±35.4°) and PBL at i
 | --- | --- | --- | --- |
 | Claude Code | Claude Fable 5.2 | Everything in this phase: `src/detective/*`, `tests/detective-*`, `tests/fixtures/detective-*`, `tests/test_detective_live_browser.py`, the 13 lines in `src/app.mjs`, this log | Nothing yet |
 | Claude Code | See the commit | Task 2.6 score: `tools/kinelab-pc-check/score-pbl.mjs`, the gate-reading and PC-check entries in this log | Nothing yet |
+| Claude Code | See the commit | Task 2.6 paper settings: the `paper` recipe in `pc_check.py` and its tests, `make_cameras.py`, `check_paper_fit.py`, `run-pbl-paper.sh`, the `paper` mode of `score-pbl.mjs`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |
