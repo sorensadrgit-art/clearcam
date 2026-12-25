@@ -71,12 +71,14 @@ export class VideoStore {
         };
         // Only a finished transaction is saved: with no space left, the write can succeed and still be cancelled.
         tx.oncomplete = () => resolve(true);
-        tx.onabort = () => {
-          console.warn('[VideoStore] Error saving video blob:', tx.error);
+        const keepInMemory = (error) => {
+          console.warn('[VideoStore] Error saving video blob:', error);
           this.memoryStore.set(sessionId, blob);
           resolve(true);
         };
-        store.put(record);
+        tx.onabort = () => keepInMemory(tx.error);
+        const req = store.put(record);
+        req.onerror = () => keepInMemory(req.error);
       } catch (err) {
         console.warn('[VideoStore] Transaction failure:', err);
         this.memoryStore.set(sessionId, blob);
