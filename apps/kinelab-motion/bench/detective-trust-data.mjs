@@ -51,13 +51,22 @@ export function judged(m) {
   return { ...m, rows: m.rows.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'number' && !whole.has(k) ? round(v) : v]))), gate, show: showOf(gate) };
 }
 
-function correctionOf(c) {
+/**
+ * The rule of task 2.8 decides whether the correction helps. The lab clips were never part of that rule. If any lab row
+ * gets worse, or none was checked, the correction is held for the owner and its line is left out, so nothing can apply it.
+ */
+export function correctionOf(c) {
   if (!c) return { status: 'not_scored' };
   const part = w => ({ maeDeg: round(w.maeDeg), rangeDeg: round(w.halfRangeDeg) });
+  const lab = (c.lab ?? []).flatMap(m => m.rows), checked = lab.length > 0 && lab.every(r => Number.isFinite(r.before.maeDeg) && Number.isFinite(r.after.maeDeg));
+  const rowsWorse = lab.filter(r => r.after.maeDeg > r.before.maeDeg).length, worst = k => round(Math.max(...lab.map(r => r[k].maeDeg)));
+  const status = !c.use ? 'not_used' : checked && !rowsWorse ? 'helps' : 'held';
   return {
-    status: c.use ? 'helps' : 'not_used', appliesTo: 'live tracker, deepest squat bend', fittedOn: 'REHAB24-6',
+    status, ...(status === 'held' ? { reason: checked ? 'worse on the lab clips' : 'not checked on the lab clips' } : {}),
+    appliesTo: 'live tracker, deepest squat bend', fittedOn: 'REHAB24-6',
     worstRowOnPeopleLeftOut: { before: part(c.worstRow.before), after: part(c.worstRow.after) },
-    ...(c.use ? { line: { a: round(c.line.a), b: Math.round(c.line.b * 1e4) / 1e4, fromDeg: round(c.line.minDeg), toDeg: round(c.line.maxDeg) } } : {}),
+    ...(checked ? { onLabClips: { rows: lab.length, rowsWorse, worstMaeDeg: { before: worst('before'), after: worst('after') } } } : {}),
+    ...(status === 'helps' ? { line: { a: round(c.line.a), b: Math.round(c.line.b * 1e4) / 1e4, fromDeg: round(c.line.minDeg), toDeg: round(c.line.maxDeg) } } : {}),
   };
 }
 
