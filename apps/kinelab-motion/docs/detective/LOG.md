@@ -725,6 +725,7 @@ The owner chose "Show angle with range".
 
 - **Change:** the default precision mode no longer asks for Heavy, so Auto follows the device: Full on phones and tablets, Heavy on computers. A model the user chose is kept. The Precision mode still asks for Heavy.
 - **Tests:** a phone profile and a computer, both with default settings. They failed before the change. A made-up camera and pose, not a real phone.
+- **Deployed 2026-12-25, 4:19 PM EST:** `main` `6928309`. On the live site a phone profile starts on Full and shows `±35°` with default settings. See the [deployment ledger](../../../../docs/engineering/DEPLOYMENT_LEDGER.md#render-deployment-of-6928309-2026-12-25).
 
 ### Waiting on the owner
 

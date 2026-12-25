@@ -80,6 +80,6 @@ The owner decided on 2026-12-25 that students see the live knee angle, always wi
 - The Heavy-model test.
 - The phone check, the screen choice, and any deletions on the PC.
 
-Deploying `main` is no longer open: `8a6fba8` is live on `cam-tracker.onrender.com` since 2026-12-25, after the owner's explicit go ([record](../../../../docs/engineering/DEPLOYMENT_LEDGER.md#render-deployment-of-8a6fba8-2026-12-25)).
+Deploying `main` is no longer open: `6928309` is live on `cam-tracker.onrender.com` since 2026-12-25, after the owner's explicit go ([record](../../../../docs/engineering/DEPLOYMENT_LEDGER.md#render-deployment-of-6928309-2026-12-25)).
 
 Methods, every row and every check are in `LOG.md` (tasks 2.5 to 2.9). The rules and their changes are in `PROTOCOL.md`.

@@ -3,8 +3,8 @@
 **2026-12-13 · T36 NO-GO / HOLD · formal acceptance 0/36.** One unified development application. The legacy Motion origin remains a recovery route, not a second product. This report authorizes no deployment, release, beta, or public notice. [Completion checklist](COMPLETION_CHECKLIST.md) is the authority for open items.
 
 > **Update 2026-12-25.** This report describes 2026-12-13. `main` has moved on since, so the candidate below is no longer
-> `main`. Render now serves `8a6fba8`, deployed after the owner's explicit go, and Auto-Deploy is off
-> ([record](DEPLOYMENT_LEDGER.md#render-deployment-of-8a6fba8-2026-12-25)). That deployment is not T36 acceptance: T36 stays on HOLD, and the Cloudflare
+> `main`. Render now serves `6928309`, deployed after the owner's explicit go, and Auto-Deploy is off
+> ([record](DEPLOYMENT_LEDGER.md#render-deployment-of-6928309-2026-12-25)). That deployment is not T36 acceptance: T36 stays on HOLD, and the Cloudflare
 > origins are unchanged.
 
 ## Current qualification checkpoint (2026-12-13, final post-merge)
@@ -40,7 +40,7 @@
 | [Anatomy](https://kinelab-anatomy-preview.pages.dev/) | `5043898d-3096-4c23-9963-da2ed846ae03` | Unchanged (live production, `07eccea9`) |
 | [Motion recovery](https://kinelab-motion-preview.pages.dev/export.html) | `09b452f0-ec57-4a50-bf3b-a0358bc16946` | Unchanged; recovery origin preserved |
 | [Staging](https://kinelab-qualification-staging.pages.dev/) | `ae2afb9e-0f62-4267-a4a9-e41e6ad82e2c` (`3c4c1e30`) | Synthetic only, `noindex`; Anatomy variant `fa32bfd0` on `anatomy-variant` |
-| [Render](https://cam-tracker.onrender.com/) | **Since 2026-12-25:** `8a6fba8`; rollback target `bf8dda8`, not rehearsed. On 2026-12-13: `7262a974` (app bytes = `d0fae6c3`); rollback target `d0fae6c3` | Not part of the Pages contract; auto-deploy is off |
+| [Render](https://cam-tracker.onrender.com/) | **Since 2026-12-25:** `6928309`; rollback target `8a6fba8`, not rehearsed. On 2026-12-13: `7262a974` (app bytes = `d0fae6c3`); rollback target `d0fae6c3` | Not part of the Pages contract; auto-deploy is off |
 
 ### Previous checkpoint (2026-12-12/13, superseded)
 
