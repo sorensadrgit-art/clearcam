@@ -652,9 +652,56 @@ The correction field says `not_scored`: the REHAB24-6 run was at 3 of 28 clips. 
 - It also placed frames by their number. It now uses their time, as the scorer does. In the 12 clips finished by 06:18 EST this makes no difference: six lack only their last one or two frames, after the last repetition, and every other frame is exactly on its time.
 - Both changes have a test that fails on the old version. The scorer and the rules did not change.
 
+### Task 2.8: the correction, scored once (2026-12-25)
+
+**Result by the rule fixed in advance: it helps on people it was not fitted on. Result on the lab clips: it makes three of four rows worse. It is held and not used.**
+
+The line is `corrected = -9.81 + 1.002 x app`, fitted on 44.8° to 117.5°, 9 people, 431 reps. In practice it takes about 9.6° off every deepest bend.
+
+App angle minus reference, 180° = straight knee. One value per person. REHAB24-6, each person corrected by a line fitted on the other eight:
+
+| View | Knee | People | Reps | MAE before ° | MAE after ° | Bias before ° | Bias after ° | Range before ° | Range after ° |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| side | left (near) | 9 | 96 | 5.7 | 4.3 | +5.6 | -4.0 | ±12.5 | ±11.3 |
+| half-profile | right | 9 | 168 | **11.9** | **6.9** | +11.5 | +1.9 | ±27.9 | ±19.5 |
+| half-profile | left | 9 | 167 | 10.4 | 6.0 | +10.2 | +0.5 | ±22.8 | ±14.2 |
+
+Every condition is met: the worst row improves, the widest range does not get wider, the near knee improves, and no row gets worse.
+
+The same line, applied once to the live results on the OpenCap gate clips, which had no part in the fit:
+
+| View | Knee | People | Reps | MAE before ° | MAE after ° | Bias before ° | Bias after ° | Range before ° | Range after ° |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 70° `Cam0` | right | 9 | 88 | 5.2 | 7.1 | +3.5 | -6.1 | ±18.2 | ±20.8 |
+| 70° `Cam0` | left | 9 | 85 | 7.0 | **14.0** | -4.4 | -14.0 | ±26.2 | ±35.9 |
+| 70° `Cam4` | right | 9 | 84 | 5.9 | 11.5 | -1.6 | -11.3 | ±20.3 | ±30.0 |
+| 70° `Cam4` | left | 9 | 85 | **9.4** | 7.3 | +6.0 | -3.6 | ±35.4 | ±33.1 |
+
+**Reading it.** On REHAB24-6 the live engine reads every knee as straighter than the reference, by 6° to 12°. On OpenCap it leans both ways, by -4° to +6°, depending on camera and knee. One line cannot fix both. Part of the REHAB24-6 lean may be the reference: `PROTOCOL.md` warned in advance that its knee angle, between joint centres, is not defined like OpenCap's. This run cannot separate that from the tracker, the camera angle or the people.
+
+**What was done about it.** `trust-data.json` says `held` and carries no line, by a rule added after this result (see `PROTOCOL.md`). Gate 2 stays on the uncorrected 9.4°. The line is not refitted.
+
+**Far knee in the side view, coverage only.** No angle at all in 5 of 10 clips, 9 to 106 frames in 4, and 874 of 1,050 in `PM_038`. Nothing is claimed about its accuracy. The near knee has an angle in every frame of all 10.
+
+**Checks.**
+- 28 of 28 clips with a result before scoring, and the left knee is the measured one in every side clip. No trial failed. Time lag 0 to 90 ms, median 50 ms, lowest correlation 0.91. Share of reps measurable: 99%, 90% and 89%.
+- `detective-correction.mjs` at `9e3924d`, run once.
+- `check_correction.py`, which shares no code with the scorer: before 5.7°, 12.1° and 11.2°, after 4.4°, 6.6° and 6.3°, against 5.7°, 11.9°, 10.4° and 4.3°, 6.9°, 6.0°. The largest gap is 0.8°. Its line gives 69.9° for an app angle of 80°, the scorer's 70.4°.
+
+**Run.**
+- Started 02:18 EST, the same engine and tracker files as task 2.5, about 0.84 s per frame. No request outside the saved tracker files.
+- At about 10:32 something removed files from Windows' Temp folder, where the Python setup and the engine code were. Clip 28 (`PM_126_c18_half`) then failed at its start (`failed to locate pyvenv.cfg`). What removed them is not known. No data was lost.
+- With the owner's approval Playwright 1.66.1 and the engine code (`700dae3`) were set up again in `C:\kinelab-data\live-env`, and clip 28 was run: 1,419 frames, both knees in all of them.
+- Clip 27 (`PM_126_c17_half`) had been running during the cleanup, so it was run again. The rule, fixed before, was that every measured number must be identical. The first attempt stopped after 74 s because every Edge process on the PC was closed. The next one finished and is identical (`numbersSha256` starting `3b9578ce`).
+
+**What this does not show.** Whether a correction fitted on more people, per view, or against OpenCap's own definition would hold. Each would need new rules and data that had no part in the fit.
+
 ### Waiting on the owner
 
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
+- Whether students see any of these numbers.
+- Whether the correction stays held. Recommended: yes.
+- The phone check, the screen choice, deploying `main`, and any deletions on the PC.
 
 ### AI-use log
 
@@ -668,3 +715,4 @@ The correction field says `not_scored`: the REHAB24-6 run was at 3 of 28 clips. 
 | Claude Code | See the commit | Task 2.6 paper-settings score: the log entry above | Nothing yet |
 | Claude Code | See the commit | Task 2.7 score: the log entry above | Nothing yet |
 | Claude Code | See the commit | Task 2.9: `detective-trust-data.mjs` and its tests, `trust-data.json`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |
+| Claude Code | See the commit | Task 2.8 score: `check_correction.py` and its tests, the `held` status in `detective-trust-data.mjs`, `GATE-2.md`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |

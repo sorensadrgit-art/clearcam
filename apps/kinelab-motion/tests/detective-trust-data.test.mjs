@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FORMAT, MEASURES, buildTrustData, gateOf, judged, showOf } from '../bench/detective-trust-data.mjs';
+import { FORMAT, MEASURES, buildTrustData, correctionOf, gateOf, judged, showOf } from '../bench/detective-trust-data.mjs';
 
 const row = (maeDeg, rangeDeg = 20) => ({ maeDeg, rangeDeg });
 const gate = (kind, ...maes) => gateOf({ kind, movement: 'squat', viewDeg: 70, rows: maes.map(m => row(m)) });
@@ -38,16 +38,26 @@ function madeUpRuns() {
   };
 }
 
-test('the numbers come from the scored files, and the correction only once it is scored', () => {
+test('the numbers come from the scored files, and nothing is said about a correction that is not scored', () => {
   const data = buildTrustData(madeUpRuns());
   assert.equal(data.measures.length, MEASURES.length);
   const [live] = data.measures, paper = data.measures.find(m => m.settings === 'paper');
   assert.deepEqual([live.rows.length, live.gate, live.show, paper.gate, paper.show], [4, 'passes', 'with_range', 'feedback_only', 'feedback_only']);
   for (const r of live.rows) { assert.ok(Math.abs(r.biasDeg - 6) < 0.1, `bias ${r.biasDeg}`); assert.equal(r.people, 9); }
   assert.deepEqual(data.correction, { status: 'not_scored' });
-  const scored = use => buildTrustData(madeUpRuns(), { use, worstRow: { before: { maeDeg: 9, halfRangeDeg: 30 }, after: { maeDeg: 7, halfRangeDeg: 28 } }, line: { a: 1.234, b: 0.98765, minDeg: 60, maxDeg: 120 } }).correction;
-  assert.deepEqual(scored(true).line, { a: 1.23, b: 0.9877, fromDeg: 60, toDeg: 120 });
-  assert.deepEqual([scored(false).status, scored(false).line], ['not_used', undefined]);
+});
+
+test('a correction is only handed over with its line if the rule and every lab row agree', () => {
+  const lab = (...pairs) => [{ manifest: 'm', rows: pairs.map(([x, y]) => ({ joint: 'k', before: { maeDeg: x }, after: { maeDeg: y } })) }];
+  const scored = (use, labRows) => correctionOf({ use, lab: labRows, worstRow: { before: { maeDeg: 9, halfRangeDeg: 30 }, after: { maeDeg: 7, halfRangeDeg: 28 } }, line: { a: 1.234, b: 0.98765, minDeg: 60, maxDeg: 120 } });
+  const good = scored(true, lab([9, 7], [5, 5]));
+  assert.deepEqual([good.status, good.line], ['helps', { a: 1.23, b: 0.9877, fromDeg: 60, toDeg: 120 }]);
+  assert.deepEqual([scored(false, lab([9, 7])).status, scored(false, lab([9, 7])).line], ['not_used', undefined]);
+  // Better on the worst lab knee but worse on another: held, and without a line the app could use.
+  const held = scored(true, lab([9, 7], [5, 5.001]));
+  assert.deepEqual([held.status, held.reason, held.line], ['held', 'worse on the lab clips', undefined]);
+  assert.deepEqual(held.onLabClips, { rows: 2, rowsWorse: 1, worstMaeDeg: { before: 9, after: 7 } });
+  for (const none of [undefined, [], lab([9, null])]) assert.deepEqual([scored(true, none).status, scored(true, none).line], ['held', undefined]);
 });
 
 const FILE = new URL('../src/detective/knowledge/trust-data.json', import.meta.url);
@@ -58,4 +68,6 @@ test('the committed file follows its own rules', () => {
     assert.equal(m.gate, gateOf(m)); assert.equal(m.show, showOf(m.gate)); assert.equal(m.rows.length, 4);
     for (const r of m.rows) for (const k of ['maeDeg', 'biasDeg', 'sdDeg', 'rangeDeg', 'shareMeasurable']) assert.ok(Number.isFinite(r[k]), `${m.tracker} ${r.camera} ${k}`);
   }
+  assert.equal('line' in data.correction, data.correction.status === 'helps');
+  assert.notEqual(data.correction.status, 'not_scored');
 });

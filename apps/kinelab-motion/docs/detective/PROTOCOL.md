@@ -217,3 +217,11 @@ The plan names this file but its format is not in the repo. The format below is 
 - **`show`:** `with_range` only for a measure that passed, `feedback_only` for that band, `hidden` for everything else, including what was not judged. A small error in a view the gate does not judge stays hidden.
 - **`correction`:** `not_scored` until task 2.8 is scored, then `helps` with its line, or `not_used` without one.
 - **Not connected:** nothing in the app reads this file. What students see is the owner's decision.
+
+### 2026-12-25, AFTER the correction score: a correction can be held (task 2.9)
+
+Written after the result was known, so it is not a rule fixed in advance. It can only hold a correction back, never approve one.
+
+- **Why:** the correction passed the rule of task 2.8 and then made three of the four lab rows worse. With the format above, `trust-data.json` would have said `helps` and given the app a line to use.
+- **Now:** `helps`, with its line, only if the rule is met and no lab row gets a larger mean absolute error. If the rule is met but a lab row gets worse, or no lab row was checked, the status is `held`, with the reason and without the line. `not_used` is unchanged.
+- **Not changed:** the task 2.8 rule, its result, and gate 2. The owner can undo this.

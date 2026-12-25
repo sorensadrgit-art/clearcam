@@ -1,6 +1,6 @@
 # Gate 2 report: how close the trackers come to a lab system
 
-Draft of 2026-12-25. The gate results are final. The correction (task 2.8) is not scored yet, and it cannot change them: the gate is decided on uncorrected numbers.
+2026-12-25. The gate is decided on uncorrected numbers.
 
 This is a practice tool for physical-therapy students. It does not diagnose, and nothing here qualifies it as a medical device.
 
@@ -34,25 +34,37 @@ A negative bias reads the knee as more bent than the lab does.
 
 1. Show no live knee angle without its range beside it.
 2. Do not use a PC check to correct or grade a student. Use it for feedback at most, and only PBL at the paper's settings.
-3. Keep every other number hidden: 45° views, sit-to-stands, RTMPose and PBL's demo settings.
+3. Do not use the correction.
+4. Keep every other number hidden: 45° views, sit-to-stands, RTMPose and PBL's demo settings.
 
 `src/detective/knowledge/trust-data.json` holds these rules and all 36 rows. Nothing in the app reads it, so no student sees a change until the owner says so.
 
 ## What was not tested
 
-- A true side view or a front view. The knee path, which the squat case is built on, is a front-view measure and has no accuracy result.
+- A true side view against OpenCap. On REHAB24-6, with its different knee definition, the live engine was 5.7° off for the near knee, and it rarely saw the far one.
+- A front view. The knee path, which the squat case is built on, is a front-view measure and has no accuracy result.
 - Hip, ankle and trunk angles.
 - A hand-held phone, everyday clothes, or people with pain or an injury. The clips come from a motion lab with fixed phones and markers on the legs.
-- Whether a second run gives the same numbers on these clips.
+- Whether a second run gives the same numbers on these clips. For the live engine, one REHAB24-6 clip was run twice and every number was identical.
 - The PC checks on the other 108 clips (45° views and sit-to-stands).
 
 ## Correction for the live engine (task 2.8)
 
-Not scored yet. The live engine is running on 28 squat clips of REHAB24-6. The rules were fixed before any error was computed and are in `PROTOCOL.md`. If the correction does not help on people it was not fitted on, it is not used.
+**It does not carry over, so it is not used.** One straight line was fitted on 28 squat clips of another dataset (REHAB24-6, 9 people) and takes about 9.6° off the deepest bend.
+
+| Tested on | Worst error before | Worst error after | Rows that got worse |
+| --- | --- | --- | --- |
+| REHAB24-6, people left out of the fit | 11.9° | 6.9° | 0 of 3 |
+| OpenCap, the gate clips | 9.4° | **14.0°** | **3 of 4** |
+
+It passed the rule that was fixed in advance, which only looks at the first row of this table. On the second it would have taken the live engine over its 10° limit. The two datasets do not define the knee angle the same way, and that may be part of the reason.
+
+The correction is therefore marked `held` in `trust-data.json`, without the line, so nothing can apply it by accident. That status was added after the result was known, and the owner can undo it.
 
 ## Open for the owner
 
 - Whether any of these numbers are shown to students, and how.
+- Whether the correction stays held.
 - Whether PBL also runs on the other 108 clips. It would not change this gate.
 - The phone check, the screen choice, and deploying `main`.
 
