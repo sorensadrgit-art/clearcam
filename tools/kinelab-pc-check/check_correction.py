@@ -12,6 +12,7 @@ import json
 import sys
 from pathlib import Path
 
+FPS = 30
 SLACK = 15  # frames, half a second
 JUDGED = {'side': ['leftKnee'], 'half': ['rightKnee', 'leftKnee']}
 COLUMN = {'rightKnee': 'knee_r', 'leftKnee': 'knee_l'}
@@ -47,7 +48,11 @@ def shifted(line, app):
 
 def mae(people, line_for):
     each = [sum(abs(line_for(p)(app) - lab) for lab, app in reps) / len(reps) for p, reps in people.items() if reps]
-    return sum(each) / len(each)
+    return sum(each) / len(each) if each else None
+
+
+def degrees(value):
+    return 'unmeasured' if value is None else f'{value:.1f}'
 
 
 def check(prepared, live):
@@ -56,9 +61,10 @@ def check(prepared, live):
         with open(Path(prepared) / f'{clip["name"]}.csv', newline='') as f:
             lab = list(csv.DictReader(f))
         frames = json.loads((Path(live) / f'{clip["name"]}.json').read_text())['passes'][0]['frames']
+        at = {round(x['mediaTimeSec'] * FPS): x.get('angles') or {} for x in frames}
         for knee in JUDGED[clip['view']]:
             col = COLUMN[knee]
-            found = squats([float(r[col]) for r in lab], [r[f'{col}_ok'] != '' for r in lab], [(x.get('angles') or {}).get(knee) for x in frames])
+            found = squats([float(r[col]) for r in lab], [r[f'{col}_ok'] != '' for r in lab], [at.get(i, {}).get(knee) for i in range(len(lab))])
             rows.setdefault(f'{clip["view"]} {knee}', {}).setdefault(clip['person'], []).extend(found)
     everyone = {}
     for people in rows.values():
@@ -79,6 +85,6 @@ if __name__ == '__main__':
     scorer = {t['row']: t for t in json.loads(Path(sys.argv[3]).read_text())['table']} if len(sys.argv) == 4 else {}
     for row, r in result.items():
         s = scorer.get(row)
-        print(f'{row}: {r["people"]} people, {r["reps"]} reps, before {r["before"]:.1f}, after {r["after"]:.1f}'
-              + (f'   scorer: {s["before"]["people"]} people, {s["before"]["reps"]} reps, before {s["before"]["maeDeg"]:.1f}, after {s["after"]["maeDeg"]:.1f}' if s else ''))
+        print(f'{row}: {r["people"]} people, {r["reps"]} reps, before {degrees(r["before"])}, after {degrees(r["after"])}'
+              + (f'   scorer: {s["before"]["people"]} people, {s["before"]["reps"]} reps, before {degrees(s["before"]["maeDeg"])}, after {degrees(s["after"]["maeDeg"])}' if s else ''))
     print(f'line {line[0]:.2f} + {line[1]:.3f} x app')

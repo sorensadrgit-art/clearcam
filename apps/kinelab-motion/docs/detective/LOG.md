@@ -647,6 +647,11 @@ The correction field says `not_scored`: the REHAB24-6 run was at 3 of 28 clips. 
 - **Dry run on the PC with made-up clips.** The scoring command ran to the end in a temporary folder and gave the known answer. No REHAB24-6 result was scored.
 - **What had been seen.** At 05:03 EST, 7 of 28 clips were tracked. Only the number of frames with an angle was counted: in the three side clips the left knee has an angle in every frame, the right knee in 0 of 3,321, 106 of 1,209 and 21 of 1,446.
 
+**After PR 144, still before any REHAB24-6 error was computed.**
+- A review by Codex found that `check_correction.py` stopped with an error when a row had no angles at all. Such a row is now reported as "unmeasured" and the others are still checked.
+- It also placed frames by their number. It now uses their time, as the scorer does. In the 12 clips finished by 06:18 EST this makes no difference: six lack only their last one or two frames, after the last repetition, and every other frame is exactly on its time.
+- Both changes have a test that fails on the old version. The scorer and the rules did not change.
+
 ### Waiting on the owner
 
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
