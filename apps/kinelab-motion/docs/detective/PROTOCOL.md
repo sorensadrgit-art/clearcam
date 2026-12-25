@@ -188,3 +188,10 @@ Written while the PBL paper-settings batch was running and unscored. The live sc
 - **Test:** each person is corrected by a line fitted on the other eight.
 - **Rule for using it:** on people left out, the worst row (view and knee) must have a smaller mean absolute error, and the worst range must not get wider. Otherwise no correction is used, and that is the result.
 - **OpenCap:** the line is then applied once to the live results on the gate clips and printed beside them. Gate 2 stays decided on the uncorrected numbers. The line is not refitted after that.
+
+### 2026-12-25, before any correction number: two repairs to the task 2.8 rules
+
+Written before any REHAB24-6 clip was cut or tracked. Only the labels and the reference joints had been read.
+
+- **One clip per unbroken stretch in one direction**, not one per direction. In `PM_105` the person faces camera 17, then turns to the half-profile, then faces camera 17 again. That is 10 stretches facing camera 17 and 9 in half-profile, so 28 clips. Which reps count does not change.
+- **No range, no approval.** If the worst row has too few people for a range, the correction is not used. The rule already asked for a range that does not get wider; the first version of the tool let a missing one through.

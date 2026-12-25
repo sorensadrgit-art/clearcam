@@ -46,8 +46,9 @@ test('a shared error is worth correcting; errors that differ by person are not',
   const signs = [1, -1, 1, -1, 1, -1, 1, -1, 0];
   const personal = judgeCorrection({ 'side rightKnee': people(9, (ref, i) => ref + 12 * signs[i]) });
   assert.equal(personal.use, false);
-  // A row without one single value can never be called better.
+  // A row without one single value can never be called better, nor one with too few people for a range.
   assert.equal(judgeCorrection({ a: people(9, readsTooStraight), b: [{ person: 'R1', scored: [], excluded: 3, failed: true }] }).use, false);
+  assert.equal(judgeCorrection({ a: people(9, readsTooStraight), b: people(1, readsTooStraight) }).use, false);
 });
 
 test('clips and references go through the app’s own rep rules, and an unusable repetition is left out', () => {
@@ -64,4 +65,13 @@ test('clips and references go through the app’s own rep rules, and an unusable
   assert.deepEqual([right.person, right.failed, right.scored.length, right.excluded], ['R07', false, REPS - 1, 1]);
   for (const r of right.scored) close(r.app - r.ref, 6, 0.2, 'right');
   for (const r of rows['side leftKnee'][0].scored) close(r.app - r.ref, -4, 0.2, 'left');
+});
+
+test('a clip whose timing cannot be matched still counts its reps as unmeasurable', () => {
+  const T = 2400, times = Array.from({ length: 450 }, (_, i) => i * 1000 / 30);
+  const angle = t => (t > 1500 && t < 1500 + 5 * T ? 180 - 45 * (1 - Math.cos(((t - 1500) % T) / T * 2 * Math.PI)) : 180);
+  const csv = `time (s),knee_r,knee_l,knee_r_ok,knee_l_ok\n${times.map(t => `${(t / 1000).toFixed(6)},170,170,170,170`).join('\n')}\n`; // a flat reference
+  const run = JSON.stringify({ passes: [{ preset: 'adaptive', frames: times.map((t, id) => ({ id, mediaTimeSec: t / 1000, angles: { rightKnee: angle(t), leftKnee: angle(t) } })) }, { preset: 'direct', frames: [] }] });
+  const [trial] = rehabRows([{ name: 'x', person: 'R01', view: 'side' }], p => (p.endsWith('.csv') ? csv : run))['side rightKnee'];
+  assert.deepEqual([trial.person, trial.failed, trial.scored.length, trial.excluded], ['R01', true, 0, 5]);
 });

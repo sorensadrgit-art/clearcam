@@ -515,9 +515,20 @@ The rules are in `PROTOCOL.md` (last amendment). Built:
 
 **Checked.** Six Python tests, one of them a made-up recording taken through zip, cut and reference, and six Node tests. On nine made-up people with a planted error the command returned the planted line exactly. A test also caught a fault in the first version: it fitted the reference on the tracker, which would have rewarded pulling everyone towards the usual depth. **Not checked:** nothing has run on the real set. Three things are assumed until then: camera 18's "transposed" videos are upright, the fourth value stored per joint is 1 (the tool stops if it is not), and the two directions follow each other in time (the tool stops if they do not).
 
+### Task 2.8: files back, three faults fixed before the first run (2026-12-25)
+
+**Files.** The owner approved downloading all five REHAB24-6 zips again. `3d_joints.zip`, `videos.zip` and `2d_joints.zip` are back and match the size and MD5 on record; the other two were still downloading when this was written. Why the first copies disappeared is still not known.
+
+**Fixed, each shown by a failing test or by the real labels first:**
+
+- The correction could be approved when a row had too few people for a range (found by Codex in the review of PR 136).
+- A clip whose timing could not be matched lost its count of unmeasurable reps, which made the share measurable look too good (found by Codex, same review).
+- `rehab_prepare.py` refused the real labels, because `PM_105` returns to its first direction. It now cuts one clip per unbroken stretch.
+
+**Checked on the real files, reading only:** all 9 squat recordings have 26 joints with a fourth value of exactly 1, no missing knee value, and are longer than their last label. **Still assumed:** that camera 18's "transposed" videos are upright. No clip has been cut or tracked and there is no correction number.
+
 ### Waiting on the owner
 
-- Whether to download two REHAB24-6 files again (`videos.zip` and `3d_joints.zip`, 3.2 GB). Task 2.8 cannot run without them.
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
 
 ### AI-use log

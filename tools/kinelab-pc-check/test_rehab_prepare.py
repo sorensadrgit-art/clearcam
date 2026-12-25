@@ -57,9 +57,14 @@ class RehabPrepare(unittest.TestCase):
         self.assertEqual((clips['PM_900_c17_half']['usable'], clips['PM_900_c18_half']['usable']), ([], [(400, 450)]))
         self.assertEqual(clips['PM_900_c18_side']['person'], 'R07')
 
-    def test_directions_mixed_in_time_are_refused(self):
+    def test_turning_back_to_an_earlier_direction_starts_a_new_clip(self):
+        clips = rp.plan_clips([row(100, 150), row(400, 450, 'half-profile'), row(700, 750), row(751, 800)])
+        self.assertEqual([(c['name'], c['span'], c['reps']) for c in clips],
+                         [('PM_900_c18_side', (100, 150), 1), ('PM_900_c17_half', (400, 450), 1), ('PM_900_c18_half', (400, 450), 1), ('PM_900_c18_side-2', (700, 800), 2)])
+
+    def test_overlapping_directions_are_refused(self):
         with self.assertRaises(ValueError):
-            rp.plan_clips([row(100, 150), row(151, 200, 'half-profile'), row(201, 260)])
+            rp.plan_clips([row(100, 160), row(151, 200, 'half-profile')])
 
     def test_the_reference_starts_at_zero_and_hides_what_is_not_usable(self):
         text = rp.reference_csv({'knee_r': np.arange(100.0), 'knee_l': np.arange(100.0)}, 10, 90, [(40, 50)])
