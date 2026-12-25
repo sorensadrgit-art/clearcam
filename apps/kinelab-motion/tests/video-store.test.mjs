@@ -54,3 +54,24 @@ test('VideoStore clears all saved videos', async () => {
 test('defaultVideoStore singleton is exported and operational', async () => {
   assert.ok(defaultVideoStore instanceof VideoStore);
 });
+
+test('a video the browser cancels for lack of space is kept in memory and reported as temporary', async () => {
+  const fakeDb = fails => ({ transaction() {
+    const tx = { objectStore: () => ({ put() {
+      const req = {};
+      // The request succeeds first. The browser can still cancel the write when it commits.
+      queueMicrotask(() => { req.onsuccess?.(); setTimeout(() => (fails ? tx.onabort?.() : tx.oncomplete?.()), 5); });
+      return req;
+    } }) };
+    return tx;
+  } });
+  const store = new VideoStore();
+  store.useMemoryFallback = false;
+  store._dbPromise = Promise.resolve(fakeDb(true));
+  assert.equal(await store.saveVideo('full', new Blob(['v'])), true);
+  assert.equal(store.isTemporary('full'), true);
+  assert.equal(await store.memoryStore.get('full').text(), 'v');
+  store._dbPromise = Promise.resolve(fakeDb(false));
+  assert.equal(await store.saveVideo('ok', new Blob(['v'])), true);
+  assert.equal(store.isTemporary('ok'), false);
+});

@@ -3,6 +3,11 @@
  * Tracks inference FPS, render FPS, latency (ms), and frame drops.
  */
 
+/** No inference for this long can mean that the camera paused, not that the device is slow. */
+const PAUSE_MS = 400;
+/** This many pauses are left out between two frame-rate readings. More than that is slow, not paused. */
+const MAX_PAUSES = 2;
+
 export class PerformanceMonitor {
   /**
    * @param {Object} options
@@ -13,6 +18,8 @@ export class PerformanceMonitor {
 
     this.inferenceTimes = [];
     this.maxLatencySamples = 30;
+    this.lastInferenceEnd = Infinity; // none yet, so the first one never follows a pause
+    this.pausesLeftOut = 0;
 
     this.resetDisplayFps();
     this.inferenceFrameCount = 0;
@@ -87,6 +94,14 @@ export class PerformanceMonitor {
       this.displayStart = now;
     }
 
+    // Frames missed while the camera was paused say nothing about speed: start the count again.
+    if (startTime - this.lastInferenceEnd > PAUSE_MS && this.pausesLeftOut < MAX_PAUSES) {
+      this.pausesLeftOut++;
+      this.inferenceFrameCount = 0;
+      this.lastInferenceFpsCalc = now;
+    }
+    this.lastInferenceEnd = now;
+
     this.inferenceFrameCount++;
     if (!this.lastInferenceFpsCalc) this.lastInferenceFpsCalc = now;
 
@@ -95,6 +110,7 @@ export class PerformanceMonitor {
       this.currentInferenceFps = Math.round(this.inferenceFrameCount / elapsed);
       this.inferenceFrameCount = 0;
       this.lastInferenceFpsCalc = now;
+      this.pausesLeftOut = 0;
     }
   }
 

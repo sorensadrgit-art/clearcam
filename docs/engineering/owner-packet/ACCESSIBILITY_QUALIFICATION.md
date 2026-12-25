@@ -210,7 +210,8 @@ contrast ratio, or a free contrast analyser app). Tool choice: **OWNER TO SUPPLY
   live data, not decoration.
 - FAIL: decorative movement continues.
 - Also check (2.2.2): any decoration that moves for more than 5 seconds with reduce motion **off** can be paused,
-  stopped or hidden. Motion Trails and Predictive Overlay are off by default (`index.html:545`, `:553`).
+  stopped or hidden. Motion Trails are off by default (`index.html:545`). Predictive Overlay is on by default
+  (`src/settings/settings-schema.mjs:44`; corrected 2026-12-25).
 - Record: whether anything flashes more than 3 times a second (2.3.1). Stop at once if you feel unwell.
 
 ---

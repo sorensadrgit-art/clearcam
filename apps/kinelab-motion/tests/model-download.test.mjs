@@ -38,3 +38,12 @@ test('closing a pending download cancels fallback',async()=>{
   assert.equal((await init).stale,true);
   assert.equal(runner.isInitializing,false);
 });
+
+test('a tracking library that never loads fails instead of loading forever', async () => {
+  const runner = new MediaPipeRunner({ loadVision: () => new Promise(() => {}), fetchModel: async () => new Response(), downloadTimeoutMs: 15 });
+  let guard;
+  const late = new Promise(resolve => { guard = setTimeout(resolve, 2000, 'still loading'); });
+  assert.match(String(await Promise.race([runner.initialize('full').catch(error => error), late])), /took too long/);
+  clearTimeout(guard);
+  assert.equal(runner.isInitializing, false);
+});

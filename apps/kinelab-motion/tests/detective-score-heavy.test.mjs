@@ -1,7 +1,7 @@
 /** The Heavy mode of tools/kinelab-pc-check/score-pbl.mjs, on made-up files in a temporary folder. No clip, model or browser. */
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,7 +45,7 @@ function dataFolder(edit = run => run, error = 6) {
   }
   return dir;
 }
-const score = dir => { const r = spawnSync(process.execPath, [SCORER, dir, 'heavy'], { encoding: 'utf8' }); return { code: r.status, text: r.stdout + r.stderr }; };
+const score = (dir, ...more) => { const r = spawnSync(process.execPath, [SCORER, dir, 'heavy', ...more], { encoding: 'utf8' }); return { code: r.status, text: r.stdout + r.stderr }; };
 const refuses = (edit, pattern) => {
   const dir = dataFolder(edit), { code, text } = score(dir);
   assert.equal(code, 1, text); assert.match(text, pattern); assert.doesNotMatch(text, /GATE/);
@@ -100,4 +100,50 @@ test('the Full results are never taken for Heavy ones', () => {
   renameSync(join(runs, 'live-heavy'), join(runs, 'live-full'));
   const { code, text } = score(dir);
   assert.equal(code, 1); assert.match(text, /FILES 0 of 36 clean/);
+});
+
+test('the score is given once: a second run refuses and leaves the first result alone', () => {
+  const dir = dataFolder(), first = score(dir), file = join(dir, 'opencap-runs', 'result-live-heavy-squat-both-Cam0.json');
+  assert.equal(first.code, 0, first.text);
+  writeFileSync(file, 'the first result');
+  const { code, text } = score(dir);
+  assert.equal(code, 1); assert.match(text, /already scored/i); assert.doesNotMatch(text, /MAE|GATE/);
+  assert.equal(readFileSync(file, 'utf8'), 'the first result');
+});
+
+test('a missing reference or manifest gives no number at all, not a part of the score', () => {
+  for (const [lost, pattern] of [['P05.mot', /P05\.mot/], ['manifest-squatsAsym1-Cam4.json', /manifest-squatsAsym1-Cam4\.json/]]) {
+    const dir = dataFolder(), runs = join(dir, 'opencap-runs');
+    rmSync(join(runs, lost));
+    const { code, text } = score(dir);
+    assert.equal(code, 1); assert.match(text, pattern); assert.doesNotMatch(text, /MAE|GATE/);
+    assert.equal(existsSync(join(runs, 'result-live-heavy-squat-both-Cam0.json')), false);
+  }
+  const dir = dataFolder(), file = join(dir, 'opencap-runs', 'manifest-squat-both-Cam0.json'), m = JSON.parse(readFileSync(file, 'utf8'));
+  m.trials.pop(); writeFileSync(file, JSON.stringify(m));
+  const { code, text } = score(dir);
+  assert.equal(code, 1); assert.match(text, /manifest-squat-both-Cam0\.json.*36 gate clips/); assert.doesNotMatch(text, /MAE|GATE/);
+});
+
+test('"check" looks at the finished files only and never gives a number', () => {
+  const some = edit => dataFolder((run, name) => (name.startsWith('P01/') ? edit(run, name) : null)), CODE = 'c'.repeat(64);
+  const fine = score(some(run => run), 'check', CODE);
+  assert.equal(fine.code, 0, fine.text); assert.match(fine.text, /4 of 36/); assert.doesNotMatch(fine.text, /MAE|GATE/);
+  const wrong = [
+    [only('P01/squats1_Cam4', r => { r.runtime.model = 'full'; }), CODE, /P01\/squats1_Cam4: model full/],
+    [run => run, 'd'.repeat(64), /P01\/squats1_Cam0: .*another version of the code/],
+  ];
+  for (const [edit, code, pattern] of wrong) { const r = score(some(edit), 'check', code); assert.equal(r.code, 1, r.text); assert.match(r.text, pattern); }
+  const dir = some(run => run), file = join(dir, 'opencap-runs', 'live-heavy', 'P01', 'squats1_Cam0.json');
+  writeFileSync(file, readFileSync(file, 'utf8').slice(0, 5000));
+  assert.match(score(dir, 'check', CODE).text, /P01\/squats1_Cam0: .*JSON/);
+  assert.equal(score(dir, 'check', CODE, 'P01/squats1_Cam4').code, 0, 'one clip: the others are not read');
+  assert.equal(score(dir, 'check', CODE, 'P01/squats1_Cam0').code, 1);
+  writeFileSync(file, '');
+  assert.equal(score(dir, 'check', CODE).code, 0, 'an empty file is not a result: the clip is run again');
+  assert.equal(score(dir, 'check', CODE, 'P01/squats1_Cam0').code, 1, 'but not right after its run');
+});
+
+test('a mistyped word after "heavy" is not a score', () => {
+  const { code, text } = score(dataFolder(), 'chekc'); assert.equal(code, 1); assert.doesNotMatch(text, /MAE|GATE/);
 });

@@ -30,6 +30,13 @@ export function blockUsageLog(scope = globalThis) {
   scope.fetch.blocksUsageLog = true;
 }
 
+/** Rejects when a load takes too long. The load itself cannot be canceled, so a retry can still use it. */
+function withinTime(promise, ms) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(reject, ms, new Error('The tracking library took too long to load.')); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
 /** Most to least accurate; each step is faster. */
 export const MODEL_LADDER = Object.freeze(['heavy', 'full', 'lite']);
 
@@ -143,8 +150,15 @@ export class MediaPipeRunner {
     onStatusUpdate('Loading MediaPipe vision tasks library…');
 
     blockUsageLog();
-    const { FilesetResolver, PoseLandmarker } = await this.loadVision();
-    const fileset = await FilesetResolver.forVisionTasks(`${CDN_BASE}/wasm`);
+    let PoseLandmarker, fileset;
+    try {
+      [PoseLandmarker, fileset] = await withinTime(this.loadVision().then(async vision =>
+        [vision.PoseLandmarker, await vision.FilesetResolver.forVisionTasks(`${CDN_BASE}/wasm`)]), this.downloadTimeoutMs);
+    } catch (error) {
+      if (generation !== this.generation) return {success:false, stale:true};
+      this.isInitializing = false;
+      throw error;
+    }
 
     const start = Math.max(0, MODEL_LADDER.indexOf(modelChoice));
     const modelsToTry = MODEL_LADDER.slice(start);

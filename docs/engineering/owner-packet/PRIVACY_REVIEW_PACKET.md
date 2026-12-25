@@ -2,6 +2,15 @@
 
 **Status: T36 remains HOLD.** This packet is preparation for an independent reviewer. It grants no approval, claims no privacy, clinical or owner acceptance, and changes no deployment.
 
+> **Note, 2026-12-25: this packet describes the 2026-12-12 Cloudflare build (`4261435f`), not the Render app (`6928309`).**
+> Checked in the Render code, which differs in these ways:
+> - MediaPipe does try to send a usage log to `odml.pa.googleapis.com` (this answers R5 and question 6). The Render app
+>   blocks it (`src/tracking/mediapipe-runner.mjs:23-32`, `:145`; `src/tracking/recovery-worker.mjs:7`). The Cloudflare
+>   build has no such block. The Privacy tab in `6928309` says the metrics are sent (`index.html:829`); corrected on `main` since.
+> - It can connect two phones directly (WebRTC) and read Bluetooth motion sensors. No video is sent between the phones.
+> - It runs a second pose model in a worker, and downloads that model when a leg joint is uncertain.
+> - The camera defaults are now front camera and 1080p.
+
 Prepared 2026-12-12 (America/New_York) by an engineering subagent. Doc citations are to committed HEAD `edceda65` (`git show HEAD:<path>`); the worktree had concurrent uncommitted edits to several docs during preparation, which this packet did not touch. Live headers were read at `2026-12-12T19:16:58Z` (UTC) with public HTTPS GETs. No Cloudflare API was called, and nothing was deployed, committed or pushed.
 
 ## 0. Scope and conventions

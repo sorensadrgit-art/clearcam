@@ -2,7 +2,9 @@
 // "heavy" does the same for the live engine with the Heavy model (run-live-heavy.sh), read against the live limit.
 // Needs the manifests from make-manifests.py. Writes manifest-pbl-*.json and result-pbl-*.json (or -pbl-paper-, -rtmpose-, -live-heavy-) beside them.
 // Usage: node tools/kinelab-pc-check/score-pbl.mjs [DATA_DIR] [demo|paper|rtmpose|heavy]      Stops without a score if a file is missing or was not made as the protocol says.
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+// Heavy is scored once: it refuses if result-live-heavy-*.json exist, and saves and prints nothing unless the whole score worked.
+// ... DATA_DIR heavy check [CODE_SHA256] [CLIP]      looks at the finished Heavy files (or one clip) and never scores. run-live-heavy.sh uses it.
+import { readFileSync, readdirSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { runDetectiveValidation } from '../../apps/kinelab-motion/bench/detective-validate.mjs';
 import { gateOf } from '../../apps/kinelab-motion/bench/detective-trust-data.mjs';
@@ -17,6 +19,10 @@ const RECIPES = {
 };
 const recipe = process.argv[3] ?? 'demo', R = RECIPES[recipe];
 if (!R) { console.log(`Unknown recipe ${recipe}: use demo, paper, rtmpose or heavy.`); process.exit(1); }
+const checkOnly = R.live && process.argv[4] === 'check', [wantedCode, onlyClip] = checkOnly ? process.argv.slice(5) : [];
+if (R.live && process.argv[4] && !checkOnly) { console.log(`Unknown word ${process.argv[4]} after heavy: use check, or nothing to score.`); process.exit(1); }
+const scored = R.live && !checkOnly ? readdirSync(RUNS).filter(f => f.startsWith(`result-${R.prefix}-`)) : [];
+if (scored.length) { console.log(`Already scored: ${RUNS} holds ${scored.length} result-${R.prefix}-*.json files. Nothing was scored or overwritten.`); process.exit(1); }
 const tools = new Set();
 const sums = new Map(readFileSync(`${DATA}/opencap-prepared/SHA256SUMS.txt`, 'utf8').trim().split(/\r?\n/).map(l => { const [h, f] = l.split(/\s+\*?/); return [f, h]; }));
 /** What is wrong with a live_clip_run.py result: another model, clip, code version or way of running than PROTOCOL.md fixes. */
@@ -32,11 +38,27 @@ function liveProblems(d, name) {
   if (d.schedule?.sampleFps !== 30) bad.push(`fps ${d.schedule?.sampleFps}`);
   if (!(d.source?.durationSec - d.schedule?.durationSec < 0.2)) bad.push(`ran ${d.schedule?.durationSec} of ${d.source?.durationSec} s`);
   if (lab.codeSha256) tools.add(lab.codeSha256); else bad.push('no code checksum');
+  if (wantedCode && lab.codeSha256 !== wantedCode) bad.push('made by another version of the code than this folder holds');
   return bad;
 }
-const problems = [], warnings = []; let ok = 0;
+/** What the Heavy score needs besides the 36 results. Looked at before the run and before the score. */
+function manifestProblems() {
+  const bad = [];
+  for (const [set, trials] of [['squat-both', ['squats1', 'squatsAsym1']], ['squats1', ['squats1']], ['squatsAsym1', ['squatsAsym1']]]) for (const cam of ['Cam0', 'Cam4']) {
+    const file = `manifest-${set}-${cam}.json`, wanted = [1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap(i => trials.map(t => `P0${i} live-full/P0${i}/${t}_${cam}.json`));
+    try {
+      const listed = JSON.parse(readFileSync(`${RUNS}/${file}`, 'utf8')).trials;
+      if (listed.map(t => `${t.person} ${t.app}`).sort().join() !== wanted.sort().join()) bad.push(`${file}: does not list its part of the 36 gate clips`);
+      for (const ref of new Set(listed.map(t => t.ref))) if (!existsSync(resolve(RUNS, ref))) bad.push(`${file}: no reference file ${ref}`);
+    } catch (e) { bad.push(`${file}: ${e.message}`); }
+  }
+  return bad;
+}
+const problems = R.live && !onlyClip ? manifestProblems() : [], warnings = []; let ok = 0;
 for (let i = 1; i <= 9; i++) for (const t of ['squats1', 'squatsAsym1']) for (const c of ['Cam0', 'Cam4']) {
   const name = `P0${i}/${t}_${c}`, file = `${RUNS}/${R.folder}/${name}.json`;
+  if (onlyClip && name !== onlyClip) continue;
+  if (checkOnly && !onlyClip && (!existsSync(file) || !statSync(file).size)) continue; // not run yet
   if (!existsSync(file)) { problems.push(`${name}: missing`); continue; }
   try {
     const d = JSON.parse(readFileSync(file, 'utf8')), s = d.settings, bad = R.live ? liveProblems(d, name) : [];
@@ -55,27 +77,31 @@ for (let i = 1; i <= 9; i++) for (const t of ['squats1', 'squatsAsym1']) for (co
   } catch (e) { problems.push(`${name}: ${e.message}`); }
 }
 if (tools.size > 1) problems.push(`made by ${tools.size} different versions of the tool`);
+if (checkOnly) { console.log(problems.length ? problems.join('\n') : `CHECKED ${ok} of 36, nothing wrong`); process.exit(problems.length ? 1 : 0); }
 console.log(`FILES ${ok} of 36 clean (${R.label})`); problems.forEach(p => console.log('  ' + p)); warnings.forEach(w => console.log('  WARNING ' + w));
 if (problems.length) { console.log('Not scored: fix the files above first.'); process.exit(1); }
 const f = (v, n = 1) => (v === null || v === undefined ? '-' : v.toFixed(n)), gate = [];
+const save = [], lines = [], write = R.live ? (...file) => save.push(file) : writeFileSync, say = R.live ? line => lines.push(line) : console.log;
 for (const set of ['squat-both', 'squats1', 'squatsAsym1']) for (const cam of ['Cam0', 'Cam4']) {
   const m = JSON.parse(readFileSync(`${RUNS}/manifest-${set}-${cam}.json`, 'utf8').replaceAll('live-full/', `${R.folder}/`));
   m.source = R.live ? 'live' : 'offline';
-  writeFileSync(`${RUNS}/manifest-${R.prefix}-${set}-${cam}.json`, JSON.stringify(m, null, 1));
+  write(`${RUNS}/manifest-${R.prefix}-${set}-${cam}.json`, JSON.stringify(m, null, 1));
   const out = runDetectiveValidation(m, p => readFileSync(resolve(RUNS, p), 'utf8'));
-  writeFileSync(`${RUNS}/result-${R.prefix}-${set}-${cam}.json`, JSON.stringify(out, null, 2));
+  write(`${RUNS}/result-${R.prefix}-${set}-${cam}.json`, JSON.stringify(out, null, 2));
   for (const t of out.trials) if (t.alignment !== 'estimated' || Math.abs(t.lagMs) > 500 || t.lagCorrelation < 0.8 || t.excluded)
-    console.log(`  CHECK ${set} ${cam} ${t.app} ${t.joint}: ${t.alignment}, lag ${t.lagMs} ms, r ${f(t.lagCorrelation, 2)}, reps ${t.reps}, excluded ${t.excluded}`);
+    say(`  CHECK ${set} ${cam} ${t.app} ${t.joint}: ${t.alignment}, lag ${t.lagMs} ms, r ${f(t.lagCorrelation, 2)}, reps ${t.reps}, excluded ${t.excluded}`);
   const lags = out.trials.filter(t => t.lagMs !== null);
-  console.log(`${set} ${cam} lag ${Math.min(...lags.map(t => t.lagMs))} to ${Math.max(...lags.map(t => t.lagMs))} ms, lowest r ${f(Math.min(...lags.map(t => t.lagCorrelation)), 2)}`);
+  say(`${set} ${cam} lag ${Math.min(...lags.map(t => t.lagMs))} to ${Math.max(...lags.map(t => t.lagMs))} ms, lowest r ${f(Math.min(...lags.map(t => t.lagCorrelation)), 2)}`);
   for (const [knee, r] of Object.entries(out.rows)) {
-    console.log(`  ${knee}: failed ${r.trialsFailed} of ${r.trials}, people ${r.people}, reps ${r.reps}, measurable ${f(r.shareMeasurable * 100, 0)}%, MAE ${f(r.maeDeg)}, bias ${f(r.biasDeg)}, SD ${f(r.sdDeg)}, range +-${f(r.halfRangeDeg)}`);
+    say(`  ${knee}: failed ${r.trialsFailed} of ${r.trials}, people ${r.people}, reps ${r.reps}, measurable ${f(r.shareMeasurable * 100, 0)}%, MAE ${f(r.maeDeg)}, bias ${f(r.biasDeg)}, SD ${f(r.sdDeg)}, range +-${f(r.halfRangeDeg)}`);
     if (set === 'squat-both') gate.push({ where: `${cam} ${knee}`, mae: r.maeDeg, range: r.halfRangeDeg, people: r.people });
   }
 }
-if (gate.some(g => g.mae === null)) console.log('GATE: a row has no value, not decided');
-else { const w = gate.sort((a, b) => b.mae - a.mae)[0]; console.log(`GATE (${R.label}) worst ${w.where}: MAE ${f(w.mae, 2)}, range +-${f(w.range)}, ${w.people} people`); }
+if (gate.some(g => g.mae === null)) say('GATE: a row has no value, not decided');
+else { const w = gate.sort((a, b) => b.mae - a.mae)[0]; say(`GATE (${R.label}) worst ${w.where}: MAE ${f(w.mae, 2)}, range +-${f(w.range)}, ${w.people} people`); }
 if (R.live) {
   const verdict = gateOf({ kind: 'live', movement: 'squat', viewDeg: 70, rows: gate.map(g => ({ maeDeg: g.mae, rangeDeg: g.range })) });
-  console.log(`HEAVY GATE: ${verdict} (limit: every error under 10). Widest range of the four rows, the one the app would need: +-${gate.some(g => g.range === null) ? '-' : f(Math.max(...gate.map(g => g.range)))}`);
+  say(`HEAVY GATE: ${verdict} (limit: every error under 10). Widest range of the four rows, the one the app would need: +-${gate.some(g => g.range === null) ? '-' : f(Math.max(...gate.map(g => g.range)))}`);
 }
+for (const file of save) writeFileSync(...file);
+lines.forEach(line => console.log(line));

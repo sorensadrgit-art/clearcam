@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { angleDisplayScale } from '../src/overlays/overlay-renderer.mjs';
-import { AngleArcRenderer } from '../src/overlays/angle-arc-renderer.mjs';
+import { AngleArcRenderer, visibleArea } from '../src/overlays/angle-arc-renderer.mjs';
 
 test('phone type tracks contained video size and selected scale', () => {
   const canvas = { width: 1920, height: 1080, clientWidth: 320, clientHeight: 260 };
@@ -29,6 +29,38 @@ test('large phone arcs stay inside short projected limb segments', () => {
   AngleArcRenderer.drawArcs(ctx, pose, {leftKnee:90}, p => p, {scale:4});
   assert.equal(radii.length, 2);
   assert.ok(radii.every(r => r > 0 && r <= 10));
+});
+
+test('labels stay inside the part of the picture that zoom leaves on screen', t => {
+  const saved = [globalThis.DOMMatrix, globalThis.getComputedStyle];
+  t.after(() => { [globalThis.DOMMatrix, globalThis.getComputedStyle] = saved; });
+  let now;
+  globalThis.getComputedStyle = () => ({ transform: now });
+  globalThis.DOMMatrix = class { constructor([a, e, f]) { Object.assign(this, { a, e, f }); } };
+  // The stage shows 400 x 225 of a 1600 x 900 picture, so one screen pixel is four canvas pixels.
+  const layer = { clientWidth: 400, clientHeight: 225, style: {} };
+  const canvas = { closest: () => layer };
+  const area = (current, end) => { now = current; layer.style.transform = end; return visibleArea(canvas, 1600, 900); };
+  const near = (actual, expected) => Object.keys(expected).forEach(k => assert.ok(Math.abs(actual[k] - expected[k]) < 1e-6, `${k} ${actual[k]}`));
+  const full = { left: 0, top: 0, right: 1600, bottom: 900 }, half = { left: 400, top: 225, right: 1200, bottom: 675 };
+  near(area([1, 0, 0], ''), full);
+  near(area([2, 0, 0], 'scale(2)'), half);
+  near(area([1, 0, 0], 'scale(2)'), half); // zooming in: already clear of the edge that is coming
+  near(area([2, 0, 0], ''), half); // zooming out: still cropped
+  near(area([2, 40, -20], 'translate(10%, 0%) scale(2)'), { left: 320, top: 265, right: 1120, bottom: 675 });
+  near(visibleArea({ closest: () => null }, 1600, 900), full); // replay has no zoom layer
+
+  const draw = x => {
+    const boxes = [];
+    AngleArcRenderer.drawLabels({ canvas, save(){}, restore(){}, measureText: () => ({width: 300}), beginPath(){},
+      fill(){}, stroke(){}, fillText(){}, roundRect(...args){ boxes.push(args); } }, Array(33).fill({x, y: 450, visibility: 1}),
+      {leftKnee: 92}, p => p, 1600, 900, {scale: 2});
+    return boxes;
+  };
+  area([2, 0, 0], 'scale(2)');
+  const [[x, , width]] = draw(500);
+  assert.ok(x >= 400 && x + width <= 1200, `${x}`);
+  assert.equal(draw(200).length, 0); // the joint is off screen, and so was its label
 });
 
 import { SettingsManager } from '../src/settings/settings-manager.mjs';
