@@ -432,7 +432,7 @@ When this was decided the live half had already been scored under the same readi
 
 ### Task 2.6: the PC check on the 36 gate clips, demo settings (2026-12-24)
 
-**Gate 2, PC half, as fixed before the score** (squat, 70° view, both squat trials, worse knee, worse camera): mean absolute error **10.04°** (`Cam0`, left knee), range **±28.7°** (bias -10.0°, SD 5.7°, 9 people). The limit is 5° or less, so **PBL at its demo's settings does not pass**. It is also 0.04° above the "feedback only" band (5° to 10°). The protocol has no rule for a PC result above 10°, so what follows from it is the owner's to decide; it is not rounded into the band here.
+**Gate 2, PC half, as fixed before the score** (squat, 70° view, both squat trials, worse knee, worse camera): mean absolute error **10.04°** (`Cam0`, left knee), range **±28.7°** (bias -10.0°, SD 5.7°, 9 people). The limit is 5° or less, so **PBL at its demo's settings does not pass**. It is also 0.04° above the "feedback only" band (5° to 10°). The protocol has no rule for a PC result above 10°, so it went to the owner, who counts it as a fail (next entry); it is not rounded into the band.
 
 These are PBL's demo settings (10,000 steps, all-ones confidences, Samsung lens, no phone tilt), not the paper's. This says nothing about PBL as published.
 
@@ -473,9 +473,14 @@ The live column is for reading side by side only: the live run found slightly di
 - Whether a second run gives the same angles.
 - 9 people is few, and 10.04° is not a measurable distance from 10°. The distance from 5° is the finding.
 
+### Decision after the PC check was scored: 10.04° is a fail (2026-12-24)
+
+The owner decided that the demo-settings result counts as a fail: it is not "feedback only", and no PBL numbers from these settings are shown in the app. This was decided after the score was known, because the protocol had no rule above 10°. It is the stricter of the two readings.
+
+Gate 2 as it stands: the live engine passes (9.4°, range ±35.4°) and PBL at its demo settings fails (10.04°, range ±28.7°). PBL at the paper's settings and RTMPose are not scored yet; each gets its own score under the same gate reading.
+
 ### Waiting on the owner
 
-- What a PC result above 10° means. The protocol only covers 5° or less and 5° to 10°.
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
 
 ### AI-use log
