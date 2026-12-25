@@ -3,7 +3,7 @@
   python rehab_prepare.py REHAB_DIR OUT_DIR
 
 Reads videos.zip, 3d_joints.zip and Segmentation.csv from REHAB_DIR. Each recording is cut into one clip per
-direction the person faces, so a clip has one view and stays under the clip runner's 3600 frames:
+unbroken stretch in one direction, so a clip has one view and stays under the clip runner's 3600 frames:
   facing camera 17  ->  camera 18 sees the side           (view "side")
   half-profile      ->  both cameras see the half-profile (view "half")
 Camera 17's front view is not used: the gate is not judged on a front view.
@@ -45,24 +45,32 @@ def knee_angles(joints):
 
 
 def plan_clips(rows):
-    """One entry per clip from the Segmentation.csv rows of the squat (exercise 6)."""
-    blocks = {}
-    for r in (r for r in rows if r['exercise_id'] == '6'):
-        blocks.setdefault((r['video_id'], r['person_id'], r['cam17_orientation']), []).append(r)
-    spans = {k: (min(int(r['first_frame']) for r in v), max(int(r['last_frame']) for r in v)) for k, v in blocks.items()}
-    for a, (first, last) in spans.items():
-        for b, (other, _) in spans.items():
-            if a != b and a[0] == b[0] and first <= other <= last:
-                raise ValueError(f'{a[0]}: the directions are mixed in time, so they cannot be cut apart')
+    """One entry per clip from the Segmentation.csv rows of the squat (exercise 6).
+
+    A clip is an unbroken stretch in one direction. A person may turn back to a direction they
+    had before (PM_105 does); that is a second clip, not a longer one.
+    """
+    stretches = []
+    for r in sorted((r for r in rows if r['exercise_id'] == '6'), key=lambda r: (r['video_id'], int(r['first_frame']))):
+        key = (r['video_id'], r['person_id'], r['cam17_orientation'])
+        if stretches and stretches[-1][0] == key:
+            stretches[-1][1].append(r)
+            continue
+        if stretches and stretches[-1][0][0] == key[0] and int(r['first_frame']) <= max(int(q['last_frame']) for q in stretches[-1][1]):
+            raise ValueError(f'{key[0]}: repetitions in two directions overlap in time, so they cannot be cut apart')
+        stretches.append((key, [r]))
     clips = []
-    for (video, person, facing), reps in sorted(blocks.items()):
+    for (video, person, facing), reps in stretches:
         cameras = {'front': [('18', 'side')], 'half-profile': [('17', 'half'), ('18', 'half')]}.get(facing)
         if cameras is None:
             raise ValueError(f'{video}: unexpected direction {facing}')
         for camera, view in cameras:
+            name = f'{video}_c{camera}_{view}'
+            again = sum(c['name'].split('-')[0] == name for c in clips)
             ok = [r for r in reps if r['mocap_erroneous'] == '0' and int(r[f'extra_person_in_cam{camera}']) <= MAX_EXTRA]
-            clips.append({'name': f'{video}_c{camera}_{view}', 'video': video, 'person': f'R{int(person):02d}', 'camera': camera, 'view': view,
-                          'span': spans[(video, person, facing)], 'reps': len(reps), 'usable': [(int(r['first_frame']), int(r['last_frame'])) for r in ok]})
+            clips.append({'name': f'{name}-{again + 1}' if again else name, 'video': video, 'person': f'R{int(person):02d}', 'camera': camera, 'view': view,
+                          'span': (int(reps[0]['first_frame']), max(int(r['last_frame']) for r in reps)), 'reps': len(reps),
+                          'usable': [(int(r['first_frame']), int(r['last_frame'])) for r in ok]})
     return clips
 
 

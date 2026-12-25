@@ -58,14 +58,15 @@ const worst = (rows, key) => Math.max(...rows.map(r => r[key] ?? Infinity));
 /**
  * @param {Object} rows { rowName: trials } with one row per view and knee
  * The line is worth using only if, on people it never saw, the worst row's mean error gets
- * smaller and the worst row's range does not get wider.
+ * smaller and the worst row's range does not get wider. A row with too few people for a range
+ * (or without any value) has an infinite one, and then nothing is approved.
  */
 export function judgeCorrection(rows) {
   const all = Object.entries(rows).flatMap(([row, trials]) => trials.map(t => ({ ...t, row })));
   const left = leaveOnePersonOut(all);
   const table = Object.keys(rows).map(row => ({ row, before: summarizeByPerson(rows[row]), after: summarizeByPerson(left.filter(t => t.row === row)) }));
   const [before, after] = ['before', 'after'].map(k => ({ maeDeg: worst(table.map(r => r[k]), 'maeDeg'), halfRangeDeg: worst(table.map(r => r[k]), 'halfRangeDeg') }));
-  return { use: after.maeDeg < before.maeDeg && after.halfRangeDeg <= before.halfRangeDeg, worstRow: { before, after }, line: fitLine(all), table };
+  return { use: Number.isFinite(after.halfRangeDeg) && after.maeDeg < before.maeDeg && after.halfRangeDeg <= before.halfRangeDeg, worstRow: { before, after }, line: fitLine(all), table };
 }
 
 /** The REHAB24-6 reps by view and knee. The lag comes from the whole reference; only usable repetitions are then scored. */
@@ -74,9 +75,10 @@ export function rehabRows(clips, read) {
   for (const view of [...new Set(clips.map(c => c.view))]) for (const [appKey, column] of Object.entries(KNEES)) {
     const trials = clips.filter(c => c.view === view).map(c => ({ person: c.person, app: `${c.name}.json`, ref: `${c.name}.csv` }));
     const manifest = { exercise: 'squat', source: 'live', joints: [`${column}:${appKey}:interior`], trials };
-    const lags = runDetectiveValidation(manifest, read).trials;
+    const whole = runDetectiveValidation(manifest, read, { keepReps: true });
+    const lags = whole.trials;
     const matched = trials.map((t, i) => ({ ...t, lagMs: lags[i].lagMs })).filter(t => t.lagMs !== null);
-    const unmatched = trials.filter((_, i) => lags[i].lagMs === null).map(t => ({ person: t.person, scored: [], excluded: 0, failed: true }));
+    const unmatched = whole.scored[`${column}:${appKey}`].filter((_, i) => lags[i].lagMs === null); // failed, with the reps the app found counted as excluded
     const joint = `${column}_ok:${appKey}:interior`;
     const scored = matched.length ? runDetectiveValidation({ ...manifest, joints: [joint], trials: matched }, read, { keepReps: true }).scored[`${column}_ok:${appKey}`] : [];
     rows[`${view} ${appKey}`] = [...scored, ...unmatched];
