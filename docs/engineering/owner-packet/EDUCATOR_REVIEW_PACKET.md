@@ -4,6 +4,10 @@
 **Prepared:** 2026-12-12 against worktree `completion/kinelab-final` at HEAD `edceda65` (base `development` `4261435f`).
 **Release state:** T36 **HOLD** (`docs/engineering/PROJECT_STATUS.md:3`, `:112`). Your review is one required input. It is not a release approval. It also does not authorize redistribution of any model or image (`docs/kinelab-anatomy/ASSET-PROVENANCE-MANIFEST.md:5`). Licensing is reviewed separately in `ASSET_LICENSING_INVENTORY.md`.
 
+> **Note, 2026-12-25:** since 2026-12-13 the repository also holds a BodyParts3D elbow and knee reference (32 meshes, with
+> names and descriptions) for the development preview. It is not in this packet and no educator has reviewed it. See the
+> [inventory note](ASSET_LICENSING_INVENTORY.md).
+
 Paths are relative to the repository root. `file:N` means line N. Source files are under `apps/kinelab-motion/src/anatomy/` unless another path is given.
 
 ---

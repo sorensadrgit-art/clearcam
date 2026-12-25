@@ -1,5 +1,8 @@
 # Isolated Pages staging — proposed, not provisioned
 
+> **Note, 2026-12-25:** the owner authorized this and the project was created on 2026-12-13
+> ([receipt](../evidence/2026-12-13-staging/README.md)). The text below is the original proposal.
+
 Use the [project create payload](staging-pages-project.proposed.json) only after written owner authorization. This is a separate Direct Upload project under the owner-approved Cloudflare account. Its `production_branch` names **that staging project's internal pointer only**; it is not GitHub `main` or either live Pages project. Name availability is checked at approval time. No Git integration, custom domain, bindings, secrets, analytics, paid product activation, or production DNS changes. `noindex` is not authentication: use only synthetic data and no held assets; do not upload private artifacts. If the owner requires authenticated access, confirm an already-authorized access policy before sending any build.
 
 **Prepared inputs:** the rollback baseline is a fresh build of the previously verified `07eccea919bef9d1ee9ba29c1db811fc2cc4c7d2` source (manifest `a91d912acb93cae44a9033bb1f9743b63fa83e6ae05da899b4ce66128fbc3e98`). The candidate must be pinned to the final reviewed integration commit and manifest in the [release report](../FINAL-RELEASE-REPORT.md) before uploading. Stage both on the new project; neither existing deployment ID is a staging target. Record immutable staging URLs before changing the staging alias. If noindex must be added, preserve canonical manifests and also record the separate, reproducible staging manifests.

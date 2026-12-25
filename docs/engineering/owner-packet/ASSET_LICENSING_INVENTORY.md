@@ -5,6 +5,14 @@
 
 All paths are relative to the repository root. `file:N` means line N.
 
+> **Note, 2026-12-25: this inventory misses one pack.** Since 2026-12-13 the repository holds 32 elbow and knee meshes
+> converted from BodyParts3D (`apps/kinelab-motion/assets/anatomy/bodyparts3d-4-0/`; source, licence CC BY 4.0 and
+> changes are in its [CREDITS.md](../../../apps/kinelab-motion/assets/anatomy/bodyparts3d-4-0/CREDITS.md)). Render publishes
+> that folder, so the files can be downloaded from the live site, but the app there cannot show them
+> (`apps/kinelab-motion/src/anatomy/preview-gate.mjs:27-46`). So the rows "Mesh bytes in repo or shipped: None" and
+> "Already on the public web" below are out of date. The pack is separate from rows M01-M23, which are still held. No
+> licence reviewer or educator sign-off for the pack is recorded here.
+
 ---
 
 ## 1. Summary

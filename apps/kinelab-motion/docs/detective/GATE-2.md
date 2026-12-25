@@ -71,7 +71,7 @@ The owner decided on 2026-12-25 that students see the live knee angle, always wi
 - **Everything else:** `±?` or "Range unknown". This includes every other movement, turning more than 35° away from side-on, and the Heavy model.
 - **Which model starts:** phones and tablets start on Full, so a side-on squat shows `±35°` with default settings. Computers start on Heavy and show "Range unknown". The owner decided this on 2026-12-25. In the first release with the range (`8a6fba8`), phones also started on Heavy.
 - PC-check, RTMPose and correction numbers stay hidden.
-- Saved sessions, replays and exports do not show a range yet.
+- Saved sessions, replays and exports do not show a range yet. Live rep range of motion and change from the standing baseline are knee differences, and they show no range either.
 
 ## Open for the owner
 
