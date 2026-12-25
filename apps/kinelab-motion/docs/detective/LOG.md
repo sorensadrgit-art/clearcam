@@ -621,6 +621,10 @@ No PC check reaches the 5° limit. The best is PBL at the paper's settings, at "
 
 The owner said go for cutting the 28 clips and running them through the live engine. `rehab_prepare.py` stopped itself at the fifth clip: 1317 frames in the clip, 1318 in the reference. In six of the nine recordings both cameras' videos end one frame before the joint data (checked on all 18 videos: same start, a steady 33.3 ms step). Only the two half-profile clips of `PM_022` run far enough to reach that last frame. A clip now ends where the shorter of the two ends, and a difference of more than one frame is refused. The made-up recording in the tests now has the same one-frame difference; it failed with the same message before the fix. No label, repetition or rule changed, and no angle had been computed.
 
+### Task 2.8: only the near knee is judged in the side view (2026-12-25)
+
+With 2 of the 28 clips tracked, the first side-view clip had no angle for the right knee in any of its 3321 frames; the left knee had one in all of them. The rule asks the worst row to improve, and a row without values cannot. If the other side-view clips are the same, no correction could have been approved. Made-up data confirmed it: a correction that removes nearly all of the error was refused as soon as one empty row was added. The owner accepted judging only the near (left) knee in the side view, with conditions: recorded before scoring, the far knee reported separately as coverage with no accuracy claim, and approval only if the near knee improves and no other judged row gets worse; the amendment in `PROTOCOL.md` says what had been seen. No error had been computed. The run on the PC was not touched.
+
 ### Waiting on the owner
 
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
