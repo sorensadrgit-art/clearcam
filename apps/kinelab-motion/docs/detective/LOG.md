@@ -503,9 +503,21 @@ The rules are in `PROTOCOL.md` (last amendment). Built in `tools/kinelab-pc-chec
 
 **Checked.** Three tests of the tool's own arithmetic pass. On made-up files the scorer gives the same demo and paper results as before, scores a clean `rtmpose` set, and refuses a PBL file placed in it. **Not checked:** the tool has not run on any clip, so there is no angle and no accuracy number.
 
+### Task 2.8: correction tools built, not run; the REHAB24-6 downloads are missing (2026-12-24)
+
+The rules are in `PROTOCOL.md` (last amendment). Built:
+
+- `tools/kinelab-pc-check/rehab_prepare.py`: cuts the squat recordings into one clip per direction and writes the knee reference beside each.
+- `tools/kinelab-pc-check/run-live-rehab.sh`: those clips through the live engine, as in task 2.5.
+- `apps/kinelab-motion/bench/detective-correction.mjs`: fits the line, tests it on the person left out, and prints the OpenCap rows before and after.
+
+**Found.** The five REHAB24-6 zips (`videos`, `2d_joints`, `3d_joints`, `2d_markers`, `3d_markers`) are no longer in `C:\kinelab-data\rehab24-6\`. The folder last changed on 2026-12-24 at 20:09 EST. The small files, the labels and the checksums are still there. The zips are not in the recycle bin or in the owner's Downloads, Desktop, Documents or OneDrive folders. Who or what removed them is not known; no command of this session did. Task 2.8 needs two of them, `videos.zip` (2.65 GB) and `3d_joints.zip` (0.55 GB). Nothing was downloaded again. The OpenCap files that tasks 2.6 and 2.7 need are complete: 36 clips and 18 references.
+
+**Checked.** Six Python tests, one of them a made-up recording taken through zip, cut and reference, and six Node tests. On nine made-up people with a planted error the command returned the planted line exactly. A test also caught a fault in the first version: it fitted the reference on the tracker, which would have rewarded pulling everyone towards the usual depth. **Not checked:** nothing has run on the real set. Three things are assumed until then: camera 18's "transposed" videos are upright, the fourth value stored per joint is 1 (the tool stops if it is not), and the two directions follow each other in time (the tool stops if they do not).
+
 ### Waiting on the owner
 
-- Whether to run PBL at the paper's settings on the 36 gate clips.
+- Whether to download two REHAB24-6 files again (`videos.zip` and `3d_joints.zip`, 3.2 GB). Task 2.8 cannot run without them.
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
 
 ### AI-use log
@@ -516,3 +528,4 @@ The rules are in `PROTOCOL.md` (last amendment). Built in `tools/kinelab-pc-chec
 | Claude Code | See the commit | Task 2.6 score: `tools/kinelab-pc-check/score-pbl.mjs`, the gate-reading and PC-check entries in this log | Nothing yet |
 | Claude Code | See the commit | Task 2.6 paper settings: the `paper` recipe in `pc_check.py` and its tests, `make_cameras.py`, `check_paper_fit.py`, `run-pbl-paper.sh`, the `paper` mode of `score-pbl.mjs`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |
 | Claude Code | See the commit | Task 2.7 tool: `rtm_check.py` and its tests, `run-rtm.sh`, the `rtmpose` mode of `score-pbl.mjs`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |
+| Claude Code | See the commit | Task 2.8 tools: `rehab_prepare.py` and `detective-correction.mjs` with their tests, `run-live-rehab.sh`, the `keepReps` option in `detective-validate.mjs`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |
