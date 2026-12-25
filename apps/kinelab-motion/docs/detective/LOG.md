@@ -711,12 +711,14 @@ The owner chose "Show angle with range".
 - **An independent review** found five problems in the first version, all fixed: the number also appeared when facing the camera, the best angle could take over another model's range, two places had no marker, and "not tested" was wrong for sit-to-stands, which were measured but not judged.
 - **CI then failed** in suites that had not been run locally. One was a fault in how the joint list stored its range cells, now simpler. The rest were exact expectations that had to follow the change: `trust-data.json` is now an allowed request, body labels must carry their range, and the detective switched off may load its switch and that data file, still no detective code. The pinned function list moved; 49 of its 50 affected functions are identical and one gained the baseline's `±?`.
 
+**Deployed 2026-12-25, 2:04 PM EST:** `main` `8a6fba8` is live on `cam-tracker.onrender.com`, after the owner's explicit go. The live files match the commit, and the knee-range browser test passes against the live site. See the [deployment ledger](../../../../docs/engineering/DEPLOYMENT_LEDGER.md#render-deployment-of-8a6fba8-2026-12-25).
+
 ### Waiting on the owner
 
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
 - Whether to test the Heavy model, so that computers get a number too.
 - Whether the correction stays held. Recommended: yes.
-- The phone check, the screen choice, deploying `main`, and any deletions on the PC.
+- The phone check, the screen choice, and any deletions on the PC.
 
 ### AI-use log
 
