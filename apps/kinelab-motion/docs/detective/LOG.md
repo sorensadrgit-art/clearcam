@@ -617,10 +617,13 @@ No PC check reaches the 5° limit. The best is PBL at the paper's settings, at "
 
 **Task 2.8, one assumption settled.** Stills from camera 18 in `PM_008`, `PM_105` and `PM_126` are upright and show the person from the side. No clip has been cut; that waits for the owner.
 
+### Task 2.8: the clip cutter stopped on its first real run, fixed (2026-12-25)
+
+The owner said go for cutting the 28 clips and running them through the live engine. `rehab_prepare.py` stopped itself at the fifth clip: 1317 frames in the clip, 1318 in the reference. In six of the nine recordings both cameras' videos end one frame before the joint data (checked on all 18 videos: same start, a steady 33.3 ms step). Only the two half-profile clips of `PM_022` run far enough to reach that last frame. A clip now ends where the shorter of the two ends, and a difference of more than one frame is refused. The made-up recording in the tests now has the same one-frame difference; it failed with the same message before the fix. No label, repetition or rule changed, and no angle had been computed.
+
 ### Waiting on the owner
 
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
-- Whether to cut the 28 REHAB24-6 squat clips and run them through the live engine (task 2.8).
 
 ### AI-use log
 
