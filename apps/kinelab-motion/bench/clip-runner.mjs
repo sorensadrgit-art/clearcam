@@ -195,14 +195,15 @@ export async function runTrial({
   syncOffsetSec,
   syncConvention,
   reverseOrder = false,
+  model: requestedModel = 'full',
   signal,
   onStatus = () => {},
-  makeRunner = () => new MediaPipeRunner({ preferredModel: 'full' }),
+  makeRunner = (preferredModel) => new MediaPipeRunner({ preferredModel }),
 }) {
   const exercise = defaultExerciseRegistry.get(exerciseId);
   if (!exercise) throw new Error(`Unknown exercise: ${exerciseId}`);
 
-  const runner = makeRunner();
+  const runner = makeRunner(requestedModel);
   video.pause?.(); // pause the preview synchronously: a playing clip would advance during seeks
   const initRecords = [];
   const passMeta = new Map();
@@ -431,6 +432,7 @@ export function boot() {
   const reverseOrderInput = $('reverse-order');
   const conventionSelect = $('angle-convention');
   const exerciseSelect = $('exercise-select');
+  const modelSelect = $('model-select');
   const runBtn = $('run-btn');
   const cancelBtn = $('cancel-btn');
   const exportBtn = $('export-btn');
@@ -448,7 +450,7 @@ export function boot() {
   };
   const settingsFields = [
     fileInput, fpsInput, durationInput, syncOffsetInput, syncConventionInput,
-    reverseOrderInput, conventionSelect, exerciseSelect,
+    reverseOrderInput, conventionSelect, exerciseSelect, modelSelect,
   ];
   const say = (msg) => {
     statusEl.textContent = msg;
@@ -547,6 +549,7 @@ export function boot() {
     const exerciseId = exerciseSelect.value;
     const displayConvention = conventionSelect.value;
     const reverseOrder = reverseOrderInput.checked;
+    const model = modelSelect.value;
     if (!state.fileUrl || !Number.isFinite(clipDurationSec)) {
       say('Choose a local clip file first.');
       return;
@@ -593,6 +596,7 @@ export function boot() {
         syncOffsetSec,
         syncConvention,
         reverseOrder,
+        model,
         signal: state.controller.signal,
         onStatus: say,
       });
