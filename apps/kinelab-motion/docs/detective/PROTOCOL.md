@@ -135,3 +135,30 @@ Written from the files on disk, before any tracker has seen a clip. Zip `LabVali
 **Both knees in view (item 4).** One frame per person per 70° camera was looked at, taken at the deepest right-knee bend of `squats1`. Both legs are in the picture for all 9 people in both cameras. The far knee is partly behind the near leg in most of them. This is one frame each, judged by eye; how often the tracker reports each knee is measured in the run itself.
 
 **What the clips are not.** The legs carry reflective markers, tape and EMG sensors, several people wear a face mask, and the room is a motion lab. A tracker may behave differently on a student in plain clothes.
+
+### 2026-12-24, before any paper-settings score: PBL at the paper's settings
+
+Written after the demo-settings score was known (10.04°, a fail) and on the same 36 clips, so it is not blind. Every value below comes from the paper (Peiffer et al., [PMC13562619](https://pmc.ncbi.nlm.nih.gov/articles/PMC13562619/), Methods), the authors' own code, or OpenCap's calibration files. None was chosen by looking at an angle error, and none may be changed after the score.
+
+**Restored** (`pc_check.py --recipe paper`):
+
+| Setting | Demo | Now | Source |
+| --- | --- | --- | --- |
+| Steps | 10,000 | 25,000 | Paper |
+| Learning rate | 1e-3 falling to 1e-7 | 1e-3 falling to 1e-6 | Paper |
+| Time points per step | every frame | 300 | Paper |
+| Keypoint confidence | 1 for every keypoint | 10 altered views of each frame; spread turned into 0 to 1 by a sigmoid with its half at 30 mm and a width of 10 mm. The keypoint is the mean of the 10 views | Paper. How the spread is measured (views matched in scale first, then the root of the summed x, y and z variances) is from the authors' PosePipeline, `wrappers/bridging.py` |
+| Lens | Galaxy S20 at 1080×1920 | The iPhone 12 Pro lens OpenCap measured, at the clips' own 720×1280, with its full distortion | OpenCap's `cameraIntrinsicsExtrinsics.pickle` |
+| Phone tilt | none | One fixed tilt per camera, given to PBL as its phone attitude. PBL then also starts the pelvis 1.5 m from the camera, as the paper does | Same file, from the calibration board on the wall |
+
+**Not restored, and why:**
+
+- *Tilt from the phone's motion sensor.* OpenCap did not record one. The board stands in for it; if the board hung off plumb, the tilt is off by as much. Compass heading is unknown, so the camera is said to look along the model's rest direction, which treats `Cam0` and `Cam4` alike.
+- *The 5-pixel limit in the 2D error.* The paper says 5; the authors' released code has 50 written into it. The code is left as released.
+- *One body size fitted across all of a person's clips.* The paper does this per session. Here each clip is fitted alone, because a student's check is one clip.
+- *The authors' person tracker, and the looser person detector that goes with it.* The demo's detector is kept: it found a person in every frame of all 36 clips.
+- The pose detector is not told the lens, because the authors' pipeline does not tell it either.
+
+**Judged by** the same gate reading as before: both squat trials together, `Cam0` and `Cam4`, worse knee, worse camera. 5° or less passes. Over 5° and up to 10° is "feedback only". Above 10° is a fail, as the owner decided for the demo settings.
+
+**Order of work.** First `check_paper_fit.py`, which uses a made-up person and no clip. Then one gate clip for its time and memory; its angles are not compared with the reference. Then the other 35. Scored once, when all 36 files exist. If the tool has to be corrected, all 36 are run again with the corrected version and the log says so; `score-pbl.mjs` refuses a mix.
