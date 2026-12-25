@@ -1,0 +1,612 @@
+{
+ "format": "kinelab-detective.trust-data/1",
+ "about": "How far each tracker was from a marker-based lab system. One value per person, averaged over their reps. Not a medical accuracy claim.",
+ "convention": "180 degrees is a straight knee. Bias is tracker minus lab, so a negative bias reads the knee as more bent.",
+ "range": "Outer edge of the confidence interval of the 95% limits of agreement, larger side.",
+ "testedOn": {
+  "set": "OpenCap lab validation",
+  "people": 9,
+  "where": "motion lab, fixed phones, markers on the legs",
+  "reference": "marker-based inverse kinematics"
+ },
+ "limitsDeg": {
+  "live": {
+   "passBelow": 10
+  },
+  "pcCheck": {
+   "passUpTo": 5,
+   "feedbackUpTo": 10
+  }
+ },
+ "measures": [
+  {
+   "tracker": "live",
+   "kind": "live",
+   "settings": "MediaPipe Tasks Vision 1.2.3, Full model, adaptive pass",
+   "movement": "squat",
+   "value": "deepest knee bend",
+   "viewDeg": 70,
+   "rows": [
+    {
+     "camera": "Cam0",
+     "knee": "right",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 0,
+     "reps": 88,
+     "shareMeasurable": 1,
+     "maeDeg": 5.21,
+     "biasDeg": 3.51,
+     "sdDeg": 4.45,
+     "rangeDeg": 18.16
+    },
+    {
+     "camera": "Cam0",
+     "knee": "left",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 0,
+     "reps": 85,
+     "shareMeasurable": 0.97,
+     "maeDeg": 6.97,
+     "biasDeg": -4.41,
+     "sdDeg": 6.63,
+     "rangeDeg": 26.23
+    },
+    {
+     "camera": "Cam4",
+     "knee": "right",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 1,
+     "reps": 84,
+     "shareMeasurable": 0.99,
+     "maeDeg": 5.93,
+     "biasDeg": -1.64,
+     "sdDeg": 5.67,
+     "rangeDeg": 20.32
+    },
+    {
+     "camera": "Cam4",
+     "knee": "left",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 1,
+     "reps": 85,
+     "shareMeasurable": 1,
+     "maeDeg": 9.42,
+     "biasDeg": 6.03,
+     "sdDeg": 8.93,
+     "rangeDeg": 35.41
+    }
+   ],
+   "gate": "passes",
+   "show": "with_range"
+  },
+  {
+   "tracker": "live",
+   "kind": "live",
+   "settings": "MediaPipe Tasks Vision 1.2.3, Full model, adaptive pass",
+   "movement": "squat",
+   "value": "deepest knee bend",
+   "viewDeg": 45,
+   "rows": [
+    {
+     "camera": "Cam1",
+     "knee": "right",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 0,
+     "reps": 90,
+     "shareMeasurable": 1,
+     "maeDeg": 8.4,
+     "biasDeg": 0.23,
+     "sdDeg": 9.98,
+     "rangeDeg": 33.09
+    },
+    {
+     "camera": "Cam1",
+     "knee": "left",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 0,
+     "reps": 90,
+     "shareMeasurable": 1,
+     "maeDeg": 10.6,
+     "biasDeg": -3.6,
+     "sdDeg": 11.82,
+     "rangeDeg": 42.5
+    },
+    {
+     "camera": "Cam3",
+     "knee": "right",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 0,
+     "reps": 88,
+     "shareMeasurable": 1,
+     "maeDeg": 7.94,
+     "biasDeg": -1.35,
+     "sdDeg": 8.33,
+     "rangeDeg": 28.75
+    },
+    {
+     "camera": "Cam3",
+     "knee": "left",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 0,
+     "reps": 88,
+     "shareMeasurable": 1,
+     "maeDeg": 8.6,
+     "biasDeg": 3.63,
+     "sdDeg": 7.16,
+     "rangeDeg": 27.2
+    }
+   ],
+   "gate": "not_judged",
+   "show": "hidden"
+  },
+  {
+   "tracker": "live",
+   "kind": "live",
+   "settings": "MediaPipe Tasks Vision 1.2.3, Full model, adaptive pass",
+   "movement": "sit to stand",
+   "value": "straightest knee",
+   "viewDeg": 70,
+   "rows": [
+    {
+     "camera": "Cam0",
+     "knee": "right",
+     "people": 9,
+     "trials": 9,
+     "trialsFailed": 0,
+     "reps": 45,
+     "shareMeasurable": 1,
+     "maeDeg": 4.68,
+     "biasDeg": -0.78,
+     "sdDeg": 5.78,
+     "rangeDeg": 19.81
+    },
+    {
+     "camera": "Cam0",
+     "knee": "left",
+     "people": 8,
+     "trials": 9,
+     "trialsFailed": 0,
+     "reps": 40,
+     "shareMeasurable": 0.89,
+     "maeDeg": 3.37,
+     "biasDeg": -2.12,
+     "sdDeg": 3.08,
+     "rangeDeg": 12.61
+    },
+    {
+     "camera": "Cam4",
+     "knee": "right",
+     "people": 9,
+     "trials": 9,
+     "trialsFailed": 0,
+     "reps": 45,
+     "shareMeasurable": 1,
+     "maeDeg": 3.34,
+     "biasDeg": 1.28,
+     "sdDeg": 3.85,
+     "rangeDeg": 13.96
+    },
+    {
+     "camera": "Cam4",
+     "knee": "left",
+     "people": 9,
+     "trials": 9,
+     "trialsFailed": 0,
+     "reps": 45,
+     "shareMeasurable": 1,
+     "maeDeg": 3.79,
+     "biasDeg": 1.64,
+     "sdDeg": 4.22,
+     "rangeDeg": 15.54
+    }
+   ],
+   "gate": "not_judged",
+   "show": "hidden"
+  },
+  {
+   "tracker": "live",
+   "kind": "live",
+   "settings": "MediaPipe Tasks Vision 1.2.3, Full model, adaptive pass",
+   "movement": "sit to stand",
+   "value": "straightest knee",
+   "viewDeg": 45,
+   "rows": [
+    {
+     "camera": "Cam1",
+     "knee": "right",
+     "people": 9,
+     "trials": 9,
+     "trialsFailed": 0,
+     "reps": 45,
+     "shareMeasurable": 1,
+     "maeDeg": 6.27,
+     "biasDeg": -5.53,
+     "sdDeg": 4.75,
+     "rangeDeg": 21.15
+    },
+    {
+     "camera": "Cam1",
+     "knee": "left",
+     "people": 9,
+     "trials": 9,
+     "trialsFailed": 0,
+     "reps": 45,
+     "shareMeasurable": 1,
+     "maeDeg": 10.06,
+     "biasDeg": -10.06,
+     "sdDeg": 4.28,
+     "rangeDeg": 24.14
+    },
+    {
+     "camera": "Cam3",
+     "knee": "right",
+     "people": 9,
+     "trials": 9,
+     "trialsFailed": 0,
+     "reps": 45,
+     "shareMeasurable": 1,
+     "maeDeg": 5.44,
+     "biasDeg": -5.24,
+     "sdDeg": 3.56,
+     "rangeDeg": 16.95
+    },
+    {
+     "camera": "Cam3",
+     "knee": "left",
+     "people": 9,
+     "trials": 9,
+     "trialsFailed": 0,
+     "reps": 45,
+     "shareMeasurable": 1,
+     "maeDeg": 9.92,
+     "biasDeg": -9.92,
+     "sdDeg": 2.05,
+     "rangeDeg": 16.66
+    }
+   ],
+   "gate": "not_judged",
+   "show": "hidden"
+  },
+  {
+   "tracker": "live",
+   "kind": "live",
+   "settings": "MediaPipe Tasks Vision 1.2.3, Full model, adaptive pass",
+   "movement": "sit to stand, weak-legs trial",
+   "value": "straightest knee",
+   "viewDeg": 70,
+   "rows": [
+    {
+     "camera": "Cam0",
+     "knee": "right",
+     "people": 9,
+     "trials": 9,
+     "trialsFailed": 0,
+     "reps": 42,
+     "shareMeasurable": 0.95,
+     "maeDeg": 4.26,
+     "biasDeg": -0.86,
+     "sdDeg": 5.05,
+     "rangeDeg": 17.49
+    },
+    {
+     "camera": "Cam0",
+     "knee": "left",
+     "people": 8,
+     "trials": 9,
+     "trialsFailed": 0,
+     "reps": 38,
+     "shareMeasurable": 0.86,
+     "maeDeg": 3.34,
+     "biasDeg": -0.92,
+     "sdDeg": 4.01,
+     "rangeDeg": 14.58
+    },
+    {
+     "camera": "Cam4",
+     "knee": "right",
+     "people": 9,
+     "trials": 9,
+     "trialsFailed": 0,
+     "reps": 40,
+     "shareMeasurable": 0.89,
+     "maeDeg": 3.25,
+     "biasDeg": 0.25,
+     "sdDeg": 3.82,
+     "rangeDeg": 12.82
+    },
+    {
+     "camera": "Cam4",
+     "knee": "left",
+     "people": 9,
+     "trials": 9,
+     "trialsFailed": 0,
+     "reps": 44,
+     "shareMeasurable": 0.98,
+     "maeDeg": 4.14,
+     "biasDeg": 1.05,
+     "sdDeg": 4.64,
+     "rangeDeg": 16.33
+    }
+   ],
+   "gate": "not_judged",
+   "show": "hidden"
+  },
+  {
+   "tracker": "live",
+   "kind": "live",
+   "settings": "MediaPipe Tasks Vision 1.2.3, Full model, adaptive pass",
+   "movement": "sit to stand, weak-legs trial",
+   "value": "straightest knee",
+   "viewDeg": 45,
+   "rows": [
+    {
+     "camera": "Cam1",
+     "knee": "right",
+     "people": 9,
+     "trials": 9,
+     "trialsFailed": 0,
+     "reps": 45,
+     "shareMeasurable": 1,
+     "maeDeg": 5.41,
+     "biasDeg": -2.84,
+     "sdDeg": 5.45,
+     "rangeDeg": 20.77
+    },
+    {
+     "camera": "Cam1",
+     "knee": "left",
+     "people": 9,
+     "trials": 9,
+     "trialsFailed": 0,
+     "reps": 45,
+     "shareMeasurable": 1,
+     "maeDeg": 7.06,
+     "biasDeg": -7.04,
+     "sdDeg": 4.03,
+     "rangeDeg": 20.31
+    },
+    {
+     "camera": "Cam3",
+     "knee": "right",
+     "people": 9,
+     "trials": 9,
+     "trialsFailed": 0,
+     "reps": 45,
+     "shareMeasurable": 1,
+     "maeDeg": 5.45,
+     "biasDeg": -3.48,
+     "sdDeg": 5.1,
+     "rangeDeg": 20.28
+    },
+    {
+     "camera": "Cam3",
+     "knee": "left",
+     "people": 9,
+     "trials": 9,
+     "trialsFailed": 0,
+     "reps": 45,
+     "shareMeasurable": 1,
+     "maeDeg": 7.94,
+     "biasDeg": -7.7,
+     "sdDeg": 4.96,
+     "rangeDeg": 24.01
+    }
+   ],
+   "gate": "not_judged",
+   "show": "hidden"
+  },
+  {
+   "tracker": "pbl",
+   "kind": "pcCheck",
+   "settings": "paper",
+   "movement": "squat",
+   "value": "deepest knee bend",
+   "viewDeg": 70,
+   "rows": [
+    {
+     "camera": "Cam0",
+     "knee": "right",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 0,
+     "reps": 91,
+     "shareMeasurable": 1,
+     "maeDeg": 6.68,
+     "biasDeg": -6.29,
+     "sdDeg": 4.09,
+     "rangeDeg": 19.76
+    },
+    {
+     "camera": "Cam0",
+     "knee": "left",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 0,
+     "reps": 91,
+     "shareMeasurable": 1,
+     "maeDeg": 9.09,
+     "biasDeg": -9.03,
+     "sdDeg": 4.68,
+     "rangeDeg": 24.44
+    },
+    {
+     "camera": "Cam4",
+     "knee": "right",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 0,
+     "reps": 90,
+     "shareMeasurable": 1,
+     "maeDeg": 7.04,
+     "biasDeg": -7.04,
+     "sdDeg": 2.24,
+     "rangeDeg": 14.42
+    },
+    {
+     "camera": "Cam4",
+     "knee": "left",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 0,
+     "reps": 90,
+     "shareMeasurable": 1,
+     "maeDeg": 4.5,
+     "biasDeg": -3.63,
+     "sdDeg": 3.88,
+     "rangeDeg": 16.39
+    }
+   ],
+   "gate": "feedback_only",
+   "show": "feedback_only"
+  },
+  {
+   "tracker": "pbl",
+   "kind": "pcCheck",
+   "settings": "demo",
+   "movement": "squat",
+   "value": "deepest knee bend",
+   "viewDeg": 70,
+   "rows": [
+    {
+     "camera": "Cam0",
+     "knee": "right",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 0,
+     "reps": 91,
+     "shareMeasurable": 1,
+     "maeDeg": 5.34,
+     "biasDeg": -3.91,
+     "sdDeg": 4.63,
+     "rangeDeg": 19.16
+    },
+    {
+     "camera": "Cam0",
+     "knee": "left",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 0,
+     "reps": 91,
+     "shareMeasurable": 1,
+     "maeDeg": 10.04,
+     "biasDeg": -9.98,
+     "sdDeg": 5.68,
+     "rangeDeg": 28.66
+    },
+    {
+     "camera": "Cam4",
+     "knee": "right",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 0,
+     "reps": 89,
+     "shareMeasurable": 1,
+     "maeDeg": 6,
+     "biasDeg": -6,
+     "sdDeg": 2.12,
+     "rangeDeg": 12.97
+    },
+    {
+     "camera": "Cam4",
+     "knee": "left",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 0,
+     "reps": 89,
+     "shareMeasurable": 1,
+     "maeDeg": 4.04,
+     "biasDeg": 0.34,
+     "sdDeg": 5.32,
+     "rangeDeg": 17.87
+    }
+   ],
+   "gate": "fails",
+   "show": "hidden"
+  },
+  {
+   "tracker": "rtmpose",
+   "kind": "pcCheck",
+   "settings": "performance, 2D angle",
+   "movement": "squat",
+   "value": "deepest knee bend",
+   "viewDeg": 70,
+   "rows": [
+    {
+     "camera": "Cam0",
+     "knee": "right",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 0,
+     "reps": 89,
+     "shareMeasurable": 1,
+     "maeDeg": 10.36,
+     "biasDeg": 10.36,
+     "sdDeg": 2.84,
+     "rangeDeg": 19.71
+    },
+    {
+     "camera": "Cam0",
+     "knee": "left",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 0,
+     "reps": 89,
+     "shareMeasurable": 1,
+     "maeDeg": 6.55,
+     "biasDeg": 5.71,
+     "sdDeg": 4.33,
+     "rangeDeg": 19.97
+    },
+    {
+     "camera": "Cam4",
+     "knee": "right",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 1,
+     "reps": 83,
+     "shareMeasurable": 1,
+     "maeDeg": 9.74,
+     "biasDeg": 9.6,
+     "sdDeg": 3.98,
+     "rangeDeg": 22.68
+    },
+    {
+     "camera": "Cam4",
+     "knee": "left",
+     "people": 9,
+     "trials": 18,
+     "trialsFailed": 1,
+     "reps": 83,
+     "shareMeasurable": 1,
+     "maeDeg": 15.89,
+     "biasDeg": 15.82,
+     "sdDeg": 6.21,
+     "rangeDeg": 36.25
+    }
+   ],
+   "gate": "fails",
+   "show": "hidden"
+  }
+ ],
+ "correction": {
+  "status": "not_scored"
+ },
+ "notTested": [
+  "true side view",
+  "front view and knee path",
+  "hip",
+  "ankle",
+  "trunk",
+  "hand-held phone",
+  "everyday clothes",
+  "people with pain or injury"
+ ]
+}
