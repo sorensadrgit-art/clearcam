@@ -181,8 +181,11 @@ function loadMeasured(text, trial, joints, exerciseId, referenceFormat) {
   throw new Error(`${trial.app}: not a clip run, a session, joint positions, a PC-check file or a .mot`);
 }
 
-/** @param {{ exercise?: string, joints: string[], trials: Object[], source?: 'offline'|'live' }} manifest */
-export function runDetectiveValidation(manifest, read = p => readFileSync(p, 'utf8')) {
+/**
+ * @param {{ exercise?: string, joints: string[], trials: Object[], source?: 'offline'|'live' }} manifest
+ * @param {{ keepReps?: boolean }} [options] keepReps adds "scored": what summarizeByPerson was given, per joint
+ */
+export function runDetectiveValidation(manifest, read = p => readFileSync(p, 'utf8'), { keepReps = false } = {}) {
   const joints = (manifest.joints ?? []).map(j => { const [refColumn, appKey, transform] = j.split(':'); return { key: `${refColumn}:${appKey}`, refColumn, appKey, transform }; });
   if (!joints.length || !manifest.trials?.length || joints.some(j => !j.appKey)) throw new Error('need "joints": ["refColumn:appKey[:transform]"] and "trials"');
   for (const t of manifest.trials) if (!PERSON_CODE.test(t.person ?? '')) throw new Error('every trial needs a person code such as P01 (letters then digits, never a name)');
@@ -204,7 +207,7 @@ export function runDetectiveValidation(manifest, read = p => readFileSync(p, 'ut
       trials.push({ person: trial.person, app: trial.app, ref: trial.ref, joint: j.key, alignment: noReps ? 'no_reps' : res.alignment, lagMs: res.lagMs, lagCorrelation: res.lagCorrelation, reps: res.repLevel?.reps.length ?? 0, excluded: res.repLevel?.excluded ?? null, frameLevelRmseDeg: res.frameLevel?.rmse ?? null });
     }
   }
-  return { format: 'kinelab-detective.validation/1', convention: 'interior', unit: 'one value per person', exercise: manifest.exercise ?? null, rows: Object.fromEntries(Object.entries(perJoint).map(([key, list]) => [key, summarizeByPerson(list)])), trials };
+  return { format: 'kinelab-detective.validation/1', convention: 'interior', unit: 'one value per person', exercise: manifest.exercise ?? null, rows: Object.fromEntries(Object.entries(perJoint).map(([key, list]) => [key, summarizeByPerson(list)])), trials, ...(keepReps ? { scored: perJoint } : {}) };
 }
 
 // Compare filesystem paths so URL encoding and Windows separators don't affect entry detection.

@@ -1,0 +1,67 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { applyLine, fitLine, judgeCorrection, leaveOnePersonOut, rehabRows } from '../bench/detective-correction.mjs';
+
+const close = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} vs ${b}`);
+/** One trial per person; appOf(ref, personIndex) is what the tracker reads. */
+const people = (n, appOf, depths = [70, 80, 90, 100]) => Array.from({ length: n }, (_, i) => (
+  { person: `R${i + 1}`, scored: depths.map(d => ({ app: appOf(d + i, i), ref: d + i })), excluded: 0, failed: false }));
+const readsTooStraight = ref => (ref - 10) / 0.8;
+
+test('a known line comes back, and every person weighs the same', () => {
+  const line = fitLine(people(9, readsTooStraight));
+  close(line.a, 10, 1e-6, 'a'); close(line.b, 0.8, 1e-6, 'b');
+  // One person repeated 50 times must not pull the line further than the same person once.
+  const odd = trials => trials.map((t, i) => (i ? t : { ...t, scored: t.scored.map(r => ({ ...r, ref: r.ref + 20 })) }));
+  const once = odd(people(6, readsTooStraight));
+  const often = once.map((t, i) => (i ? t : { ...t, scored: Array.from({ length: 50 }, () => t.scored).flat() }));
+  close(fitLine(once).b, fitLine(often).b, 1e-9, 'same weight');
+  assert.throws(() => fitLine(people(4, readsTooStraight)), /at least 5 people/);
+  assert.throws(() => fitLine(people(9, ref => 60 + 0.3 * ref)), /too weakly/);
+});
+
+test('beyond the fitted angles the nearest shift is used, never a longer line', () => {
+  const line = { a: 10, b: 0.8, minDeg: 80, maxDeg: 120 };
+  close(applyLine(line, 100), 90, 1e-9, 'inside');
+  close(applyLine(line, 60), 60 + (10 + 0.8 * 80 - 80), 1e-9, 'below');
+  close(applyLine(line, 170), 170 + (10 + 0.8 * 120 - 120), 1e-9, 'above');
+});
+
+test('the person being tested is not in the fit', () => {
+  // Eight people read right; the ninth reads 30 degrees off. A fit that saw them would move their number.
+  const trials = people(9, (ref, i) => ref + (i === 8 ? 30 : 0));
+  const ninth = leaveOnePersonOut(trials).find(t => t.person === 'R9');
+  for (const r of ninth.scored) close(r.app, r.ref + 30, 1e-6, 'untouched by their own error');
+});
+
+test('errors that differ by person do not pull anyone towards the usual depth', () => {
+  // These signs are unrelated to depth. A fit of the reference on the app would give a slope near 0.5 here.
+  const line = fitLine(people(9, (ref, i) => ref + 12 * [1, -1, -1, 1, -1, 1, 1, -1, 0][i]));
+  close(line.b, 1, 1e-9, 'slope stays 1');
+});
+
+test('a shared error is worth correcting; errors that differ by person are not', () => {
+  const shared = judgeCorrection({ 'side rightKnee': people(9, readsTooStraight) });
+  assert.equal(shared.use, true);
+  close(shared.worstRow.after.maeDeg, 0, 0.1, 'left-out error'); // not 0: the deepest and shallowest person fall just outside the others' angles
+  const signs = [1, -1, 1, -1, 1, -1, 1, -1, 0];
+  const personal = judgeCorrection({ 'side rightKnee': people(9, (ref, i) => ref + 12 * signs[i]) });
+  assert.equal(personal.use, false);
+  // A row without one single value can never be called better.
+  assert.equal(judgeCorrection({ a: people(9, readsTooStraight), b: [{ person: 'R1', scored: [], excluded: 3, failed: true }] }).use, false);
+});
+
+test('clips and references go through the app’s own rep rules, and an unusable repetition is left out', () => {
+  const T = 2400, START = 1500, REPS = 5, times = [];
+  for (let t = 0; t <= 2 * START + REPS * T; t += 1000 / 30) times.push(t);
+  const angle = t => (t > START && t < START + REPS * T ? 180 - 45 * (1 - Math.cos(((t - START) % T) / T * 2 * Math.PI)) : 180);
+  const usable = t => t < START + 2 * T + 500 || t > START + 3 * T - 500; // the third repetition is not; 500 ms margin as in rehab_prepare.py
+  const csv = `time (s),knee_r,knee_l,knee_r_ok,knee_l_ok\n${times.map(t => { const v = angle(t).toFixed(3); return `${(t / 1000).toFixed(6)},${v},${v},${usable(t) ? `${v},${v}` : ','}`; }).join('\n')}\n`;
+  const run = JSON.stringify({ passes: [{ preset: 'adaptive', frames: times.map((t, id) => ({ id, mediaTimeSec: t / 1000, angles: { rightKnee: angle(t) + 6, leftKnee: angle(t) - 4 } })) }, { preset: 'direct', frames: [] }] });
+  const clips = [{ name: 'PM_900_c18_side', person: 'R07', view: 'side' }];
+  const rows = rehabRows(clips, p => (p.endsWith('.csv') ? csv : run));
+  assert.deepEqual(Object.keys(rows), ['side rightKnee', 'side leftKnee']);
+  const [right] = rows['side rightKnee'];
+  assert.deepEqual([right.person, right.failed, right.scored.length, right.excluded], ['R07', false, REPS - 1, 1]);
+  for (const r of right.scored) close(r.app - r.ref, 6, 0.2, 'right');
+  for (const r of rows['side leftKnee'][0].scored) close(r.app - r.ref, -4, 0.2, 'left');
+});

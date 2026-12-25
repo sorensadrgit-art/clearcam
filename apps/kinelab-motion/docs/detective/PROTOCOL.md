@@ -174,3 +174,17 @@ Written while the PBL paper-settings batch was running and unscored. The live sc
 - **No threshold on the keypoint scores**, and lens distortion is not removed. This is the library as shipped.
 - **Scored** by `score-pbl.mjs DATA_DIR rtmpose`, through the same path as PBL, with the same smoothing, time matching and exclusions.
 - **Judged** as a PC check, by the same gate reading: both squat trials together, `Cam0` and `Cam4`, worse knee, worse camera. 5° or less passes, over 5° and up to 10° is "feedback only", above 10° is a fail.
+
+### 2026-12-24, before any REHAB24-6 number: how the correction is fitted and judged (task 2.8)
+
+Written while the PBL paper-settings batch was running and unscored. The live score (9.4°) was known, so whoever wrote this knew the live engine's bias on the OpenCap clips. No angle had been computed from REHAB24-6.
+
+- **What it corrects:** the live engine's deepest squat bend, one number per rep. It says nothing about any other angle on the screen, and it is not fitted for the PC checks.
+- **Data:** the squats of REHAB24-6 (exercise 6, 9 people, 9 recordings), prepared by `rehab_prepare.py`. One clip per direction the person faces, because a recording mixes two directions and two recordings are longer than the clip runner's 3600 frames. Views used: the side view (camera 18 while the person faces camera 17) and the half-profile (both cameras). The front view is not used.
+- **Reference:** the angle at the knee between the set's own hip, knee and ankle joint centres, in 3D. This is not the same definition as OpenCap's `knee_angle`, so part of any fixed offset may be the definition and not the tracker.
+- **Left out, by the set's own labels:** reps marked `mocap_erroneous`, and reps where a noticeable part of another person is in that camera's picture (level 2 or 3). Everything else follows the exclusions above.
+- **Lag:** estimated per clip and knee on the whole reference, then kept for the usable reps.
+- **The line:** one straight line for both knees and both views, `corrected = a + b × app`. Every person weighs the same. It is fitted as tracker against reference and then turned round, because the direct fit pulls every number towards the group's usual squat depth and looks better without correcting anything. If the tracker follows the reference with a slope under 0.5, there is no correction. Beyond the fitted angles the shift at the nearest end is used.
+- **Test:** each person is corrected by a line fitted on the other eight.
+- **Rule for using it:** on people left out, the worst row (view and knee) must have a smaller mean absolute error, and the worst range must not get wider. Otherwise no correction is used, and that is the result.
+- **OpenCap:** the line is then applied once to the live results on the gate clips and printed beside them. Gate 2 stays decided on the uncorrected numbers. The line is not refitted after that.
