@@ -21,6 +21,7 @@ from browser_launch import chromium_launch_args, chromium_sandbox_enabled
 
 APP = Path(os.environ.get('KINELAB_FIXTURE_APP_DIR', Path(__file__).resolve().parents[1])).resolve()
 ORIGIN = 'http://127.0.0.1:45831'
+TRUST_DATA = '/src/detective/knowledge/trust-data.json'
 SDK = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/+esm'
 MARKER = b'<meta name="kinelab-anatomy-dev" content="local-preview-v1">'
 # Frontal wire figure with bent knees/arms, not a recorded pose.
@@ -163,6 +164,8 @@ class DevelopmentLifecycle(unittest.TestCase):
                     if marked:
                         data = data.replace(b'</head>', MARKER + b'\n</head>', 1)
                     return route.fulfill(body=data, content_type='text/html; charset=utf-8')
+                if url.path == TRUST_DATA:  # the accuracy range shown beside every live knee angle
+                    return route.fulfill(body=(APP / TRUST_DATA.lstrip('/')).read_bytes(), content_type='application/json')
                 target = (APP / url.path.lstrip('/')).resolve()
                 mime = {'.mjs': 'text/javascript', '.css': 'text/css'}.get(target.suffix)
                 if mime and target.is_relative_to(APP) and target.is_file():
@@ -486,7 +489,7 @@ localStorage.setItem('kinelab_session_data_' + saved.id, JSON.stringify(saved));
         self.assertEqual(page.evaluate('fixture.annotations'), [])
         labels.check()
         muscles.check()
-        page.wait_for_function('text => fixture.annotations.includes(text)', arg='L knee ' + stock)
+        page.wait_for_function('text => fixture.annotations.includes(text)', arg='L knee ' + stock + ' ±?')
         page.wait_for_function("() => fixture.annotations.some(x => x === 'L deltoid group') && "
                                "fixture.annotations.some(x => x === 'Trunk wall group')")
         expect(knee).to_have_text(stock)
@@ -509,7 +512,7 @@ localStorage.setItem('kinelab_session_data_' + saved.id, JSON.stringify(saved));
         page.get_by_label('Show body reference').check()
         self.assertEqual(page.locator('.follow-layer canvas').count(), 2, 'Body alone does not allocate a label canvas')
         page.get_by_label('Show measured joint labels').check()
-        old_label = 'L knee ' + clinical
+        old_label = 'L knee ' + clinical + ' ±?'
         page.wait_for_function('text => fixture.annotationVisible(text)', arg=old_label)
         state = page.evaluate('''old => {
           const canvas = document.querySelector('#anatomy-canvas');
@@ -524,7 +527,7 @@ localStorage.setItem('kinelab_session_data_' + saved.id, JSON.stringify(saved));
         self.assertEqual(state, {'oldVisible': False, 'bodyVisible': True, 'bodyUnchanged': True, 'sameInference': True})
         self.assertTrue(page.evaluate(PAINTED, '#anatomy-canvas'))
         expect(knee).to_have_text(interior)
-        page.wait_for_function('text => fixture.annotationVisible(text)', arg='L knee ' + interior)
+        page.wait_for_function('text => fixture.annotationVisible(text)', arg='L knee ' + interior + ' ±?')
         self.assertFalse(page.evaluate('text => fixture.annotationVisible(text)', old_label))
         expect(page.locator('#rep-count')).to_have_text(reps)
         page.locator('#stop-button').click()

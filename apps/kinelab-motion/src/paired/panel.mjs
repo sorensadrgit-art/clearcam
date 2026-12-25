@@ -3,6 +3,7 @@ import { PhoneLink, showQR, decodeSignal } from './link.mjs';
 import { Sensors } from './sensors.mjs';
 import { ANGLE_DEFINITIONS, observedChain } from '../biomechanics/angle-calculations.mjs';
 import { displayAngle } from '../biomechanics/angle-convention.mjs';
+import { isKnee } from '../ui/knee-range.mjs';
 
 const corners=['near left bottom','near right bottom','near left top','near right top',
   'far left bottom','far right bottom','far left top','far right top'];
@@ -158,7 +159,8 @@ export function mountPair(video) {
         }
       }
     }
-    text('reading',deg(value)+' · '+reason);
+    // Two-phone angles were not compared with a lab.
+    text('reading',deg(value)+(value!==null&&isKnee(key)?' ±?':'')+' · '+reason);
   }
   setInterval(refresh,120);
   function reset(){

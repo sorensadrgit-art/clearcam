@@ -225,3 +225,10 @@ Written after the result was known, so it is not a rule fixed in advance. It can
 - **Why:** the correction passed the rule of task 2.8 and then made three of the four lab rows worse. With the format above, `trust-data.json` would have said `helps` and given the app a line to use.
 - **Now:** `helps`, with its line, only if the rule is met and no lab row gets a larger mean absolute error. If the rule is met but a lab row gets worse, or no lab row was checked, the status is `held`, with the reason and without the line. `not_used` is unchanged.
 - **Not changed:** the task 2.8 rule, its result, and gate 2. The owner can undo this.
+
+### 2026-12-25, after all scores: the app shows the live range (owner's decision)
+
+- **Rule:** no live knee angle without its range beside it. The range is the worst one of the live squat rows at 70°, read from `trust-data.json`, and only while that measure says `with_range`.
+- **Where it applies:** squats, Full model, Auto angle setting, and a body turned at most 35° from side-on by the app's own estimate. The accepted cameras stood about 20° to 32° from side-on; the next pair, at about 47° or more, was not accepted. A true side view (0°) was not tested on this set and is included as a judgement, because the app asks for it and it is the view the 2D angle is made for. Anything else is marked as unknown. No number is borrowed from another movement, view or model.
+- **What it stands for:** the deepest bend of a squat, averaged per person. The app shows it beside the angle at every moment of the squat, which is more than was tested. The sentence under the dial says so.
+- This replaces "Not connected" in the entry on `trust-data.json`.

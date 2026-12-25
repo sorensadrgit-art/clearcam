@@ -1,5 +1,6 @@
 import { JointLocks, movementReport, movementDetail } from '../precision/portable.mjs';
 import { displayAngle } from '../biomechanics/angle-convention.mjs';
+import { isKnee } from './knee-range.mjs'; // the range was tested at the deepest bend, not standing
 import { ANGLE_DEFINITIONS } from '../biomechanics/angle-calculations.mjs';
 
 const joints=['Knee','Hip','Shoulder','Elbow'];
@@ -56,7 +57,7 @@ export class PortablePanel {
       if (cell.dataset.lock!==row.state) cell.dataset.lock=row.state;
       const baseline=displayAngle(d.key,row.baseline,'clinical');
       const score=Math.floor(row.confidence*100);
-      const text=row.state==='locked' ? score+'%'+(baseline===null?'':' · '+degrees(baseline)) :
+      const text=row.state==='locked' ? score+'%'+(baseline===null?'':' · '+degrees(baseline)+(isKnee(d.key)?' ±?':'')) :
         ({hidden:'Hidden',check:'Check',recovering:'Recovering'})[row.state];
       set(cell,text);
       if (focus.some(j=>d.key.endsWith(j))) {

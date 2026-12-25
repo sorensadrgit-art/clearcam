@@ -2,6 +2,7 @@
 import { ANGLE_DEFINITIONS, observedChain } from '../biomechanics/angle-calculations.mjs';
 import { angleReliability } from '../biomechanics/angle-reliability.mjs';
 import { displayAngle } from '../biomechanics/angle-convention.mjs';
+import { UNKNOWN_RANGE } from './knee-range.mjs';
 
 const MOVEMENTS = Object.freeze({
   squat: { title: 'Knee bend', joint: 'Knee', setup: 'Turn side-on. Keep your hip, knee and ankle in view.', cue: 'Bend and straighten at a comfortable pace.' },
@@ -108,7 +109,7 @@ export class GuidedRomController {
       'guided-cue', 'guided-setup', 'guided-progress', 'guided-progress-fill', 'guided-progress-text',
       'guided-best', 'guided-best-label', 'guided-reps', 'guided-side', 'guided-joint', 'guided-joint-row',
       'guide-step-position', 'guide-step-move', 'guided-camera-angle', 'guided-camera-target',
-      'guided-camera-status'].map(id => [id, document?.getElementById(id)]));
+      'guided-camera-status', 'guided-range', 'guided-camera-range', 'guided-range-note'].map(id => [id, document?.getElementById(id)]));
     this.frame = { exerciseId: document?.getElementById('analysis-mode')?.value ?? 'squat', live: false };
     this.peaks = new Map();
     this.previousKey = null;
@@ -166,9 +167,13 @@ export class GuidedRomController {
     const model = deriveGuidedRom({ ...this.frame, targetDeg: target,
       side: n['guided-side']?.value ?? 'auto', joint: n['guided-joint']?.value ?? 'Knee', previousKey: this.previousKey });
     this.model = model;
+    // A knee angle handed over without a range is marked as unknown, never shown bare.
+    const range = model.joint === 'Knee' ? this.frame.kneeRange ?? UNKNOWN_RANGE : null;
+    const shownRange = range && model.value !== null ? range.long : '';
     if (model.key && model.value !== null) {
       this.previousKey = model.key;
-      this.peaks.set(model.key, Math.max(this.peaks.get(model.key) ?? 0, model.value));
+      // The peak keeps the range it was measured with; the model or view may change later.
+      if (!(this.peaks.get(model.key)?.value > model.value)) this.peaks.set(model.key, { value: model.value, range });
     }
     if (n['guided-rom']) {
       n['guided-rom'].dataset.state = model.state;
@@ -179,6 +184,10 @@ export class GuidedRomController {
     text(n['guided-current'], model.value === null ? '—' : model.kind === 'balance' ? model.value.toFixed(1) : String(Math.round(model.value)));
     text(n['guided-unit'], model.kind === 'balance' ? 'seconds' : 'degrees');
     text(n['guided-camera-angle'], model.value === null ? '—' : model.kind === 'balance' ? `${model.value.toFixed(1)} s` : `${Math.round(model.value)}°`);
+    text(n['guided-range'], shownRange);
+    text(n['guided-camera-range'], shownRange);
+    text(n['guided-range-note'], range?.note ?? '');
+    if (n['guided-range-note']) n['guided-range-note'].hidden = !range || !this.frame.live;
     text(n['guided-camera-target'], model.kind === 'balance' ? 'Hold timer' : model.target === null ? 'Optional' : `${model.target}°`);
     text(n['guided-camera-status'], model.state === 'paused' && this.frame.framing?.missingSegments?.includes('selectedJoint')
       ? model.cue : model.status);
@@ -186,8 +195,10 @@ export class GuidedRomController {
     text(n['guided-setup'], model.setup);
     if (n['guided-target-row']) n['guided-target-row'].hidden = model.kind === 'balance';
     if (n['guided-joint-row']) n['guided-joint-row'].hidden = model.exerciseId !== 'free';
-    text(n['guided-best-label'], model.kind === 'balance' ? 'Best observed hold' : 'Best observed angle');
-    const best = model.kind === 'balance' ? this.frame.bestHoldSeconds : this.peaks.get(model.key ?? this.previousKey);
+    const peak = this.peaks.get(model.key ?? this.previousKey);
+    const best = model.kind === 'balance' ? this.frame.bestHoldSeconds : peak?.value;
+    text(n['guided-best-label'], model.kind === 'balance' ? 'Best observed hold'
+      : `Best observed angle${peak?.range ? ` (${peak.range.short})` : ''}`);
     text(n['guided-best'], finite(best) ? `${model.kind === 'balance' ? best.toFixed(1) + ' s' : Math.round(best) + '°'}` : '—');
     text(n['guided-reps'], String(Math.max(0, Math.floor(this.frame.repCount ?? 0))));
     const progress = model.progress;
@@ -200,8 +211,8 @@ export class GuidedRomController {
       meter.setAttribute('aria-valuetext', model.kind === 'balance'
         ? model.value === null ? 'Hold unavailable. Progress paused.' : `${model.value.toFixed(1)} observed seconds.`
         : model.value === null ? 'Angle unavailable. Progress paused.' : model.target === null
-        ? `${Math.round(model.value)} degrees. No practice target set.`
-        : `${Math.round(model.value)} degrees; practice target ${model.target} degrees.`);
+        ? `${Math.round(model.value)} degrees${range ? `, ${range.spoken}` : ''}. No practice target set.`
+        : `${Math.round(model.value)} degrees${range ? `, ${range.spoken}` : ''}; practice target ${model.target} degrees.`);
     }
     text(n['guided-progress-text'], model.kind === 'balance' ? 'Observed time only' : model.value === null ? 'Waiting for a clear observation' : model.target === null
       ? 'Watch your comfortable range' : model.reached ? 'Practice target reached' : `${Math.round(progress)}% of your practice target`);

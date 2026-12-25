@@ -1,5 +1,6 @@
 import { ANGLE_DEFINITIONS, observedChain, angleAt } from '../biomechanics/angle-calculations.mjs';
 import { formatAngle } from '../biomechanics/angle-convention.mjs';
+import { isKnee } from '../ui/knee-range.mjs';
 
 export const legChains = ANGLE_DEFINITIONS.filter(d => /Knee|Hip/.test(d.key));
 export const alternate = model => model === 'heavy' ? 'full' : model === 'full' ? 'heavy' : null;
@@ -132,7 +133,8 @@ export function mountRecovery(runner, video, create = () =>
           const value = recoverAngle(d,points,data.points,width,height,variant === 'full');
           if (value !== null) {
             displayed.push(d);
-            values.push(d.label + ' ' + formatAngle(d.key,value));
+            // Recovered angles come from a second model, which was not tested against a lab.
+            values.push(d.label + ' ' + formatAngle(d.key,value) + (isKnee(d.key) ? ' ±?' : ''));
           }
         }
         if (values.length) {

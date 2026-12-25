@@ -123,7 +123,7 @@
           </div>
 
           <div class="camera-angle-strip" aria-label="Movement at a glance">
-            <div><span>Current</span><strong id="guided-camera-angle">—</strong></div><div><span>Practice target</span><strong id="guided-camera-target">Optional</strong></div><p id="guided-camera-status">Start your camera</p>
+            <div><span>Current</span><strong id="guided-camera-angle">—</strong><small id="guided-camera-range" class="knee-range"></small></div><div><span>Practice target</span><strong id="guided-camera-target">Optional</strong></div><p id="guided-camera-status">Start your camera</p>
           </div>
           <div id="camera-zoom" role="group" aria-label="Camera framing" hidden>
             <div>
@@ -292,7 +292,7 @@
             <h2 id="guided-rom-title">Knee bend</h2>
             <div class="guided-gauge" id="guided-progress" role="progressbar" aria-label="Current movement toward your practice target" aria-valuemin="0" aria-valuemax="180" aria-valuetext="Angle unavailable. Progress paused.">
               <svg viewBox="0 0 240 220" aria-hidden="true"><circle class="gauge-track" cx="120" cy="114" r="91" pathLength="100" stroke-dasharray="75 100" transform="rotate(135 120 114)"/><circle class="gauge-fill" id="guided-progress-fill" cx="120" cy="114" r="91" pathLength="100" stroke-dasharray="0 100" transform="rotate(135 120 114)"/><path class="gauge-target" d="M177 171l14 14"/></svg>
-              <div class="guided-reading"><span class="reading-label">CURRENT</span><strong id="guided-current">—</strong><span id="guided-unit">degrees</span></div>
+              <div class="guided-reading"><span class="reading-label">CURRENT</span><strong id="guided-current">—</strong><span id="guided-unit">degrees</span><span id="guided-range" class="knee-range"></span></div>
               <p id="guided-progress-text">Waiting for a clear observation</p>
             </div>
             <div class="guided-target-row" id="guided-target-row">
@@ -305,6 +305,7 @@
               <label for="guided-side">Follow <select id="guided-side"><option value="auto">Clearer side</option><option value="left">Left side</option><option value="right">Right side</option></select></label>
               <label for="guided-joint" id="guided-joint-row" hidden>Joint <select id="guided-joint"><option value="Knee">Knee bend</option><option value="Hip">Trunk–thigh bend</option><option value="Elbow">Elbow bend</option><option value="Shoulder">Arm elevation</option></select></label>
             </div>
+            <p class="guided-note" id="guided-range-note" hidden></p>
             <p class="guided-note">Camera-based estimates. Hidden joints pause the angle and target progress.</p>
           </section>
           <details class="advanced-telemetry">
