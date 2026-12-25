@@ -625,6 +625,20 @@ The owner said go for cutting the 28 clips and running them through the live eng
 
 With 2 of the 28 clips tracked, the first side-view clip had no angle for the right knee in any of its 3321 frames; the left knee had one in all of them. The rule asks the worst row to improve, and a row without values cannot. If the other side-view clips are the same, no correction could have been approved. Made-up data confirmed it: a correction that removes nearly all of the error was refused as soon as one empty row was added. The owner accepted judging only the near (left) knee in the side view, with conditions: recorded before scoring, the far knee reported separately as coverage with no accuracy claim, and approval only if the near knee improves and no other judged row gets worse; the amendment in `PROTOCOL.md` says what had been seen. No error had been computed. The run on the PC was not touched.
 
+### Task 2.9: `trust-data.json` built, without the correction (2026-12-25)
+
+`bench/detective-trust-data.mjs` scored the OpenCap files again on the PC (27 s) and wrote `src/detective/knowledge/trust-data.json`: 9 measures, 36 rows. The people, reps, error, bias, SD and range of all 36 rows were compared with the tables in this log and agree to the printed decimal.
+
+| Tracker | Movement, view | Worst error ° | Range ° | Gate | Show |
+| --- | --- | --- | --- | --- | --- |
+| Live | Squat, 70° | 9.42 | ±35.41 | Passes | With its range |
+| PBL, paper settings | Squat, 70° | 9.09 | ±24.44 | Feedback only | Feedback only |
+| PBL, demo settings | Squat, 70° | 10.04 | ±28.66 | Fails | Hidden |
+| RTMPose | Squat, 70° | 15.89 | ±36.25 | Fails | Hidden |
+| Live | Squat at 45°, and all sit-to-stands | 4.3 to 10.6 | ±17.5 to ±42.5 | Not judged | Hidden |
+
+The correction field says `not_scored`: the REHAB24-6 run was at 3 of 28 clips. Nothing in the app reads the file.
+
 ### Waiting on the owner
 
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
@@ -640,3 +654,4 @@ With 2 of the 28 clips tracked, the first side-view clip had no angle for the ri
 | Claude Code | See the commit | Task 2.8 tools: `rehab_prepare.py` and `detective-correction.mjs` with their tests, `run-live-rehab.sh`, the `keepReps` option in `detective-validate.mjs`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |
 | Claude Code | See the commit | Task 2.6 paper-settings score: the log entry above | Nothing yet |
 | Claude Code | See the commit | Task 2.7 score: the log entry above | Nothing yet |
+| Claude Code | See the commit | Task 2.9: `detective-trust-data.mjs` and its tests, `trust-data.json`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |

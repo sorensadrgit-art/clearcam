@@ -206,3 +206,14 @@ Changed after 2 of the 28 clips had been tracked. What had been seen: how many f
 - **Far knee:** reported on its own as coverage, the number of frames with an angle in each side-view clip, or "unmeasured". Nothing is claimed about its accuracy.
 - **Effect:** approval becomes possible where it probably was not. It does not touch gate 2.
 - **To check before the error is read:** that the left knee is the measured one in every side-view clip.
+
+### 2026-12-25, after the gate scores, before the correction score: what `trust-data.json` holds (task 2.9)
+
+The plan names this file but its format is not in the repo. The format below is mine, approved by the owner. It was written after every gate score was known, so it only repeats rules that were already fixed and adds none that could change a result.
+
+- **Where:** `src/detective/knowledge/trust-data.json`, made by `bench/detective-trust-data.mjs` from the scored files. No number is typed in.
+- **Per tracker, movement and view:** each camera and knee with people, trials, failed trials, reps, share measurable, mean absolute error, bias, SD and range.
+- **`gate`:** `passes`, `feedback_only` or `fails` by the limits above, on the worst knee and camera. Only the squat in the 70° view is judged; everything else is `not_judged`. A missing error or range fails.
+- **`show`:** `with_range` only for a measure that passed, `feedback_only` for that band, `hidden` for everything else, including what was not judged. A small error in a view the gate does not judge stays hidden.
+- **`correction`:** `not_scored` until task 2.8 is scored, then `helps` with its line, or `not_used` without one.
+- **Not connected:** nothing in the app reads this file. What students see is the owner's decision.

@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { FORMAT, MEASURES, buildTrustData, gateOf, showOf } from '../bench/detective-trust-data.mjs';
 
 const row = (maeDeg, rangeDeg = 20) => ({ maeDeg, rangeDeg });
@@ -44,7 +44,7 @@ test('the numbers come from the scored files, and the correction only once it is
 });
 
 const FILE = new URL('../src/detective/knowledge/trust-data.json', import.meta.url);
-test('the committed file follows its own rules', { skip: !existsSync(FILE) && 'not generated yet' }, () => {
+test('the committed file follows its own rules', () => {
   const data = JSON.parse(readFileSync(FILE, 'utf8'));
   assert.equal(data.format, FORMAT); assert.equal(data.measures.length, MEASURES.length);
   for (const m of data.measures) {
