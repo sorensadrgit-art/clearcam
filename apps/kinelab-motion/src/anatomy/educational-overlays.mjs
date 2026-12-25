@@ -19,8 +19,9 @@ export function measuredJointGuide(segment, labels) {
   if (!Object.hasOwn(MOTION_LABELS, segment) || !labels || typeof labels !== 'object') return null;
   const [key, name] = MOTION_LABELS[segment];
   const degrees = Object.getOwnPropertyDescriptor(labels, key)?.value;
-  return typeof degrees === 'string' && /^(?:0|[1-9]\d{0,2})°$/u.test(degrees) && Number(degrees.slice(0, -1)) <= 180
-    ? `${name} ${degrees}` : null;
+  // A knee angle comes with its tested range, or ±? where none was tested.
+  const reading = typeof degrees === 'string' ? /^(0|[1-9]\d{0,2})°(?: ±(?:\d{1,2}°|\?))?$/u.exec(degrees) : null;
+  return reading && Number(reading[1]) <= 180 ? `${name} ${degrees}` : null;
 }
 
 /**

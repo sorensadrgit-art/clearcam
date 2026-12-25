@@ -70,6 +70,7 @@ import { buildConstraintLadder, acquireCamera, tuneTrack, describeCapture, Caden
 import { mountRecovery, recoveryBlocks } from './tracking/leg-recovery.mjs';
 import { mountPair } from './paired/panel.mjs';
 import { detectiveEnabled } from './detective/switch.mjs';
+import { isKnee, kneeRange, loadTrustData } from './ui/knee-range.mjs';
 import { PortablePanel, bindReview, showMovementReport } from './ui/portable-panel.mjs';
 const el = id => document.getElementById(id);
 
@@ -252,6 +253,14 @@ const continuity = new PoseContinuity({ holdMs: 250 });
 const angleGuard = new JointAngleStabilizer();
 const exposure = new ExposureAdapter();
 const guidedRom = new GuidedRomController({ document });
+let trustData = null;
+void loadTrustData().then(data => { trustData = data; });
+
+/** What may be shown beside a live knee angle right now. The model can change during a session. */
+function liveKneeRange() {
+  const { exercise, tracking } = settings.get();
+  return kneeRange(trustData, { exerciseId: normalizeExerciseId(exercise.activeExercise), model: runner.activeModel, angleDimension: tracking.angleDimension, yawDeg: appState.lastView?.yawDeg });
+}
 // A/B switch for the inference input: ?input=direct feeds the <video> straight to the GPU
 // delegate (no 2D-canvas downscale); compare the E2E figure in the HUD against the default.
 {
@@ -570,6 +579,7 @@ function updateAutoFrame(bounds, now, video) {
 // UI Angle Row Cache
 const angleRows = new Map();
 const angleRowLabels = new Map();
+const kneeRangeNodes = [];
 for (const def of ANGLE_DEFINITIONS) {
   const row = document.createElement('div');
   row.className = 'angle-row';
@@ -580,6 +590,12 @@ for (const def of ANGLE_DEFINITIONS) {
   value.className = 'angle-value unavailable';
   value.textContent = '—';
   row.append(label, value);
+  if (isKnee(def.key)) {
+    const range = document.createElement('span');
+    range.className = 'knee-range';
+    row.append(range);
+    kneeRangeNodes.push({ key: def.key, node: range });
+  }
   nodes.angleList.append(row);
   angleRows.set(def.key, value);
   angleRowLabels.set(def.key, label);
@@ -796,7 +812,9 @@ function updateAngleDimUI(dimension = 'auto', view = null) {
 function renderTelemetry(angles, smoothedLandmarks = null, worldLandmarks = null, use3DSegments = true, width = 640, height = 480, {
   reliabilityLandmarks = smoothedLandmarks,
   view = appState.lastView,
+  range = null, // live only
 } = {}) {
+  for (const { key, node } of kneeRangeNodes) node.textContent = range && Number.isFinite(angles?.[key]) ? range.short : '';
   const reliability = angleReliability(angles, reliabilityLandmarks, view);
   for (const def of ANGLE_DEFINITIONS) {
     const valueEl = angleRows.get(def.key);
@@ -854,7 +872,7 @@ function renderTelemetry(angles, smoothedLandmarks = null, worldLandmarks = null
   }
 }
 
-function renderSymmetry(angles) {
+function renderSymmetry(angles, range = null) {
   const cfg = settings.get();
   if (!cfg.overlays.showSymmetryHUD) return;
 
@@ -873,7 +891,8 @@ function renderSymmetry(angles) {
 
     const lText = formatAngle(id, data.left);
     const rText = formatAngle(id, data.right);
-    valGroup.textContent = `L: ${lText} / R: ${rText}`;
+    const shown = range && isKnee(id) && (Number.isFinite(data.left) || Number.isFinite(data.right)) ? ` (${range.short})` : '';
+    valGroup.textContent = `L: ${lText} / R: ${rText}${shown}`;
 
     if (Number.isFinite(data.diffDeg)) {
       const diffSpan = document.createElement('span');
@@ -906,7 +925,7 @@ function renderDynamicTelemetry(items) {
     lbl.textContent = item.label;
     const val = document.createElement('span');
     val.className = 'dyn-val';
-    val.textContent = item.value;
+    val.textContent = item.label === 'KNEE' && /\d/.test(item.value) ? `${item.value} ${liveKneeRange().short}` : item.value;
     div.append(lbl, val);
     nodes.dynamicTelemetry.append(div);
   }
@@ -1092,6 +1111,7 @@ function frameLoop(callbackTime) {
       showSkeleton: cfg.overlays.showSkeleton,
       showJointMarkers: cfg.overlays.showJointMarkers,
       showDegreeLabels: cfg.overlays.showDegreeLabels && nodes.showAngles.checked,
+      kneeRange: liveKneeRange(),
       showAngleArcs: cfg.overlays.showAngleArcs && nodes.showArcs.checked,
       showMotionTrails: !continuityFrame.hasStale && cfg.overlays.showMotionTrails,
       showDirection: !continuityFrame.hasStale && cfg.overlays.showDirection,
@@ -1393,8 +1413,9 @@ function processFrame(video, callNow, metadata) {
       const freeArms = activeExerciseId === 'free' && !precision.validity?.swapped &&
         !precision.validity?.subjectLost && !precision.validity?.jumps?.length && !precision.validity?.limbChanges?.length;
       cameraZoom.showArms(freeArms ? rawResult.landmarks : null, angles, video.videoWidth, video.videoHeight, rejectedAngles);
-      renderTelemetry(angles, smoothedLandmarks, constrainedWorldLandmarks, use3DSegments, video.videoWidth, video.videoHeight);
-      renderSymmetry(angles);
+      const range = liveKneeRange();
+      renderTelemetry(angles, smoothedLandmarks, constrainedWorldLandmarks, use3DSegments, video.videoWidth, video.videoHeight, { range });
+      renderSymmetry(angles, range);
       safeUi(() => appState.portable.render(locks, activeExerciseId, precision.imageQuality));
       updateTrackingHUD(quality, framing, continuity.bodyLock(now));
       if (mode === 'auto') updateAngleDimUI('auto', view);
@@ -1408,7 +1429,7 @@ function processFrame(video, callNow, metadata) {
       dispatch.lost ? 'lost' : quality, dispatch.held, dispatch.rejected, angleFrame.kneeEstimates, summaryAngles, rejectedAngles);
     if (appState.uiDue) safeUi(() => guidedRom.update({
       live: true, starting: false, recording: recorder.isRecording, exerciseId: activeExerciseId,
-      angles, landmarks: rawResult.landmarks, view, usable: verdict.usable,
+      angles, landmarks: rawResult.landmarks, view, usable: verdict.usable, kneeRange: liveKneeRange(),
       held: dispatch.held, rejected: dispatch.rejected, framing, bodyLock: continuity.bodyLock(now),
       repCount: appState.exerciseState?.reps ?? 0,
       holdSeconds: appState.exerciseState?.currentHoldSec ?? 0,
@@ -1455,7 +1476,10 @@ function processFrame(video, callNow, metadata) {
       };
       if (quality !== 'lost' && anatomyDevPreview?.wantsJointLabels) {
         packet.measuredLabels = Object.freeze(Object.fromEntries(
-          ANGLE_DEFINITIONS.map(({ key }) => [key, formatAngle(key, appState.lastAngles[key])])));
+          ANGLE_DEFINITIONS.map(({ key }) => {
+            const reading = formatAngle(key, appState.lastAngles[key]);
+            return [key, isKnee(key) && /\d/.test(reading) ? `${reading} ${liveKneeRange().short}` : reading];
+          })));
       }
       anatomyBridge.offerBody(packet);
     }
@@ -1533,6 +1557,7 @@ function clearMetricsUI() {
     value.textContent = '—';
     value.classList.add('unavailable');
   }
+  for (const { node } of kneeRangeNodes) node.textContent = '';
   nodes.inferenceFps.textContent = '--';
   nodes.latencyDisplay.textContent = '--ms';
   updateTrackingHUD('waiting');
@@ -2199,7 +2224,7 @@ if (baselineBtn) {
       standingHipDeg: Math.round((hips.reduce((s, v) => s + v, 0) / hips.length) * 10) / 10,
     };
     settings.update({ exercise: { baseline } });
-    if (label) label.textContent = `Baseline saved: knee ${baseline.standingKneeDeg}°, hip ${baseline.standingHipDeg}°.`;
+    if (label) label.textContent = `Baseline saved: knee ${baseline.standingKneeDeg}° ±?, hip ${baseline.standingHipDeg}°.`;
     announce('Standing baseline saved.');
   });
 }

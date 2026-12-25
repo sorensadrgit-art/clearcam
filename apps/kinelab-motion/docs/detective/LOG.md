@@ -696,10 +696,24 @@ The same line, applied once to the live results on the OpenCap gate clips, which
 
 **What this does not show.** Whether a correction fitted on more people, per view, or against OpenCap's own definition would hold. Each would need new rules and data that had no part in the fit.
 
+### The live knee angle gets its range (2026-12-25)
+
+The owner chose "Show angle with range".
+
+**Correction.** The question put to the owner said that students saw no change because the app did not read the accuracy file. That was misleading: the app already showed live knee angles, without a range. The work was therefore to add the range, not the angle.
+
+- **Where:** the dial, the strip under the camera on phones, the best angle, the labels drawn on the body, the joint list, the exercise tile, the symmetry row and the anatomy joint label. Recovered, starting, saved baseline and two-phone angles are always marked `±?`, because they were not part of the test.
+- **When:** `±35°` for squats on the Full model with the Auto angle setting, turned at most 35° from side-on, otherwise `±?`. True side-on is included although this set had no such clip. Computers use Heavy by default, so most students on a computer will see `±?`.
+- **If the data file does not load,** the range is marked as unknown. The angle is never shown bare.
+- **Not tested with the clips:** the app's lighting help and joint checks (`maximum` mode), which run on top of the tested pipeline.
+- **Not covered:** saved sessions, replays, exports, and differences such as range of motion or change from baseline.
+- **Checked** in the full app with a made-up camera and pose at phone and computer width. Not checked on a real phone.
+- **An independent review** found five problems in the first version, all fixed: the number also appeared when facing the camera, the best angle could take over another model's range, two places had no marker, and "not tested" was wrong for sit-to-stands, which were measured but not judged.
+
 ### Waiting on the owner
 
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
-- Whether students see any of these numbers.
+- Whether to test the Heavy model, so that computers get a number too.
 - Whether the correction stays held. Recommended: yes.
 - The phone check, the screen choice, deploying `main`, and any deletions on the PC.
 
@@ -716,3 +730,4 @@ The same line, applied once to the live results on the OpenCap gate clips, which
 | Claude Code | See the commit | Task 2.7 score: the log entry above | Nothing yet |
 | Claude Code | See the commit | Task 2.9: `detective-trust-data.mjs` and its tests, `trust-data.json`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |
 | Claude Code | See the commit | Task 2.8 score: `check_correction.py` and its tests, the `held` status in `detective-trust-data.mjs`, `GATE-2.md`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |
+| Claude Code | See the commit | The range beside live knee angles: `src/ui/knee-range.mjs`, its use in the app, its tests, the log entry above | Nothing yet |

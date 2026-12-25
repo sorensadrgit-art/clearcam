@@ -207,6 +207,9 @@ a { color: inherit; text-decoration: none; }
 .angle-label { font-size: 10px; color: #aab7c9; font-weight: 740; letter-spacing: .05em; }
 .angle-value { font: 650 17px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: #e5f7f1; }
 .angle-value.unavailable { color: #526075; }
+.angle-row .angle-value { margin-left: auto; }
+.angle-row .knee-range { font: 650 12px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; color: #f4c06a; }
+.angle-row .knee-range:empty { display: none; }
 
 /* Exercise Insight Box */
 .insight { background: linear-gradient(150deg, #172b32, #142131 76%); border: 1px solid #2b4b51; border-radius: 13px; margin-top: 20px; padding: 15px; }
@@ -621,7 +624,9 @@ summary:focus-visible { outline: 2px solid #88f5df; outline-offset: 3px; border-
 .guided-reading { position: absolute; top: 30%; left: 15%; width: 70%; display: flex; flex-direction: column; align-items: center; }
 .reading-label { font-size: 9px; letter-spacing: .18em; color: #b3c8d8; }
 .guided-reading strong { font-size: clamp(52px, 5vw, 68px); line-height: 1.18; letter-spacing: -.06em; font-weight: 600; font-variant-numeric: tabular-nums; color: #effff9; }
-.guided-reading > span:last-child { font-size: 11px; color: #a7bbcb; }
+.guided-reading > span:not(.reading-label) { font-size: 11px; color: #a7bbcb; }
+.guided-reading > span.knee-range { min-height: 1.4em; font-size: 13px; color: #f4c06a; font-variant-numeric: tabular-nums; }
+.camera-angle-strip .knee-range { font-size: 13px; color: #f4c06a; font-variant-numeric: tabular-nums; }
 .guided-gauge > p { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; text-align: center; font-size: 11px; color: #c1d6dc; line-height: 1.4; }
 .guided-target-row { margin-top: 18px; padding: 12px; border: 1px solid #3f4b45; border-radius: 10px; background: #222b28; }
 .guided-target-row[hidden] { display: none; }

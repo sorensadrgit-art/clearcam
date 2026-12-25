@@ -37,7 +37,9 @@ A negative bias reads the knee as more bent than the lab does.
 3. Do not use the correction.
 4. Keep every other number hidden: 45° views, sit-to-stands, RTMPose and PBL's demo settings.
 
-`src/detective/knowledge/trust-data.json` holds these rules and all 36 rows. Nothing in the app reads it, so no student sees a change until the owner says so.
+`src/detective/knowledge/trust-data.json` holds these rules and all 36 rows. Since 2026-12-25 the app reads the live squat range from it, by the owner's decision (see below).
+
+**Correction to this report.** An earlier version said that no student would see a change until the owner decided. That left out that the app was already showing live knee angles, without any range.
 
 ## What was not tested
 
@@ -61,9 +63,17 @@ It passed the rule that was fixed in advance, which only looks at the first row 
 
 The correction is therefore marked `held` in `trust-data.json`, without the line, so nothing can apply it by accident. That status was added after the result was known, and the owner can undo it.
 
+## What students see
+
+The owner decided on 2026-12-25 that students see the live knee angle, always with its range.
+
+- **Squats on the Full model with the Auto angle setting, seen from nearly side-on:** `±35°`, the worst range of the 70° views, with a sentence saying where it comes from.
+- **Everything else:** `±?` or "Range unknown". This includes every other movement, turning more than 35° away from side-on, and the Heavy model, which is the default on computers. Phones use Full by default.
+- PC-check, RTMPose and correction numbers stay hidden.
+- Saved sessions, replays and exports do not show a range yet.
+
 ## Open for the owner
 
-- Whether any of these numbers are shown to students, and how.
 - Whether the correction stays held.
 - Whether PBL also runs on the other 108 clips. It would not change this gate.
 - The phone check, the screen choice, and deploying `main`.

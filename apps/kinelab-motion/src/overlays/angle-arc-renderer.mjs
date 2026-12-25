@@ -4,6 +4,7 @@ import { upperArmTilt } from '../tracking/camera-zoom.mjs';
  */
 
 import { formatAngle } from '../biomechanics/angle-convention.mjs';
+import { isKnee } from '../ui/knee-range.mjs';
 import { ANGLE_DEFINITIONS, reliable } from '../biomechanics/angle-calculations.mjs';
 
 // A held skeleton point is display-only. Check the entire triplet for each reading.
@@ -87,6 +88,7 @@ export class AngleArcRenderer {
     highContrast = false,
     scale = 1.0,
     minVisibility = 0.55,
+    kneeRange = null, // live view only: the range that belongs beside a knee angle
   } = {}) {
     if (!landmarks || !angles) return;
 
@@ -104,7 +106,8 @@ export class AngleArcRenderer {
 
       const pJoint = landmarks[def.joint];
       const pj = project(pJoint);
-      const text = tilt === null ? formatAngle(def.key, angle) : 'Tilt '+tilt+'°';
+      const range = kneeRange && isKnee(def.key) ? ` ${kneeRange.short}` : '';
+      const text = tilt === null ? formatAngle(def.key, angle) + range : 'Tilt '+tilt+'°';
       const textMetrics = ctx.measureText(text);
       const padX = 6 * scale;
       const padY = 4 * scale;

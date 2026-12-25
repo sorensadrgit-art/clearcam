@@ -329,41 +329,89 @@ class GuidedRomBrowser(unittest.TestCase):
     def test_full_app_with_synthetic_stream_and_stub_estimator(self):
         self.run_synthetic_session(polling=False)
 
+    def install_synthetic_camera(self, page):
+        # Both estimators must stay local in this synthetic camera fixture.
+        page.route('**/src/tracking/recovery-worker.mjs', lambda route: route.fulfill(
+            content_type='application/javascript',
+            body='self.onmessage=({data})=>{data.frame?.close();self.postMessage(data.init?{ready:true}:{points:null});};'))
+        expect(page.locator('#analysis-mode')).to_have_value('free')
+        page.locator('#analysis-mode').select_option('squat')
+        page.evaluate('''async () => {
+          const { MediaPipeRunner } = await import('./src/tracking/mediapipe-runner.mjs');
+          const { generateSquatSequence } = await import('./bench/synthetic-pose.mjs');
+          const sample = generateSquatSequence({reps:1,seed:3}).frames[81];
+          window.syntheticPoseMode = 'valid';
+          window.syntheticPoseCalls = 0;
+          MediaPipeRunner.prototype.initialize = async function(model) {
+            this.activeModel = model; this.activeDelegate = 'CPU'; this.isInitializing = false;
+            this.landmarker = {close(){}};
+            return {success:true,model,delegate:'CPU'};
+          };
+          MediaPipeRunner.prototype.detectForVideo = function() {
+            syntheticPoseCalls++;
+            const hide = (p,i) => ({...p,
+              visibility: syntheticPoseMode === 'occluded' && [23,24,25,26,27,28].includes(i) ? 0 : p.visibility,
+              presence: syntheticPoseMode === 'occluded' && [23,24,25,26,27,28].includes(i) ? 0 : p.presence});
+            return {landmarks:sample.landmarks.map(hide),worldLandmarks:sample.worldLandmarks.map(hide)};
+          };
+          const canvas = document.createElement('canvas'); canvas.width=1280; canvas.height=720;
+          const ctx=canvas.getContext('2d'); let tick=0;
+          const draw=()=>{for(let x=0;x<1280;x+=32){ctx.fillStyle=(x/32)%2?'#bebebe':'#3c3c3c';ctx.fillRect(x,0,32,720);}
+            ctx.fillStyle=++tick%2?'#808080':'#909090';ctx.fillRect(0,0,3,3);};
+          draw(); window.syntheticDrawTimer=setInterval(draw,33);
+          window.syntheticCamera=canvas; window.syntheticStream=canvas.captureStream(30);
+          navigator.mediaDevices.getUserMedia=async()=>syntheticStream;
+        }''')
+
+    def test_live_knee_angle_always_has_its_range(self):
+        """The range was tested for squats on the Full model only. Everything else must say so."""
+        for model, exercise, short, long in (
+            ('full', 'squat', '\u00b135\u00b0', '\u00b135\u00b0'),
+            ('heavy', 'squat', '\u00b1?', 'Range unknown'),
+            ('full', 'free', '\u00b1?', 'Range unknown'),
+        ):
+            for width, height in ((390, 844), (1440, 900)):
+                with self.subTest(model=model, exercise=exercise, width=width), self.open_app(width, height) as page:
+                    self.install_synthetic_camera(page)
+                    page.evaluate("""() => {
+                      window.canvasLabels = [];
+                      const fillText = CanvasRenderingContext2D.prototype.fillText;
+                      CanvasRenderingContext2D.prototype.fillText = function(text, ...rest) {
+                        if (this.canvas.id === 'pose-canvas') canvasLabels.push(String(text));
+                        return fillText.call(this, text, ...rest);
+                      };
+                    }""")
+                    page.locator('#analysis-mode').select_option(exercise)
+                    page.locator('.advanced-controls').evaluate('el => { el.open = true; }')
+                    page.locator('#model-choice').select_option(model)
+                    page.get_by_role('button', name='Start ROM session').click()
+                    expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=10000)
+                    expect(page.locator('#guided-range')).to_have_text(long)
+                    expect(page.locator('#guided-camera-range')).to_have_text(long)
+                    expect(page.locator('#guided-best-label')).to_have_text(f'Best observed angle ({short})')
+                    expect(page.locator('#guided-range-note')).to_be_visible()
+                    page.locator('.advanced-telemetry').evaluate('el => { el.open = true; }')
+                    rows = page.locator('#angle-list .angle-row')
+                    knees = rows.filter(has_text='KNEE').filter(has_text='\u00b0')
+                    self.assertGreater(knees.count(), 0)
+                    for text in knees.all_inner_texts():
+                        self.assertIn(short, text)
+                    for text in rows.filter(has_not_text='KNEE').all_inner_texts():
+                        self.assertNotIn('\u00b1', text)
+                    page.wait_for_function("short => canvasLabels.some(text => text.endsWith('\u00b0 ' + short))", arg=short)
+                    self.assertFalse(page.evaluate('document.documentElement.scrollWidth > innerWidth'))
+                    shots = os.environ.get('KINELAB_SHOTS')
+                    if shots:
+                        page.screenshot(path=f'{shots}/{model}-{exercise}-{width}.png', full_page=True)
+                    page.locator('#stop-button').click()
+                    for selector in ('#guided-range', '#guided-camera-range', '#angle-list .knee-range'):
+                        for node in page.locator(selector).all():
+                            expect(node).to_have_text('')
+
     def run_synthetic_session(self, polling):
         """Exercises app wiring, not the MediaPipe model or physical-camera accuracy."""
         with self.open_app(1440, 900) as page:
-            # Both estimators must stay local in this synthetic camera fixture.
-            page.route('**/src/tracking/recovery-worker.mjs', lambda route: route.fulfill(
-                content_type='application/javascript',
-                body='self.onmessage=({data})=>{data.frame?.close();self.postMessage(data.init?{ready:true}:{points:null});};'))
-            expect(page.locator('#analysis-mode')).to_have_value('free')
-            page.locator('#analysis-mode').select_option('squat')
-            page.evaluate('''async () => {
-              const { MediaPipeRunner } = await import('./src/tracking/mediapipe-runner.mjs');
-              const { generateSquatSequence } = await import('./bench/synthetic-pose.mjs');
-              const sample = generateSquatSequence({reps:1,seed:3}).frames[81];
-              window.syntheticPoseMode = 'valid';
-              window.syntheticPoseCalls = 0;
-              MediaPipeRunner.prototype.initialize = async function(model) {
-                this.activeModel = model; this.activeDelegate = 'CPU'; this.isInitializing = false;
-                this.landmarker = {close(){}};
-                return {success:true,model,delegate:'CPU'};
-              };
-              MediaPipeRunner.prototype.detectForVideo = function() {
-                syntheticPoseCalls++;
-                const hide = (p,i) => ({...p,
-                  visibility: syntheticPoseMode === 'occluded' && [23,24,25,26,27,28].includes(i) ? 0 : p.visibility,
-                  presence: syntheticPoseMode === 'occluded' && [23,24,25,26,27,28].includes(i) ? 0 : p.presence});
-                return {landmarks:sample.landmarks.map(hide),worldLandmarks:sample.worldLandmarks.map(hide)};
-              };
-              const canvas = document.createElement('canvas'); canvas.width=1280; canvas.height=720;
-              const ctx=canvas.getContext('2d'); let tick=0;
-              const draw=()=>{for(let x=0;x<1280;x+=32){ctx.fillStyle=(x/32)%2?'#bebebe':'#3c3c3c';ctx.fillRect(x,0,32,720);}
-                ctx.fillStyle=++tick%2?'#808080':'#909090';ctx.fillRect(0,0,3,3);};
-              draw(); window.syntheticDrawTimer=setInterval(draw,33);
-              window.syntheticCamera=canvas; window.syntheticStream=canvas.captureStream(30);
-              navigator.mediaDevices.getUserMedia=async()=>syntheticStream;
-            }''')
+            self.install_synthetic_camera(page)
             if polling:
                 page.evaluate('''async () => {
                   const video = document.querySelector('#camera-video');
