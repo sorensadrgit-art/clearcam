@@ -1,6 +1,14 @@
 # ClearCam / KineLab Motion — Hermes handoff
 
-> **Current state (2026-12-13) — read this first.** `main` is `5fa6a8b7` (PRs #84–#91 merged; post-merge CI and
+> **Current state (2026-12-25) — read this first.** `main` was `fe800c4` (PR #148) when this was written, with no pull
+> request open. Render `cam-tracker` serves `8a6fba8` (PR #147) since 19:04:49Z, after the owner's explicit go.
+> Auto-Deploy is off. The rollback target is `bf8dda8`, not rehearsed ([record](DEPLOYMENT_LEDGER.md#render-deployment-of-8a6fba8-2026-12-25)).
+> Cloudflare is unchanged: Anatomy `5043898d`, Motion recovery `09b452f0`. T36 stays on **HOLD**; the Render
+> deployment is not T36 acceptance. Waiting on the owner: [T36 checklist](owner-packet/T36_REMAINING_HUMAN_CHECKS.md)
+> and [movement detective](../../apps/kinelab-motion/docs/detective/GATE-2.md#open-for-the-owner). Everything below
+> this paragraph is older; where it conflicts, this paragraph wins.
+>
+> **Checkpoint 2026-12-13, superseded.** `main` is `5fa6a8b7` (PRs #84–#91 merged; post-merge CI and
 > SonarCloud pass at that checkpoint). Artifact `81f78cce…` was qualified on staging `ae2afb9e`. The local candidate
 > on `docs/kinelab-product-finalization` (code `fde712f0`, artifact `14356011…`) addresses PR #93 review findings.
 > Candidate regression and re-review are tracked in the receipt; formal qualification is separate. It has not been deployed. At the checkpoint: Anatomy `5043898d`, Motion recovery `09b452f0` (Cloudflare, unchanged); Render

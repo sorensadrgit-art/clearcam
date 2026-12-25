@@ -73,7 +73,7 @@ This table distinguishes **implemented code** from features that are merely conc
 | 33-point body pose | **Implemented** | Uses Google's Pose Landmarker; visual overlay uses a subset of connections/points |
 | Skeleton, joints, labels and arcs | **Implemented** | Real-time canvas graphics over the live preview |
 | Motion trails / direction arrows | **Implemented** | Optional overlays for wrist/ankle movement |
-| Eight joint-angle values | **Implemented** | Left/right knees, hips, elbows, shoulders. **Auto** (default) uses precise 2D image angles side-on and 3D world angles when the body turns oblique; **3D** and **2D** can be forced. The more visible leg is used instead of averaging both. |
+| Eight joint-angle values | **Implemented** | Left/right knees, hips, elbows, shoulders. **Auto** (default) uses precise 2D image angles side-on and 3D world angles when the body turns oblique; **3D** and **2D** can be forced. The more visible leg is used instead of averaging both. Live knee angles always carry a range: `±35°` for squats on the Full model with the Auto angle setting, within 35° of side-on, otherwise `±?` or "Range unknown" ([test report](docs/detective/GATE-2.md)). |
 | Segment biomechanics & alignment | **Implemented** | Shank (tibial) angle and Trunk (spine) inclination relative to vertical gravity; parallel alignment evaluation |
 | Kinematic bone-length invariance filter | **Implemented** | Physics-informed constraint model that eliminates 3D depth jitter and limb elasticity along direction rays |
 | Decoupled 60/120 FPS pose interpolation | **Implemented** | Native display rate LERP follower decoupling 30 FPS inference from canvas rendering for liquid smooth motion. **Predictive overlay** (default on) extrapolates the drawn skeleton up to 40 ms; display only |
@@ -637,7 +637,7 @@ The repository presently references fixed SDK/model URLs, **but this README does
 
 ### Automated tests present in source
 
-The KineLab module contains **27 Node test files and 193 automated test definitions**, all passing with 100% green coverage on Node.js 20+ with zero npm dependencies.
+The KineLab module contains **146 Node test files** (counted 2026-12-25) with zero npm dependencies. CI runs them on Node.js 24 and 26.
 
 The test files exercise categories including 3D metric vector geometry, bone-length invariance filtering, 60/120 FPS pose interpolation, depth target audio cues & voice coach, exercise state machines, settings validation, DOM element contracts, sessions, extension behavior, movement challenges, and synthetic measurement scenarios.
 
@@ -698,7 +698,7 @@ These are **directions for future development**, not claims about the current ap
 | Better analysis | Phase-aligned session comparisons, velocity, tempo, per-rep curves and report generation | Basic current angles, time curves, and comparisons |
 | Optional video capture | Explicit local raw-video recording linked to pose timestamps | Not implemented |
 | Optional offline bundle | Package model/WASM so the app works after installation without third-party asset fetches | Not bundled today |
-| RTMPose comparison | Benchmark a second estimator on the same consented clips | No live RTMPose selection in current UI |
+| RTMPose comparison | Benchmark a second estimator on the same consented clips | Compared on lab clips on 2026-12-25 with a 2D angle: 15.9° off, a fail ([report](docs/detective/GATE-2.md)). No live RTMPose selection in current UI |
 | Multi-purpose mode plugins | Different visual experiences sharing one tracking engine | Initial modular exercise registry exists |
 
 **Multi-camera capture remains deliberately excluded** from the current plan. Add it only if the project goal changes and its extra complexity is justified.
