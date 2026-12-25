@@ -68,7 +68,8 @@ The correction is therefore marked `held` in `trust-data.json`, without the line
 The owner decided on 2026-12-25 that students see the live knee angle, always with its range.
 
 - **Squats on the Full model with the Auto angle setting, seen from nearly side-on:** `±35°`, the worst range of the 70° views, with a sentence saying where it comes from.
-- **Everything else:** `±?` or "Range unknown". This includes every other movement, turning more than 35° away from side-on, and the Heavy model, which is the default on computers. Phones use Full by default.
+- **Everything else:** `±?` or "Range unknown". This includes every other movement, turning more than 35° away from side-on, and the Heavy model.
+- **With default settings no device shows `±35°` at the start.** Phones and computers both start on Heavy, because the default precision mode asks for it. `±35°` appears when Full is chosen, or when a slow device steps down to Full. An earlier version of this page said that phones use Full by default. That was wrong.
 - PC-check, RTMPose and correction numbers stay hidden.
 - Saved sessions, replays and exports do not show a range yet.
 
@@ -76,6 +77,9 @@ The owner decided on 2026-12-25 that students see the live knee angle, always wi
 
 - Whether the correction stays held.
 - Whether PBL also runs on the other 108 clips. It would not change this gate.
-- The phone check, the screen choice, and deploying `main`.
+- The Heavy-model test.
+- The phone check, the screen choice, and any deletions on the PC.
+
+Deploying `main` is no longer open: `8a6fba8` is live on `cam-tracker.onrender.com` since 2026-12-25, after the owner's explicit go ([record](../../../../docs/engineering/DEPLOYMENT_LEDGER.md#render-deployment-of-8a6fba8-2026-12-25)).
 
 Methods, every row and every check are in `LOG.md` (tasks 2.5 to 2.9). The rules and their changes are in `PROTOCOL.md`.

@@ -2,6 +2,8 @@
 
 Decision: KineLab Motion and Anatomy are one product, one app runtime (`apps/kinelab-motion/`), and one canonical preview project. Anatomy, movement tracking, Study, recording, and biomechanics are modules of that same app; no duplicate camera, state, recording store, or backend is introduced.
 
+*2026-12-25: the deployment IDs below are from 2026-12-11. The canonical preview now serves `5043898d-3096-4c23-9963-da2ed846ae03` ([record](DEPLOYMENT_LEDGER.md#production-promotion-of-07eccea9-2026-12-12)).*
+
 | Role | URL / target |
 |---|---|
 | Current canonical unified preview | https://kinelab-anatomy-preview.pages.dev |

@@ -42,6 +42,12 @@
         <input id="clip-duration" type="number" min="0.1" step="0.1" value="10">
         <label for="sample-fps">Sample FPS (frames per second of clip time)</label>
         <input id="sample-fps" type="number" min="1" max="60" step="1" value="30">
+        <label for="model-select">Pose model (the export says which one really ran)</label>
+        <select id="model-select">
+          <option value="full" selected>Full</option>
+          <option value="heavy">Heavy</option>
+          <option value="lite">Lite</option>
+        </select>
         <label for="reverse-order"><input id="reverse-order" type="checkbox"> Run Direct pass first (reverse order)</label>
       </fieldset>
 

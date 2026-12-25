@@ -1,6 +1,10 @@
-"""Checks for the parts of live_clip_run.py that need no browser.  python tools/kinelab-pc-check/test_live_clip_run.py"""
+"""Checks for live_clip_run.py.  python tools/kinelab-pc-check/test_live_clip_run.py
+The last class drives the real page with a made-up tracker, and is skipped without Playwright. No real model is loaded."""
+import contextlib
 import hashlib
+import io
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -46,6 +50,87 @@ class SavedFiles(unittest.TestCase):
         (self.dir / lab.MANIFEST).write_text(json.dumps({'format': 'other/9', 'files': []}))
         with self.assertRaisesRegex(SystemExit, 'format'):
             lab.load_saved(self.dir)
+
+
+def export(*models, delegate='GPU'):
+    return {'runtime': {'model': models[0], 'delegate': delegate}, 'passes': [{'model': m, 'delegate': delegate} for m in models]}
+
+
+class ModelUsed(unittest.TestCase):
+    def test_the_model_asked_for_in_every_pass_is_fine(self):
+        self.assertEqual(lab.run_problems(export('heavy', 'heavy'), 'heavy', 'GPU'), [])
+
+    def test_a_fallback_to_a_smaller_model_is_named(self):
+        for used in (export('full', 'full'), export('heavy', 'lite')):
+            self.assertRegex(' '.join(lab.run_problems(used, 'heavy')), 'asked for heavy')
+
+    def test_the_processor_only_matters_when_one_is_asked_for(self):
+        self.assertEqual(lab.run_problems(export('full', 'full', delegate='CPU'), 'full'), [])
+        self.assertRegex(' '.join(lab.run_problems(export('heavy', 'heavy', delegate='CPU'), 'heavy', 'GPU')), 'asked for GPU')
+
+
+class NoOverwriting(unittest.TestCase):
+    def test_a_result_that_exists_is_never_replaced(self):
+        folder = Path(tempfile.mkdtemp())
+        clip, out = folder / 'clip.mp4', folder / 'out.json'
+        clip.write_bytes(b'clip')
+        out.write_text('{"earlier": true}')
+        with self.assertRaisesRegex(SystemExit, 'already'):
+            lab.main(['run', str(folder), str(clip), str(out)])
+        self.assertEqual(out.read_text(), '{"earlier": true}')
+
+
+try:
+    import playwright  # noqa: F401
+except ImportError:
+    playwright = None
+
+# Stands in for the tracker library. The "model" is text; one that says "broken" cannot be loaded, on any processor.
+LIBRARY = """
+export const FilesetResolver = { forVisionTasks: async () => ({}) };
+export const PoseLandmarker = { createFromOptions: async (files, options) => {
+  if (new TextDecoder().decode(options.baseOptions.modelAssetBuffer).includes('broken')) throw new Error('cannot load');
+  return { detectForVideo: () => ({ landmarks: [], worldLandmarks: [] }), close() {} };
+} };
+"""
+
+
+@unittest.skipUnless(playwright, 'needs Playwright and its Chromium')
+class InTheBrowser(unittest.TestCase):
+    CLIP = Path(__file__).resolve().parents[2] / 'test' / 'videos' / 'MOT16-03.mp4'
+
+    def run_clip(self, heavy, *options):
+        source = (lab.APP / 'src' / 'tracking' / 'mediapipe-runner.mjs').read_text(encoding='utf-8')
+        version = re.search(r"SDK_VERSION = '([^']+)'", source)[1]
+        bodies = {f'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@{version}/+esm': LIBRARY}
+        for url in re.findall(r"'(https://storage[^']+\.task)'", source):
+            bodies[url] = heavy if 'heavy' in url else 'works: ' + url
+        folder = Path(tempfile.mkdtemp())
+        files = []
+        for i, (url, body) in enumerate(bodies.items()):
+            (folder / str(i)).write_bytes(body.encode())
+            files.append({'url': url, 'file': str(i), 'sha256': lab.sha256(body.encode()), 'contentType': 'text/javascript' if i == 0 else 'application/octet-stream'})
+        (folder / lab.MANIFEST).write_text(json.dumps({'format': lab.FORMAT, 'files': files}))
+        self.out = folder / 'out.json'
+        with contextlib.redirect_stdout(io.StringIO()):
+            lab.main(['run', str(folder), str(self.CLIP), str(self.out), '--seconds', '0.2', *options])
+        return json.loads(self.out.read_text())
+
+    def test_heavy_reaches_the_tracker_and_the_result_says_what_made_it(self):
+        result = self.run_clip('works', '--model', 'heavy', '--delegate', 'GPU')
+        self.assertEqual([result['runtime']['model'], *(p['model'] for p in result['passes'])], ['heavy'] * 3)
+        self.assertEqual(result['lab']['modelSha256'], [lab.sha256(b'works')])
+        self.assertEqual(result['lab']['clipSha256'], lab.sha256(self.CLIP.read_bytes()))
+        self.assertEqual((result['lab']['requestedModel'], result['lab']['exercise']), ('heavy', 'squat'))
+        self.assertRegex(result['lab']['codeSha256'], '^[0-9a-f]{64}$')
+
+    def test_full_is_still_what_runs_when_no_model_is_named(self):
+        self.assertEqual(self.run_clip('works')['runtime']['model'], 'full')
+
+    def test_a_fallback_from_heavy_to_full_stops_the_run_and_saves_nothing(self):
+        with self.assertRaisesRegex(SystemExit, 'asked for heavy'):
+            self.run_clip('broken', '--model', 'heavy')
+        self.assertFalse(self.out.exists())
 
 
 if __name__ == '__main__':

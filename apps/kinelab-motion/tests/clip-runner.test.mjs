@@ -6,6 +6,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { runTrial, CLOCK_LABEL } from '../bench/clip-runner.mjs';
 
 // What the fake initialize() actually reports (a fallback below the preferred model).
@@ -214,4 +215,20 @@ test('timing is marked uncontrolled with warmup-excluded summaries and raw frame
   }
   assert.equal(exportData.durations.summary.warmupExcluded, 6);
   assert.equal(exportData.durations.summary.sampleCount, 6);
+});
+
+test('the bench asks for the Full model unless another is chosen', async () => {
+  const asked = [];
+  const makeRunner = (model) => {
+    asked.push(model);
+    return makeFakeRunner(ACTUAL);
+  };
+  await runTrial(trialOptions(fakeVideo(), null, { makeRunner }));
+  await runTrial(trialOptions(fakeVideo(), null, { makeRunner, model: 'heavy' }));
+  assert.deepEqual(asked, ['full', 'heavy']);
+
+  const page = readFileSync(new URL('../bench/clip-runner.html', import.meta.url), 'utf8');
+  const select = /<select id="model-select">([\s\S]*?)<\/select>/.exec(page)[1];
+  assert.deepEqual([...select.matchAll(/<option value="(\w+)"( selected)?>/g)].map((m) => [m[1], Boolean(m[2])]),
+    [['full', true], ['heavy', false], ['lite', false]]);
 });

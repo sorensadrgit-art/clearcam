@@ -1,26 +1,46 @@
 // Tasks 2.6 and 2.7: checks the 36 gate files of one tracker on the PC (PBL or RTMPose), then scores them against the lab reference (gate 2, PC-check half).
-// Needs the manifests from make-manifests.py. Writes manifest-pbl-*.json and result-pbl-*.json (or -pbl-paper-, -rtmpose-) beside them.
-// Usage: node tools/kinelab-pc-check/score-pbl.mjs [DATA_DIR] [demo|paper|rtmpose]      Stops without a score if a file is missing or was not made as the protocol says.
+// "heavy" does the same for the live engine with the Heavy model (run-live-heavy.sh), read against the live limit.
+// Needs the manifests from make-manifests.py. Writes manifest-pbl-*.json and result-pbl-*.json (or -pbl-paper-, -rtmpose-, -live-heavy-) beside them.
+// Usage: node tools/kinelab-pc-check/score-pbl.mjs [DATA_DIR] [demo|paper|rtmpose|heavy]      Stops without a score if a file is missing or was not made as the protocol says.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { runDetectiveValidation } from '../../apps/kinelab-motion/bench/detective-validate.mjs';
+import { gateOf } from '../../apps/kinelab-motion/bench/detective-trust-data.mjs';
 
 const DATA = process.argv[2] ?? 'C:/kinelab-data', RUNS = `${DATA}/opencap-runs`;
 const RECIPES = {
   demo: { label: 'PBL demo settings', commit: '118de08', folder: 'pbl-demo', prefix: 'pbl', settings: { iterations: 10000, confidence: 'ones', tilt: false, lens: 'galaxy-s20' } },
   paper: { label: 'PBL paper settings', commit: '118de08', folder: 'pbl-paper', prefix: 'pbl-paper', settings: { iterations: 25000, confidence: 'std-of-10-views', tilt: true, lens: 'iPhone13,3' } },
   rtmpose: { label: 'RTMPose', commit: 'rtmlib 0.0.16', folder: 'rtmpose', prefix: 'rtmpose', settings: { mode: 'performance', person: 'largest-box', angle: '2d', scoreThreshold: null } },
+  // The model file's checksum is the one in PROTOCOL.md.
+  heavy: { label: 'MediaPipe Heavy, live', live: true, model: 'heavy', modelSha256: '64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b', folder: 'live-heavy', prefix: 'live-heavy' },
 };
 const recipe = process.argv[3] ?? 'demo', R = RECIPES[recipe];
-if (!R) { console.log(`Unknown recipe ${recipe}: use demo, paper or rtmpose.`); process.exit(1); }
+if (!R) { console.log(`Unknown recipe ${recipe}: use demo, paper, rtmpose or heavy.`); process.exit(1); }
 const tools = new Set();
 const sums = new Map(readFileSync(`${DATA}/opencap-prepared/SHA256SUMS.txt`, 'utf8').trim().split(/\r?\n/).map(l => { const [h, f] = l.split(/\s+\*?/); return [f, h]; }));
+/** What is wrong with a live_clip_run.py result: another model, clip, code version or way of running than PROTOCOL.md fixes. */
+function liveProblems(d, name) {
+  const bad = [], ran = [d.runtime, ...(d.passes ?? [])], lab = d.lab ?? {}, all = k => ran.map(r => r?.[k]).join(', ');
+  if (d.format !== 'kinelab-motion.paired-clip-bench/1') bad.push(`format ${d.format}`);
+  if (ran.length !== 3 || ran.some(r => r?.model !== R.model)) bad.push(`model ${all('model')}`);
+  if (lab.modelSha256?.length !== 1 || lab.modelSha256[0] !== R.modelSha256) bad.push(`model file ${lab.modelSha256}`);
+  if (ran.some(r => r?.delegate !== 'GPU')) bad.push(`delegate ${all('delegate')}`);
+  if (d.passes?.[0]?.preset !== 'adaptive') bad.push(`first pass ${d.passes?.[0]?.preset}`);
+  if (!lab.clipSha256 || lab.clipSha256 !== sums.get(`${name}.mp4`)) bad.push('clip checksum does not match SHA256SUMS.txt');
+  if (lab.exercise !== 'squat') bad.push(`exercise ${lab.exercise}`);
+  if (d.schedule?.sampleFps !== 30) bad.push(`fps ${d.schedule?.sampleFps}`);
+  if (!(d.source?.durationSec - d.schedule?.durationSec < 0.2)) bad.push(`ran ${d.schedule?.durationSec} of ${d.source?.durationSec} s`);
+  if (lab.codeSha256) tools.add(lab.codeSha256); else bad.push('no code checksum');
+  return bad;
+}
 const problems = [], warnings = []; let ok = 0;
 for (let i = 1; i <= 9; i++) for (const t of ['squats1', 'squatsAsym1']) for (const c of ['Cam0', 'Cam4']) {
   const name = `P0${i}/${t}_${c}`, file = `${RUNS}/${R.folder}/${name}.json`;
   if (!existsSync(file)) { problems.push(`${name}: missing`); continue; }
   try {
-    const d = JSON.parse(readFileSync(file, 'utf8')), s = d.settings, bad = [];
+    const d = JSON.parse(readFileSync(file, 'utf8')), s = d.settings, bad = R.live ? liveProblems(d, name) : [];
+    if (R.live) { if (bad.length) problems.push(`${name}: ${bad.join('; ')}`); else ok++; continue; }
     if (d.format !== 'kinelab-detective.pc-check/1') bad.push(`format ${d.format}`);
     if (!d.engineCommit?.startsWith(R.commit)) bad.push(`engine version ${d.engineCommit}`);
     if (!s || Object.entries(R.settings).some(([k, v]) => s[k] !== v)) bad.push(`settings ${JSON.stringify(s)}`);
@@ -40,7 +60,7 @@ if (problems.length) { console.log('Not scored: fix the files above first.'); pr
 const f = (v, n = 1) => (v === null || v === undefined ? '-' : v.toFixed(n)), gate = [];
 for (const set of ['squat-both', 'squats1', 'squatsAsym1']) for (const cam of ['Cam0', 'Cam4']) {
   const m = JSON.parse(readFileSync(`${RUNS}/manifest-${set}-${cam}.json`, 'utf8').replaceAll('live-full/', `${R.folder}/`));
-  m.source = 'offline';
+  m.source = R.live ? 'live' : 'offline';
   writeFileSync(`${RUNS}/manifest-${R.prefix}-${set}-${cam}.json`, JSON.stringify(m, null, 1));
   const out = runDetectiveValidation(m, p => readFileSync(resolve(RUNS, p), 'utf8'));
   writeFileSync(`${RUNS}/result-${R.prefix}-${set}-${cam}.json`, JSON.stringify(out, null, 2));
@@ -55,3 +75,7 @@ for (const set of ['squat-both', 'squats1', 'squatsAsym1']) for (const cam of ['
 }
 if (gate.some(g => g.mae === null)) console.log('GATE: a row has no value, not decided');
 else { const w = gate.sort((a, b) => b.mae - a.mae)[0]; console.log(`GATE (${R.label}) worst ${w.where}: MAE ${f(w.mae, 2)}, range +-${f(w.range)}, ${w.people} people`); }
+if (R.live) {
+  const verdict = gateOf({ kind: 'live', movement: 'squat', viewDeg: 70, rows: gate.map(g => ({ maeDeg: g.mae, rangeDeg: g.range })) });
+  console.log(`HEAVY GATE: ${verdict} (limit: every error under 10). Widest range of the four rows, the one the app would need: +-${gate.some(g => g.range === null) ? '-' : f(Math.max(...gate.map(g => g.range)))}`);
+}

@@ -232,3 +232,35 @@ Written after the result was known, so it is not a rule fixed in advance. It can
 - **Where it applies:** squats, Full model, Auto angle setting, and a body turned at most 35° from side-on by the app's own estimate. The accepted cameras stood about 20° to 32° from side-on; the next pair, at about 47° or more, was not accepted. A true side view (0°) was not tested on this set and is included as a judgement, because the app asks for it and it is the view the 2D angle is made for. Anything else is marked as unknown. No number is borrowed from another movement, view or model.
 - **What it stands for:** the deepest bend of a squat, averaged per person. The app shows it beside the angle at every moment of the squat, which is more than was tested. The sentence under the dial says so.
 - This replaces "Not connected" in the entry on `trust-data.json`.
+
+### 2026-12-25, before any Heavy angle: how the Heavy model would be run and judged
+
+**Not blind.** Written after every other score was known, including the Full model's on these same 36 clips (9.4°, ±35.4°, worst row `Cam4` left knee). No angle from the Heavy model on these clips had been computed. **Not approved:** the owner has not yet decided whether to run it. This entry only fixes the rules in case they do.
+
+**Why.** Phones and computers both start on Heavy with the default settings, and the app shows "Range unknown" there because only Full was scored. (The table of trackers above calls Full the phone default. That holds only in the Adaptive and Low Light modes.) Full stays the headline and gate 2 stays as decided, whatever Heavy does.
+
+**Run.** `run-live-heavy.sh`, which calls the same `live_clip_run.py` and clip runner as task 2.5 with `--model heavy`.
+
+- **Clips:** the 36 gate clips only: `P01` to `P09`, `squats1` and `squatsAsym1`, `Cam0` and `Cam4`. Each clip's checksum must match `SHA256SUMS.txt`, before the run and again when scored.
+- **Same as for Full:** MediaPipe Tasks Vision 1.2.3 from the saved tracker files, Microsoft Edge, 30 frames a second, the whole clip, the squat rep rules, the `adaptive` pass, GPU. The tracking, filter, angle and rep code the clip runner uses has not changed since the Full run (`700dae3`).
+- **Model:** `pose_landmarker_heavy.task` with the checksum in the table above. The tracker falls back to Full or Lite, or to the CPU, without stopping. A run where that happened in either pass does not count and is not saved.
+- **Output:** a new folder, `opencap-runs/live-heavy`. The Full results are not touched.
+- **Order:** first one clip, for its time only; its angles are not compared with the reference. Then the other 35. A run that stopped may be repeated with the same code. If the code has to change, all 36 are run again into another new folder, and the log says so.
+
+**Score.** `score-pbl.mjs DATA_DIR heavy`, once, when all 36 files exist. It gives no score if a clip is missing, or if a file has another model, model file, clip checksum, processor or code version. The angles are the ones the app recorded (`live`), as for Full. Time matching, exclusions and failed trials are unchanged. The held correction is not applied.
+
+**Judged by** the gate reading already in use for the live engine: both squat trials together, `Cam0` and `Cam4`, worse knee, worse camera, mean absolute error **under 10°**, read before rounding. A row without an error or a range fails.
+
+**Range,** same definition: the outer edge of the confidence interval of the 95% limits, larger side, one value per person. The app's number is the widest of the four rows.
+
+**What each outcome would mean for the app.** None of them changes the app by itself. Any change is a separate step and the owner's decision.
+
+| Outcome | Meaning |
+| --- | --- |
+| Passes | Heavy may be proposed for its **own** range, under the same conditions as Full: squats, Auto angle setting, at most 35° from side-on. Full's ±35° is never used for Heavy, or the other way round. If Heavy's range is wider than Full's, the wider number is the one shown |
+| Fails | Heavy keeps "Range unknown". Its error is reported. Whether the app should then start on Full is a separate question |
+| Cannot be scored (it does not run on the GPU, or not all 36 clips finish) | Heavy keeps "Range unknown", and the log says why. No partial score |
+
+- **Heavy better or worse than Full:** reported side by side as a description. 9 people and one run each are too few to call one model more accurate.
+- **If Heavy is ever added to `trust-data.json`,** the app must first pick the range by model. Today it takes the first live squat entry and allows it for Full only.
+- **What it would not show:** the same limits as for Full. Lab clips, 9 people, no true side view, no hand-held phone, and nothing about how fast Heavy is on a student's computer.

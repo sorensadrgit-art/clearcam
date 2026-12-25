@@ -281,6 +281,8 @@ can be called measurements. The single-camera path does not depend on it.
 
 ## Deployment state at the time of writing
 
+*2026-12-25: Auto-Deploy is off and this work is live on Render ([record](../../../docs/engineering/DEPLOYMENT_LEDGER.md#render-deployment-of-8a6fba8-2026-12-25)). What follows describes 2026-12-13.*
+
 Verify the live Render service's auto-deploy setting before any merge to `main`:
 `render.yaml` sets `autoDeployTrigger: 'off'`, but the dashboard setting is separate and
 was found **on** (trigger "commit", branch `main`) when queried on 2026-12-13. Nothing in

@@ -69,11 +69,11 @@ This table distinguishes **implemented code** from features that are merely conc
 | --- | --- | --- |
 | One live camera | **Implemented** | Starts a phone or webcam through browser permission |
 | Front/rear camera choice | **Implemented** | Prefers the selected facing mode when supported; Flip restarts capture |
-| Heavy / Full / Lite MediaPipe models | **Implemented** | **Auto** (default) starts phones on Full (about 2× faster) and desktops on Heavy; initialization and the live auto-fallback step down Heavy → Full → Lite |
+| Heavy / Full / Lite MediaPipe models | **Implemented** | **Auto** (default) starts every device on Heavy, phones included, because the default precision mode asks for Heavy. Only the Adaptive and Low Light modes leave the choice to the device (Full on phones, Heavy on desktop); initialization and the live auto-fallback step down Heavy → Full → Lite |
 | 33-point body pose | **Implemented** | Uses Google's Pose Landmarker; visual overlay uses a subset of connections/points |
 | Skeleton, joints, labels and arcs | **Implemented** | Real-time canvas graphics over the live preview |
 | Motion trails / direction arrows | **Implemented** | Optional overlays for wrist/ankle movement |
-| Eight joint-angle values | **Implemented** | Left/right knees, hips, elbows, shoulders. **Auto** (default) uses precise 2D image angles side-on and 3D world angles when the body turns oblique; **3D** and **2D** can be forced. The more visible leg is used instead of averaging both. |
+| Eight joint-angle values | **Implemented** | Left/right knees, hips, elbows, shoulders. **Auto** (default) uses precise 2D image angles side-on and 3D world angles when the body turns oblique; **3D** and **2D** can be forced. The more visible leg is used instead of averaging both. Live knee angles always carry a range: `±35°` for squats on the Full model with the Auto angle setting, within 35° of side-on, otherwise `±?` or "Range unknown" ([test report](docs/detective/GATE-2.md)). |
 | Segment biomechanics & alignment | **Implemented** | Shank (tibial) angle and Trunk (spine) inclination relative to vertical gravity; parallel alignment evaluation |
 | Kinematic bone-length invariance filter | **Implemented** | Physics-informed constraint model that eliminates 3D depth jitter and limb elasticity along direction rays |
 | Decoupled 60/120 FPS pose interpolation | **Implemented** | Native display rate LERP follower decoupling 30 FPS inference from canvas rendering for liquid smooth motion. **Predictive overlay** (default on) extrapolates the drawn skeleton up to 40 ms; display only |
@@ -93,7 +93,7 @@ This table distinguishes **implemented code** from features that are merely conc
 | Left/right symmetry card | **Implemented, heuristic** | Shows angle differences; thresholds are not a normative diagnosis |
 | Audio cues & Voice Coach | **Implemented** | Web Audio depth target ping (1046Hz), lockout tick, rep chime, and Web Speech spoken rep counting |
 | Personal standing baseline | **Implemented, basic** | Stores a snapshot of average standing knee/hip angles |
-| Record motion-data session | **Implemented** | User-triggered landmark/angle/time recording in browser storage, not a camera video |
+| Record motion-data session | **Implemented** | User-triggered landmark/angle/time recording in browser storage. The camera video is saved with it where the browser supports recording |
 | Replay and graphs | **Implemented** | Scrub, step, play at 0.5×/1×/2×, inspect angle vs time |
 | Session comparison / ghost pose | **Implemented, basic** | Frame-index comparison and a selected frozen reference skeleton |
 | CSV / JSON export and deletion | **Implemented** | Download measurements; remove saved browser sessions |
@@ -188,7 +188,7 @@ The app uses a dark, motion-focused interface. Its main screen has a large **Liv
 | **Start camera** | Requests permission, starts video, loads the tracker, and begins inference | Requires a supported secure browser context |
 | **Stop** | Stops camera tracks, closes the model, cancels the loop, and clears the overlay | If motion-data recording is active, it ends that recording |
 | **Flip** | Changes preferred front/rear facing mode | Stops and restarts capture; result depends on actual device cameras |
-| **Record / Stop REC** | Starts or finishes **motion telemetry** recording | **Does not record the underlying camera video** |
+| **Record / Stop REC** | Starts or finishes recording of the movement data **and the camera video** | Both stay in this browser. The video shows the person |
 | **Reset count** | Resets the selected exercise state | Does not delete previously saved sessions |
 
 ### Quick controls
@@ -274,7 +274,7 @@ The camera request uses `audio: false`, requests roughly 30 FPS as an ideal inpu
 
 | Setting | Available options | Default | Meaning |
 | --- | --- | --- | --- |
-| **MediaPipe Model** | Auto; Heavy; Full; Lite | **Auto** | Auto = Full on phones/tablets, Heavy on desktop; or force a model |
+| **MediaPipe Model** | Auto; Heavy; Full; Lite | **Auto** | With the default precision mode, Auto = Heavy on every device. The label in the app still says Full on phones; or force a model |
 | **Adaptive Performance Fallback** | On; Off | **On** | Watch high latency or low inference FPS |
 | **Temporal Smoothing (1€ filter)** | Off; Low; Medium; High | **Medium** | Reduce landmark movement jitter |
 | **Confidence Threshold** | 0.45 Lenient; 0.55 Standard; 0.65 Strict | **0.55** | Minimum confidence required for usable landmarks/angles |
@@ -373,7 +373,7 @@ The app reports absolute left/right angle differences for available paired joint
 
 ### What the Record button saves
 
-**This is a measurement recorder, not a video recorder.** A session contains:
+**Record saves the camera video as well as the measurements.** The video stays in this browser and shows the person, so get their consent first. If the browser cannot record video, only the measurements are saved. A session contains:
 
 - Session ID and creation time.
 - Selected exercise type.
@@ -383,14 +383,15 @@ The app reports absolute left/right angle differences for available paired joint
 - A compact array of the estimated pose landmark coordinates (`x`, `y`, `z` where supplied, visibility).
 - Calculated joint angles.
 - Detected movement phase, tracking/feedback status, and repetition count.
+- The camera video, without sound, where the browser supports recording.
 
 The recorded `z` coordinate is a model value stored with the pose, **not calibrated physical depth**. Recording is opt-in; pressing Stop REC or stopping the camera ends capture.
 
 ### Where it is saved
 
-Sessions are stored in this browser's `localStorage` with an index. The code keeps **up to 20 indexed sessions** and removes the oldest session as newer ones are saved beyond that limit. Browser quota limits apply; large sessions may fail to save. The storage is linked to the browser profile and website origin, not automatically synchronized across devices.
+Sessions are stored in this browser's `localStorage` with an index. The code keeps **up to 20 indexed sessions** and removes the oldest session as newer ones are saved beyond that limit. The camera videos are kept separately in the browser's IndexedDB and are deleted with their session. Browser quota limits apply; large sessions may fail to save. The storage is linked to the browser profile and website origin, not automatically synchronized across devices.
 
-Browser storage is **not an encrypted vault**. Anyone with appropriate access to that browser profile/site data may be able to read stored movement measurements. Clearing browser/site data may erase sessions permanently.
+Browser storage is **not an encrypted vault**. Anyone with appropriate access to that browser profile/site data may be able to read stored movement measurements and watch the videos. Clearing browser/site data may erase sessions permanently.
 
 ### Sessions drawer and replay
 
@@ -404,7 +405,7 @@ Open **SESSIONS**, choose a saved item and select **Load & Inspect**:
 - Inspect measurements for the selected replay frame.
 - Delete the selected session.
 
-The recorded data reconstructs a skeleton sequence. Since the current recorder does not preserve raw video, replay is **skeleton and telemetry playback**, not replay of the original person on camera. The replay renderer draws onto the canvas when the live camera is not active.
+Replay shows the saved camera video with the skeleton over it. If a session has no video, replay is **skeleton and telemetry playback** only. The replay renderer draws onto the canvas when the live camera is not active.
 
 ### Ghost reference
 
@@ -429,7 +430,7 @@ Select two saved sessions and a joint. The comparison reports:
 | **JSON** | Session metadata, timestamps, compact landmarks, live angles, angles from unfiltered landmarks (`rawAngles`, dropped when storage is too full to keep them without evicting older sessions), phases, statuses and reps | Original camera video |
 | **CSV** | Row per frame with elapsed time, phase, status, reps, eight joint-angle fields | Raw landmark-coordinate arrays or original video |
 
-There is no built-in MP4 export, 3D animation export, PDF clinical report, or cloud backup in the current KineLab module.
+The Sessions panel can also export a replay video with the angles drawn on it, and a backup of all sessions that includes the videos unless that is turned off. There is no 3D animation export, PDF clinical report, or cloud backup in the current KineLab module.
 
 ---
 
@@ -637,7 +638,7 @@ The repository presently references fixed SDK/model URLs, **but this README does
 
 ### Automated tests present in source
 
-The KineLab module contains **27 Node test files and 193 automated test definitions**, all passing with 100% green coverage on Node.js 20+ with zero npm dependencies.
+The KineLab module contains **146 Node test files** (counted 2026-12-25) with zero npm dependencies. CI runs them on Node.js 24 and 26.
 
 The test files exercise categories including 3D metric vector geometry, bone-length invariance filtering, 60/120 FPS pose interpolation, depth target audio cues & voice coach, exercise state machines, settings validation, DOM element contracts, sessions, extension behavior, movement challenges, and synthetic measurement scenarios.
 
@@ -658,7 +659,7 @@ Node.js **20+** is a reasonable baseline. The test runner comes with Node; this 
 5. **Dropped-frame metric partial:** The counter exists, but the main frame loop does not currently account for every skipped input frame.
 6. **Simple exercise logic:** Hard-coded projected-angle thresholds may miss reps or count non-target motions. Sensitivity options are not medically validated.
 7. **Single-person mode:** `numPoses: 1` is configured; multiple simultaneous people are not analyzed as separate participants.
-8. **No raw-video sessions:** Replay and JSON use recorded landmark data. There is no built-in MP4 source footage or synchronized video playback.
+8. **Video is not in the JSON or CSV exports:** The saved camera video is only in the browser, the video export and the full backup.
 9. **Session comparison is not time-aligned:** It compares valid samples by ordinal position, not equivalent phases or timestamps.
 10. **LocalStorage limitations:** Storage quota, eviction, browser clearing, and profile changes can affect availability; data is not encrypted or synced.
 11. **Baselines are simplistic:** Capturing current knee/hip averages is not camera calibration or full-body personalized kinematics.
@@ -696,9 +697,9 @@ These are **directions for future development**, not claims about the current ap
 | More exercise modules | Step-ups, heel raises, side-steps, overhead presses, athletic drills | Would require new analyzers and tests |
 | Advanced calibration | Consistent distance/viewpoint guidance, per-user baselines and view checks | Only simple standing baseline currently |
 | Better analysis | Phase-aligned session comparisons, velocity, tempo, per-rep curves and report generation | Basic current angles, time curves, and comparisons |
-| Optional video capture | Explicit local raw-video recording linked to pose timestamps | Not implemented |
+| Optional video capture | A choice to record the movement data without the camera video | Video is always saved where the browser supports it |
 | Optional offline bundle | Package model/WASM so the app works after installation without third-party asset fetches | Not bundled today |
-| RTMPose comparison | Benchmark a second estimator on the same consented clips | No live RTMPose selection in current UI |
+| RTMPose comparison | Benchmark a second estimator on the same consented clips | Compared on lab clips on 2026-12-25 with a 2D angle: 15.9° off, a fail ([report](docs/detective/GATE-2.md)). No live RTMPose selection in current UI |
 | Multi-purpose mode plugins | Different visual experiences sharing one tracking engine | Initial modular exercise registry exists |
 
 **Multi-camera capture remains deliberately excluded** from the current plan. Add it only if the project goal changes and its extra complexity is justified.
@@ -728,7 +729,7 @@ These are **directions for future development**, not claims about the current ap
 - Handle storage failures explicitly; consider IndexedDB for longer sessions.
 - Add phase/time alignment to session comparisons.
 - Improve ghost pose display and make saving/exporting clearer.
-- Make the recording status and “no raw video” distinction impossible to miss.
+- Make it impossible to miss that Record saves the camera video on this device.
 
 **Priority 4 — Add one playful experiment**
 

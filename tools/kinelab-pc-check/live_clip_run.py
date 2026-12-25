@@ -7,9 +7,12 @@ the tracker's requests from a folder OUTSIDE the repo. No model, clip or result 
                             listed in mediapipe-runner.mjs, into DIR with checksums. Needs the network.
   run   DIR CLIP OUT.json   run the clip with every outside request refused. Fails if anything
                             outside DIR was asked for (the tracker library's own usage log is
-                            refused and counted, without failing the run), or a saved file no longer matches its checksum.
+                            refused and counted, without failing the run), a saved file no longer matches its checksum,
+                            or another model ran than the one asked for. OUT.json is only written for a run that
+                            counts, and an earlier result is never replaced.
 
 Options: --seconds N (default 10), --fps N (default 30), --exercise ID (default squat),
+         --model full|heavy|lite (default full), --delegate GPU|CPU (default: either is accepted),
          --channel NAME (for example msedge, when the clip's codec needs it).
 Needs Python with Playwright and a matching Chromium. A long folder path breaks the local file
 server on Windows, so run this from a short path.
@@ -45,6 +48,19 @@ def numbers_digest(export):
             return {k: strip(v) for k, v in value.items() if k not in TIMING_KEYS}
         return [strip(v) for v in value] if isinstance(value, list) else value
     return sha256(json.dumps(strip(export['passes']), sort_keys=True, separators=(',', ':')).encode())
+
+
+def code_digest():
+    """Checksum of this script and all code the page can load, so results of different versions are never mixed."""
+    files = [Path(__file__), APP / 'bench' / 'clip-runner.html', *sorted((APP / 'bench').glob('*.mjs')), *sorted((APP / 'src').rglob('*.mjs'))]
+    return sha256(''.join(f'{f.name} {sha256(f.read_bytes())}\n' for f in files).encode())
+
+
+def run_problems(export, model, delegate=None):
+    """Why a finished run does not count. The tracker falls back to a smaller model, or to the CPU, without stopping."""
+    parts = [export.get('runtime', {}), *export['passes']]
+    return [f'asked for {wanted}, but the run used {", ".join(str(p.get(key)) for p in parts)}'
+            for key, wanted in (('model', model), ('delegate', delegate)) if wanted and any(p.get(key) != wanted for p in parts)]
 
 
 def load_saved(folder):
@@ -84,6 +100,7 @@ def drive(page, origin, clip, args):
     page.fill('#clip-duration', str(min(args.seconds, int(length * 10) / 10)))
     page.fill('#sample-fps', str(args.fps))
     page.select_option('#exercise-select', args.exercise)
+    page.select_option('#model-select', args.model)
     page.click('#run-btn')
     page.wait_for_function('document.getElementById("run-btn").disabled === false', timeout=args.seconds * args.fps * 4000 + 300000)
     status = page.inner_text('#bench-status')
@@ -103,6 +120,8 @@ def main(argv=None):
     parser.add_argument('--seconds', type=float, default=10)
     parser.add_argument('--fps', type=int, default=30)
     parser.add_argument('--exercise', default='squat')
+    parser.add_argument('--model', choices=['full', 'heavy', 'lite'], default='full')
+    parser.add_argument('--delegate', choices=['GPU', 'CPU'])
     parser.add_argument('--channel')
     args = parser.parse_args(argv)
     folder = args.folder.resolve()
@@ -112,10 +131,12 @@ def main(argv=None):
         sys.exit('run needs OUT.json')
     if not args.clip.is_file():
         sys.exit(f'no such clip: {args.clip}')
+    if args.mode == 'run' and args.out.exists() and args.out.stat().st_size:
+        sys.exit(f'{args.out} already holds a result. Nothing was run')
 
     from playwright.sync_api import sync_playwright
     saved = load_saved(folder) if args.mode == 'run' else {}
-    fetched, refused, usage_logs = {}, [], []
+    fetched, refused, usage_logs, models = {}, [], [], set()
     server = PatientServer(('127.0.0.1', 0), partial(QuietHandler, directory=str(APP)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     origin = f'http://127.0.0.1:{server.server_address[1]}'
@@ -125,6 +146,8 @@ def main(argv=None):
         if url.startswith(origin) or url.startswith('blob:') or url.startswith('data:'):
             return route.continue_()
         if url in saved:
+            if url.endswith('.task'):
+                models.add(sha256(saved[url]['body']))
             return route.fulfill(body=saved[url]['body'], content_type=saved[url]['contentType'], headers={'access-control-allow-origin': '*'})
         if args.mode == 'save' and url.startswith(TRACKER_HOSTS):
             response = route.fetch()
@@ -166,11 +189,16 @@ def main(argv=None):
             files.append({'url': url, 'file': name, 'bytes': len(item['body']), 'sha256': digest, 'contentType': item['contentType']})
         (folder / MANIFEST).write_text(json.dumps({'format': FORMAT, 'savedAt': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'files': files}, indent=2))
         report['saved'] = [{k: f[k] for k in ('file', 'bytes', 'sha256')} for f in files]
-    else:
-        args.out.write_text(json.dumps(export), encoding='utf-8')
     print(json.dumps(report, indent=2))
     if refused:
         sys.exit('Requests outside the saved tracker files were refused (listed above). The run does not count')
+    problems = run_problems(export, args.model, args.delegate)
+    if problems:
+        sys.exit('; '.join(problems) + '. The run does not count')
+    if args.mode == 'run':
+        export['lab'] = {'requestedModel': args.model, 'exercise': args.exercise, 'clipSha256': sha256(args.clip.read_bytes()),
+                         'modelSha256': sorted(models), 'codeSha256': code_digest()}
+        args.out.write_text(json.dumps(export), encoding='utf-8')
 
 
 if __name__ == '__main__':

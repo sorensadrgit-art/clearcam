@@ -713,10 +713,19 @@ The owner chose "Show angle with range".
 
 **Deployed 2026-12-25, 2:04 PM EST:** `main` `8a6fba8` is live on `cam-tracker.onrender.com`, after the owner's explicit go. The live files match the commit, and the knee-range browser test passes against the live site. See the [deployment ledger](../../../../docs/engineering/DEPLOYMENT_LEDGER.md#render-deployment-of-8a6fba8-2026-12-25).
 
+**Correction, 2026-12-25, after the deployment: phones start on Heavy, not Full.** This log, `GATE-2.md` and the README said that phones use Full by default. They do not: the default precision mode (`maximum`) asks for Heavy before the phone check is reached (`src/app.mjs`, `wantedModel`).
+
+- **Effect:** with default settings, a phone shows "Range unknown" for a squat. It shows `±35°` when Full is chosen.
+- **Checked** in Chromium with a Samsung phone profile and a made-up camera and pose: default settings gave "Range unknown", Full gave `±35°`. Not checked on a real phone.
+- **Not changed:** the model a phone starts on is the owner's decision. The label in the app's settings still says Full on phones.
+
+**Heavy model test prepared, not run.** `run-live-heavy.sh` runs the 36 gate clips with the Heavy model and `score-pbl.mjs DATA_DIR heavy` scores them. The rules are in `PROTOCOL.md`. `live_clip_run.py` now also refuses a run in which another model stepped in, and never overwrites a result.
+
 ### Waiting on the owner
 
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
-- Whether to test the Heavy model, so that computers get a number too.
+- Whether phones should start on Full, so that a side-on squat shows `±35°` without changing a setting.
+- Whether to test the Heavy model, so that devices that stay on Heavy get a number too.
 - Whether the correction stays held. Recommended: yes.
 - The phone check, the screen choice, and any deletions on the PC.
 
