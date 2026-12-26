@@ -728,10 +728,29 @@ The owner chose "Show angle with range".
 - **Deployed 2026-12-25, 4:19 PM EST:** `main` `6928309`. On the live site a phone profile starts on Full and shows `±35°` with default settings. See the [deployment ledger](../../../../docs/engineering/DEPLOYMENT_LEDGER.md#render-deployment-of-6928309-2026-12-25).
 - **Deployed 2026-12-25, 5:35 PM EST:** `main` `babcb6f`. Live rep range, baseline change, left-right difference and replayed knee angles now show `±?`. Angle labels are no longer cut, and a camera pause no longer drops Full. The `±35°`, the correction (`held`) and the accuracy file did not change.
 
+**Heavy model test, 2026-12-25: fails.** The owner approved the run. 36 of 36 clips finished on the PC without a failure, 65 to 108 s each, on code `e44fdfa`. Same 36 clips, angles and limit as Full.
+
+| Row (both squat trials) | Heavy: error | Bias | Range | People | Measurable | Full: error | Range | Measurable |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `Cam0` right (near) | 8.8° | +8.1° | ±20.1° | 9 | 99% | 5.2° | ±18.2° | 100% |
+| `Cam0` left (far) | 12.2° | - | none | 2 | 13% | 7.0° | ±26.2° | 97% |
+| `Cam4` right (far) | 5.6° | +0.5° | ±27.5° | 6 | 22% | 5.9° | ±20.3° | 99% |
+| `Cam4` left (near) | **13.66°** | +13.7° | ±25.6° | 9 | 94% | 9.4° | ±35.4° | 100% |
+
+"Near" and "far" are read from which knee kept its angles, not checked by eye. `P06` does not fit the pattern: from `Cam0` both knees were seen, and from `Cam4` both were often lost.
+
+- **It fails twice over.** The worst row is the near knee from `Cam4`, at 13.66° against a limit of 10°. The far knee from `Cam0` is over the limit too, and has too few people for a range.
+- **Heavy read the near knee as too straight,** so a squat looked shallower than it was.
+- **Heavy rarely saw the far knee** well enough to give an angle through a whole rep: 13% and 22% of the reps, against 97% and 99% with Full.
+- **Decided by the rules fixed before the run.** The first try at scoring stopped with an error and gave no number, because Heavy hardly ever saw the far knee in two clips. The scoring script now counts that as a failed trial, as `PROTOCOL.md` already said. That fix was pushed (`29dd740`) and reviewed before the score. It does not decide the result: the failing near-knee row has no such trial.
+- **Checked:** Full's accepted score came out identical with the changed script. A separate calculation that shares no code with it gave 14.1° for the worst knee, and 9.4° for Full. It handled the far knee more loosely, so those rows differ more (8.2° from 3 people, 3.8° from 9).
+- **Weak spots:** time matching for `P06` from `Cam4` was poor (correlation 0.34 to 0.71; 0.97 or more everywhere else). Nine people and one run are too few to call one model better than the other in general.
+- **Effect on the app: none.** Heavy keeps "Range unknown", and `trust-data.json` does not change. Computers still start on Heavy.
+
 ### Waiting on the owner
 
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
-- Whether to test the Heavy model, so that computers get a number too.
+- Whether computers should start on Full too. Recommended: yes. Full passed the limit on these clips and has a range to show; Heavy did not.
 - Whether the correction stays held. Recommended: yes.
 - The phone check, the screen choice, and any deletions on the PC.
 
@@ -749,3 +768,4 @@ The owner chose "Show angle with range".
 | Claude Code | See the commit | Task 2.9: `detective-trust-data.mjs` and its tests, `trust-data.json`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |
 | Claude Code | See the commit | Task 2.8 score: `check_correction.py` and its tests, the `held` status in `detective-trust-data.mjs`, `GATE-2.md`, the last amendment in `PROTOCOL.md` and the log entry above | Nothing yet |
 | Claude Code | See the commit | The range beside live knee angles: `src/ui/knee-range.mjs`, its use in the app, its tests, the log entry above | Nothing yet |
+| Claude Code | See the commit | Heavy model test: `run-live-heavy.sh`, the `heavy` mode of `score-pbl.mjs`, the failed-trial fix in `detective-validate.mjs`, their tests, the last two amendments in `PROTOCOL.md` and the log entry above | Nothing yet |

@@ -28,6 +28,7 @@ import { compareJoint } from '../src/validation/compare.mjs';
 import { analyzeReps } from '../src/exercises/rep-analysis.mjs';
 import { parseOpenSimMot, parseReference, defaultTransform, REFERENCE_TRANSFORMS } from '../src/validation/reference-io.mjs';
 import { defaultExerciseRegistry } from '../src/exercises/exercise-registry.mjs';
+import { ANGLE_DEFINITIONS } from '../src/biomechanics/angle-calculations.mjs';
 
 const PERSON_CODE = /^[A-Z]{1,3}\d{1,4}$/;
 const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
@@ -182,6 +183,17 @@ function loadMeasured(text, trial, joints, exerciseId, referenceFormat) {
 }
 
 /**
+ * compareJoint, except that an app angle with too few values to match in time is a failed trial (PROTOCOL.md),
+ * not an error: a tracker may never see the far knee. An angle the app does not have is still an error.
+ */
+function compareOrFail(session, reference, spec) {
+  try { return compareJoint(session, reference, spec); } catch (e) {
+    if (!ANGLE_DEFINITIONS.some(a => a.key === spec.appKey) || !e.message.endsWith('has too few values')) throw e;
+    return { alignment: 'failed', lagMs: null, lagCorrelation: null, frameLevel: null, repLevel: null };
+  }
+}
+
+/**
  * @param {{ exercise?: string, joints: string[], trials: Object[], source?: 'offline'|'live' }} manifest
  * @param {{ keepReps?: boolean }} [options] keepReps adds "scored": what summarizeByPerson was given, per joint
  */
@@ -195,7 +207,7 @@ export function runDetectiveValidation(manifest, read = p => readFileSync(p, 'ut
     const reference = parseReference(read(trial.ref), trial.ref);
     const session = withRepStatus(loadMeasured(read(trial.app), trial, joints, manifest.exercise ?? null, reference.format));
     for (const j of joints) {
-      const res = compareJoint(session, reference, {
+      const res = compareOrFail(session, reference, {
         refColumn: j.refColumn, appKey: j.appKey, transform: j.transform ?? defaultTransform(reference.format, j.refColumn),
         appSource: manifest.source ?? 'offline', lagMs: trial.lagMs ?? null,
       });

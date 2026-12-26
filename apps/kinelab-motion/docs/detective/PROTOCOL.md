@@ -264,3 +264,16 @@ Written after the result was known, so it is not a rule fixed in advance. It can
 - **Heavy better or worse than Full:** reported side by side as a description. 9 people and one run each are too few to call one model more accurate.
 - **If Heavy is ever added to `trust-data.json`,** the app must first pick the range by model. Today it takes the first live squat entry and allows it for Full only.
 - **What it would not show:** the same limits as for Full. Lab clips, 9 people, no true side view, no hand-held phone, and nothing about how fast Heavy is on a student's computer.
+
+### 2026-12-25, before any Heavy error: a knee the tracker hardly ever saw
+
+The owner approved the Heavy run. All 36 clips finished, on one code version (`e44fdfa`), without a failure. The first try at scoring stopped with an error and gave no score: nothing was printed or saved except the line that all 36 files are clean.
+
+**Cause.** In both `Cam0` clips of `P01`, Heavy gave the far (left) knee an angle in 0 of 240 and 7 of 270 frames. The scoring script stopped at a knee with fewer than 10 values. Full never came near that.
+
+**Rule, unchanged.** "If no lag gives enough overlap, the trial is failed: counted, not scored." Fewer than 10 values can never be matched in time, so such a trial is failed for that knee. Its reps count as unmeasurable, and a person left without a value is listed. `detective-validate.mjs` now does this instead of stopping. An angle name the app does not have is still an error.
+
+**What was known when this was written.** For every clip and knee, in how many frames there is an angle, for Heavy and for Full. No Heavy angle and no error. The knee seen less had an angle in 55% of the frames in the middle clip of the 36 (from 0% to nearly all), against nearly all with Full in 34 of 36 clips.
+
+- **Clips not run again.** The change is in the scoring script. The code that made the 36 files is not touched, and the score still checks that one version made them all.
+- **To be reported with the score, whatever it is:** failed trials, people and share measurable for each row. A low share means the error describes only the reps in which the knee was seen. The pass rule itself does not change.

@@ -65,6 +65,16 @@ test('36 clean Heavy files are scored as live numbers and read against the live 
   assert.equal(row.people, 9); assert.ok(Math.abs(row.maeDeg - 6) < 0.2, `error ${row.maeDeg}`);
 });
 
+test('a far knee that was never measured is counted and named in the score, not hidden', () => {
+  const { code, text } = score(dataFolder((run, name) => {
+    if (/^P01.*Cam0$/.test(name)) for (const f of run.passes[0].frames) delete f.angles.leftKnee;
+    return run;
+  }));
+  assert.equal(code, 0, text);
+  assert.match(text, /squat-both Cam0[^]*?leftKnee: failed 2 of 18, people 8, reps 80, measurable 89%[^\n]*, no value for 1 person/);
+  assert.match(text, /CHECK squat-both Cam0 live-heavy\/P01\/squats1_Cam0\.json knee_angle_l:leftKnee: failed/);
+});
+
 test('an average error of 10 degrees or more fails, and one bad knee in one camera is enough', () => {
   const { code, text } = score(dataFolder((run, name) => {
     if (name.endsWith('Cam4')) for (const f of run.passes[0].frames) f.angles.leftKnee += 5;

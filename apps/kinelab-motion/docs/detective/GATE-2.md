@@ -21,6 +21,7 @@ All trackers tried:
 | PBL, paper settings | 9.09° | -9.0° | ±24.4° | Feedback only |
 | PBL, demo settings | 10.04° | -10.0° | ±28.7° | Fails (the owner's decision; the protocol had no rule above 10°) |
 | RTMPose, 2D angle | 15.9° | +15.8° | ±36.3° | Fails |
+| Live engine with the Heavy model (tested after the gate) | 13.7° | +13.7° | ±25.6° | Fails the live limit |
 
 A negative bias reads the knee as more bent than the lab does.
 
@@ -40,6 +41,14 @@ A negative bias reads the knee as more bent than the lab does.
 `src/detective/knowledge/trust-data.json` holds these rules and all 36 rows. Since 2026-12-25 the app reads the live squat range from it, by the owner's decision (see below).
 
 **Correction to this report.** An earlier version said that no student would see a change until the owner decided. That left out that the app was already showing live knee angles, without any range.
+
+## The Heavy model
+
+Tested on 2026-12-25 on the same 36 clips, after the gate was decided. The headline is still Full, and the gate does not change.
+
+**It fails: 13.7° for the worst knee, against a limit of 10°.** It read the knee nearer the camera as too straight, by 8° and 14° on average for the two cameras. It rarely gave an angle for the far knee through a whole squat (13% and 22% of the reps, against 97% and 99% with Full). Heavy therefore keeps "Range unknown" in the app.
+
+Nine people and one run are too few to call Full the better model in general. But Full passed on these clips, and Heavy did not.
 
 ## What was not tested
 
@@ -77,7 +86,7 @@ The owner decided on 2026-12-25 that students see the live knee angle, always wi
 
 - Whether the correction stays held.
 - Whether PBL also runs on the other 108 clips. It would not change this gate.
-- The Heavy-model test.
+- Whether computers should start on Full, as phones do. Recommended: yes.
 - The phone check, the screen choice, and any deletions on the PC.
 
 Deploying `main` is no longer open: `babcb6f` is live on `cam-tracker.onrender.com` since 2026-12-25, after the owner's explicit go ([record](../../../../docs/engineering/DEPLOYMENT_LEDGER.md#render-deployment-of-babcb6f-2026-12-25)).
