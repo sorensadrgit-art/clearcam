@@ -17,8 +17,8 @@ any of it. T30’s storage-discovery deadline (option B1) is already decided and
 | Next candidate | PR #93 branch, code commit `fde712f0` | manifest `14356011e56b4a439e9e391d39a681795f44aff465aa12ba8e2486b217e9f8c6` | Full clean-clone regression passed; scoped independent follow-up approved; exact PR checks pending |
 
 **Update 2026-12-25.** The table above is from 2026-12-13. PR #93 was merged that day as `72e1540`. `main` has moved on, and
-Render now serves `8b9fa88` ([record](../DEPLOYMENT_LEDGER.md#render-deployment-of-8b9fa88-2026-12-26)). No staging or T36
-qualification of `8b9fa88` is recorded, so it is live but not accepted. The Cloudflare origins are unchanged.
+Render now serves `1146f7d` ([record](../DEPLOYMENT_LEDGER.md#render-deployment-of-1146f7d-2026-12-26)). No staging or T36
+qualification of `1146f7d` is recorded, so it is live but not accepted. The Cloudflare origins are unchanged.
 The movement detective has [its own short list for you](../../../apps/kinelab-motion/docs/detective/GATE-2.md#open-for-the-owner).
 
 ## A. Owner decisions (no device needed)
@@ -33,7 +33,7 @@ The movement detective has [its own short list for you](../../../apps/kinelab-mo
 
 ## B. Physical devices, real camera, accessibility (T03, T21, T27, T34)
 
-*2026-12-25:* the candidate is merged and the live Render app is `8b9fa88`; the phone check is still open. Original
+*2026-12-25:* the candidate is merged and the live Render app is `1146f7d`; the phone check is still open. Original
 instruction: use the next candidate once it is merged, or the live artifact if you test before that. Record the device, OS,
 browser version, artifact digest, and PASS/FAIL per row.
 
@@ -57,7 +57,7 @@ browser version, artifact digest, and PASS/FAIL per row.
 | D1 | Privacy/security review of the exact release artifact, including A2 and the open data-integrity findings ([packet](PRIVACY_REVIEW_PACKET.md)). | Agent reviews are not a privacy sign-off. | A signed review naming the digest. | T36 privacy gate. |
 | D2 | T30 formal acceptance (enumeration availability; storage-discovery option B1 already decided) and T35 independent whole-branch review (spec, correctness, security, privacy, accessibility, performance; no open P0/P1). | Software verification does not replace formal acceptance. | Reviewer, date and verdict per item. | T30/T35 rows. |
 | D3 | Formal acceptance of applicable T01–T35 rows (0 accepted today), recorded separately from tests. | Required by the release gates (G10–G12). | An acceptance table with reviewer and date. | T36. |
-| D4 | License reviewer and qualified educator for each anatomy asset and educational item. Until then all **23 assets** and unreviewed content stay quarantined ([inventory](ASSET_LICENSING_INVENTORY.md), [educator packet](EDUCATOR_REVIEW_PACKET.md)). T31/T32 stay dormant. *2026-12-25:* also covers the 32-mesh BodyParts3D pack added 2026-12-13, which Render publishes as files but cannot display. *2026-12-26:* on `main` the pack is outside the published folder, and a short note replaces each file at its old address from the next Render deployment; see the [inventory note](ASSET_LICENSING_INVENTORY.md). | No asset has an approved license or educational review. | Per-asset license record and educator sign-off. | Any asset admission. Without it, the release excludes Anatomy assets. |
+| D4 | License reviewer and qualified educator for each anatomy asset and educational item. Until then all **23 assets** and unreviewed content stay quarantined ([inventory](ASSET_LICENSING_INVENTORY.md), [educator packet](EDUCATOR_REVIEW_PACKET.md)). T31/T32 stay dormant. *2026-12-25:* also covers the 32-mesh BodyParts3D pack added 2026-12-13, which Render publishes as files but cannot display. *2026-12-26:* on `main` the pack is outside the published folder, and since 03:01:55Z a short note replaces each file at its old address on Render; see the [inventory note](ASSET_LICENSING_INVENTORY.md). | No asset has an approved license or educational review. | Per-asset license record and educator sign-off. | Any asset admission. Without it, the release excludes Anatomy assets. |
 | D5 | Release-scope exclusion decision: held assets, unreviewed content, T31/T32, untested platforms, open P2/P3 findings. | The release must name what it excludes. | A written scope. | T36. |
 
 ## E. T36 decision
