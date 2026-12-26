@@ -81,7 +81,9 @@ class AnatomyDevelopmentServeTests(unittest.TestCase):
     def test_reference_meshes_are_served_to_local_development_only(self):
         mesh = '/assets/anatomy/bodyparts3d-4-0/bp3d-left-femur.glb'
         with server(SERVE.NoCacheHandler) as port:
-            self.assertEqual(request(port, 'GET', mesh)[0], 404)
+            status, _, body = request(port, 'GET', mesh)
+            self.assertEqual((status, body), (200, (ROOT / mesh.lstrip('/')).read_bytes()))
+            self.assertTrue(body.startswith(b'Not available.'), 'the published path holds the note, not the mesh')
         with server(SERVE.AnatomyDevelopmentHandler) as port:
             status, _, body = request(port, 'GET', mesh)
             self.assertEqual((status, body), (200, (SERVE.ANATOMY_PACK_ROOT / mesh.lstrip('/')).read_bytes()))
