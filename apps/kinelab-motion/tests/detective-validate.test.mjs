@@ -136,6 +136,25 @@ test('a trial whose clocks cannot be matched lowers the share measurable', () =>
   close(row.shareMeasurable, 0.5, 1e-9, 'five scored of ten found');
 });
 
+test('a knee the tracker hardly ever saw is a failed trial, not a crash, and a misspelt angle still stops', () => {
+  const files = { 'ref.mot': reference(), 'good.json': JSON.stringify(clipRun(3)) };
+  for (const seen of [0, 7]) {
+    const run = clipRun(3);
+    // The other knee was seen throughout, so the app still found the five reps.
+    run.passes[0].frames.forEach((f, i) => { f.angles.leftKnee = f.angles.rightKnee; if (i >= seen) delete f.angles.rightKnee; });
+    files[`seen${seen}.json`] = JSON.stringify(run);
+  }
+  const trials = [{ person: 'P01', app: 'good.json', ref: 'ref.mot' }, { person: 'P02', app: 'seen0.json', ref: 'ref.mot' }, { person: 'P03', app: 'seen7.json', ref: 'ref.mot' }];
+  const out = runDetectiveValidation({ exercise: 'squat', source: 'live', joints: ['knee_angle_r:rightKnee'], trials }, p => files[p]);
+  const row = out.rows['knee_angle_r:rightKnee'];
+  assert.deepEqual(out.trials.map(t => t.alignment), ['estimated', 'failed', 'failed']);
+  assert.equal(row.trialsFailed, 2);
+  assert.equal(row.people, 1);
+  assert.equal(row.peopleWithoutAValue, 2, 'they are listed as having no value');
+  close(row.shareMeasurable, 5 / 15, 1e-9, 'the reps of the failed trials count as unmeasurable');
+  assert.throws(() => runDetectiveValidation({ exercise: 'squat', joints: ['knee_angle_r:rigthKnee'], trials }, p => files[p]), /rigthKnee has too few values/);
+});
+
 test('a sit-to-stand .mot can bring a hip column that finds the reps and is never scored', () => {
   // Four sit-to-stands: knee and hip both go from 90 degrees of bend to straight and back.
   const ts = []; for (let t = 0; t <= 16000; t += 1000 / FPS) ts.push(t);

@@ -728,10 +728,11 @@ The owner chose "Show angle with range".
 - **Deployed 2026-12-25, 4:19 PM EST:** `main` `6928309`. On the live site a phone profile starts on Full and shows `±35°` with default settings. See the [deployment ledger](../../../../docs/engineering/DEPLOYMENT_LEDGER.md#render-deployment-of-6928309-2026-12-25).
 - **Deployed 2026-12-25, 5:35 PM EST:** `main` `babcb6f`. Live rep range, baseline change, left-right difference and replayed knee angles now show `±?`. Angle labels are no longer cut, and a camera pause no longer drops Full. The `±35°`, the correction (`held`) and the accuracy file did not change.
 
+**Heavy model test: run on 2026-12-25, not scored yet.** The owner approved it. 36 of 36 clips finished on the PC without a failure, 65 to 108 s each. The first try at scoring stopped with an error and gave no score, because Heavy hardly ever saw the far knee in two clips. The scoring script now counts that as a failed trial, as `PROTOCOL.md` already said. The fix was written before any Heavy error existed.
+
 ### Waiting on the owner
 
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
-- Whether to test the Heavy model, so that computers get a number too.
 - Whether the correction stays held. Recommended: yes.
 - The phone check, the screen choice, and any deletions on the PC.
 

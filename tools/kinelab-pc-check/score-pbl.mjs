@@ -93,7 +93,7 @@ for (const set of ['squat-both', 'squats1', 'squatsAsym1']) for (const cam of ['
   const lags = out.trials.filter(t => t.lagMs !== null);
   say(`${set} ${cam} lag ${Math.min(...lags.map(t => t.lagMs))} to ${Math.max(...lags.map(t => t.lagMs))} ms, lowest r ${f(Math.min(...lags.map(t => t.lagCorrelation)), 2)}`);
   for (const [knee, r] of Object.entries(out.rows)) {
-    say(`  ${knee}: failed ${r.trialsFailed} of ${r.trials}, people ${r.people}, reps ${r.reps}, measurable ${f(r.shareMeasurable * 100, 0)}%, MAE ${f(r.maeDeg)}, bias ${f(r.biasDeg)}, SD ${f(r.sdDeg)}, range +-${f(r.halfRangeDeg)}`);
+    say(`  ${knee}: failed ${r.trialsFailed} of ${r.trials}, people ${r.people}, reps ${r.reps}, measurable ${f(r.shareMeasurable * 100, 0)}%, MAE ${f(r.maeDeg)}, bias ${f(r.biasDeg)}, SD ${f(r.sdDeg)}, range +-${f(r.halfRangeDeg)}${r.peopleWithoutAValue ? `, no value for ${r.peopleWithoutAValue} ${r.peopleWithoutAValue === 1 ? 'person' : 'people'}` : ''}`);
     if (set === 'squat-both') gate.push({ where: `${cam} ${knee}`, mae: r.maeDeg, range: r.halfRangeDeg, people: r.people });
   }
 }
