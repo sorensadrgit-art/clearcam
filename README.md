@@ -1,3 +1,6 @@
+> ### 📌 Project status
+> The KineLab / cam-tracker work paused on 2026-12-26. **[Read the project status](PROJECT-STATUS.md)** for what it is, what was done and why, the test results, what is left and what to do next.
+
 <p align="center">
   <img src="images/logo.png" alt="logo" width="100" />
 </p>
