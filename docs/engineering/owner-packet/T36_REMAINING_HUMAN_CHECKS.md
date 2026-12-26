@@ -17,8 +17,8 @@ any of it. T30’s storage-discovery deadline (option B1) is already decided and
 | Next candidate | PR #93 branch, code commit `fde712f0` | manifest `14356011e56b4a439e9e391d39a681795f44aff465aa12ba8e2486b217e9f8c6` | Full clean-clone regression passed; scoped independent follow-up approved; exact PR checks pending |
 
 **Update 2026-12-25.** The table above is from 2026-12-13. PR #93 was merged that day as `72e1540`. `main` has moved on, and
-Render now serves `babcb6f` ([record](../DEPLOYMENT_LEDGER.md#render-deployment-of-babcb6f-2026-12-25)). No staging or T36
-qualification of `babcb6f` is recorded, so it is live but not accepted. The Cloudflare origins are unchanged.
+Render now serves `8b9fa88` ([record](../DEPLOYMENT_LEDGER.md#render-deployment-of-8b9fa88-2026-12-26)). No staging or T36
+qualification of `8b9fa88` is recorded, so it is live but not accepted. The Cloudflare origins are unchanged.
 The movement detective has [its own short list for you](../../../apps/kinelab-motion/docs/detective/GATE-2.md#open-for-the-owner).
 
 ## A. Owner decisions (no device needed)
@@ -33,7 +33,7 @@ The movement detective has [its own short list for you](../../../apps/kinelab-mo
 
 ## B. Physical devices, real camera, accessibility (T03, T21, T27, T34)
 
-*2026-12-25:* the candidate is merged and the live Render app is `babcb6f`; the phone check is still open. Original
+*2026-12-25:* the candidate is merged and the live Render app is `8b9fa88`; the phone check is still open. Original
 instruction: use the next candidate once it is merged, or the live artifact if you test before that. Record the device, OS,
 browser version, artifact digest, and PASS/FAIL per row.
 

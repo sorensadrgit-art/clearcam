@@ -2,7 +2,7 @@
 
 **Status: T36 remains HOLD.** This packet is preparation for an independent reviewer. It grants no approval, claims no privacy, clinical or owner acceptance, and changes no deployment.
 
-> **Note, 2026-12-25: this packet describes the 2026-12-12 Cloudflare build (`4261435f`), not the Render app (`babcb6f`).**
+> **Note, 2026-12-25: this packet describes the 2026-12-12 Cloudflare build (`4261435f`), not the Render app (`8b9fa88`).**
 > Checked in the Render code, which differs in these ways:
 > - MediaPipe does try to send a usage log to `odml.pa.googleapis.com` (this answers R5 and question 6). The Render app
 >   blocks it (`src/tracking/mediapipe-runner.mjs:23-32`, `:145`; `src/tracking/recovery-worker.mjs:7`). The Cloudflare
