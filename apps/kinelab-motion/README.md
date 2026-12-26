@@ -485,7 +485,7 @@ A plain LAN URL such as `http://192.168.1.50:4173` is generally **not** consider
 1. Place the phone or webcam on a stable support; frame the intended joints.
 2. Open the KineLab static app on a secure address.
 3. Select **Squat** or **Free Tracking**.
-4. Choose Heavy for accuracy-oriented experimentation, or Full if the device struggles.
+4. For squats, choose Full: it is the only model with a tested range (`±35°`). On the same lab clips Heavy was further off (13.7° against 9.4° for the worst knee) and often lost the far knee.
 5. Press **Start camera** and grant video permission.
 6. Confirm the skeleton appears and the HUD reports tracking.
 7. Move gently through a few test repetitions. Watch the joint labels and movement-phase feedback.
