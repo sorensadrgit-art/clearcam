@@ -298,12 +298,12 @@ test('pinned local Three binding decodes a real embedded GLB and supplies stable
 });
 
 test('the actual source-derived packs decode with their recorded geometry and metre bounds', async () => {
-  const metadata = JSON.parse(await readFile(new URL('../assets/anatomy/bodyparts3d-4-0/asset-metadata.json', import.meta.url), 'utf8'));
+  const metadata = JSON.parse(await readFile(new URL('../../../tools/kinelab-anatomy-offline/reference-atlas/pack/assets/anatomy/bodyparts3d-4-0/asset-metadata.json', import.meta.url), 'utf8'));
   const binding = await createReferenceThreeBinding();
   try {
     assert.equal(metadata.assets.length, 32);
     for (const entry of metadata.assets) {
-      const bytes = await readFile(new URL(`../${entry.path}`, import.meta.url));
+      const bytes = await readFile(new URL(`../../../tools/kinelab-anatomy-offline/reference-atlas/pack/${entry.path}`, import.meta.url));
       const asset = await binding.decodeGlb(new Uint8Array(bytes));
       const meshes = [];
       asset.root.traverse(node => { if (node.isMesh) meshes.push(node); });

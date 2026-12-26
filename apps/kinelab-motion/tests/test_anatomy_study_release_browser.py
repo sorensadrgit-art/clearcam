@@ -17,6 +17,7 @@ from test_anatomy_development_lifecycle_browser import APP, MARKER, ORIGIN, SDK,
 # This directory must be importable however the suite is started.
 from browser_launch import chromium_launch_args, chromium_sandbox_enabled
 
+PACK = APP.parents[1] / 'tools/kinelab-anatomy-offline/reference-atlas/pack'
 PANEL = '/src/anatomy/dev-study-panel.mjs'
 FIXTURE = '/__study_fixture__.mjs'
 TRUST_DATA = '/src/detective/knowledge/trust-data.json'
@@ -115,9 +116,10 @@ class StudyReleaseBrowser(unittest.TestCase):
                                          content_type='text/javascript')
                 if url.path == TRUST_DATA:  # the accuracy range shown beside every live knee angle
                     return route.fulfill(body=(APP / TRUST_DATA.lstrip('/')).read_bytes(), content_type='application/json')
-                target = (APP / url.path.lstrip('/')).resolve()
+                root = PACK if url.path.startswith('/assets/anatomy/bodyparts3d-4-0/') else APP
+                target = (root / url.path.lstrip('/')).resolve()
                 mime = {'.mjs': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary'}.get(target.suffix)
-                if mime and target.is_relative_to(APP) and target.is_file():
+                if mime and target.is_relative_to(root) and target.is_file():
                     if (url.path.startswith('/src/') or url.path == '/styles.css'
                             or url.path.startswith('/assets/anatomy/bodyparts3d-4-0/')):
                         return route.fulfill(body=target.read_bytes(), content_type=mime)

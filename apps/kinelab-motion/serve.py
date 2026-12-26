@@ -17,6 +17,9 @@ from pathlib import Path
 
 
 ANATOMY_DEV_MARKER = b'<meta name="kinelab-anatomy-dev" content="local-preview-v1">'
+# Held reference meshes live outside this folder, because static hosts publish everything in it.
+ANATOMY_PACK_PATH = ('assets', 'anatomy', 'bodyparts3d-4-0')
+ANATOMY_PACK_ROOT = Path(__file__).resolve().parents[2] / 'tools/kinelab-anatomy-offline/reference-atlas/pack'
 
 
 class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
@@ -35,6 +38,11 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
 
 class AnatomyDevelopmentHandler(NoCacheHandler):
     """Serve the work-in-progress controls on an explicitly local origin only."""
+
+    def translate_path(self, path):
+        local = super().translate_path(path)
+        relative = Path(os.path.relpath(local, self.directory))
+        return str(ANATOMY_PACK_ROOT / relative) if relative.parts[:3] == ANATOMY_PACK_PATH else local
 
     def send_head(self):
         address, port = self.server.server_address

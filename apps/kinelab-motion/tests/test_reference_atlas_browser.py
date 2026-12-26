@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from browser_launch import chromium_launch_args, chromium_sandbox_enabled
 
 APP = Path(__file__).resolve().parents[1]
+PACK = APP.parents[1] / 'tools/kinelab-anatomy-offline/reference-atlas/pack'
 ORIGIN = 'http://127.0.0.1:45837'
 DOCUMENT = '''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -85,8 +86,9 @@ class ReferenceAtlasBrowser(unittest.TestCase):
             if path == '/fixture.mjs':
                 request.fulfill(status=200, content_type='text/javascript', body=FIXTURE)
                 return
-            file = (APP / path.lstrip('/')).resolve()
-            if not file.is_relative_to(APP) or not file.is_file():
+            root = PACK if path.startswith('/assets/anatomy/bodyparts3d-4-0/') else APP
+            file = (root / path.lstrip('/')).resolve()
+            if not file.is_relative_to(root) or not file.is_file():
                 request.fulfill(status=404, body='No fixture resource')
                 return
             data = file.read_bytes()

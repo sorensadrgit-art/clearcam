@@ -35,8 +35,9 @@ python tools/kinelab-anatomy-offline/reference-atlas/prepare.py
 python -m unittest discover -s tools/kinelab-anatomy-offline/reference-atlas -p 'test_prepare.py' -v
 ```
 
-The default output is
-`apps/kinelab-motion/assets/anatomy/bodyparts3d-4-0/`. The hyphenated runtime path
+The default output is `pack/assets/anatomy/bodyparts3d-4-0/` in this folder, outside
+`apps/kinelab-motion`, because static hosts publish everything in that one. `serve.py
+--anatomy-dev` and the cloud-preview build read it from here. The hyphenated runtime path
 is intentional: the existing asset loader accepts slug segments, not dots.
 The scientific dataset release remains **4.0**.
 

@@ -21,7 +21,8 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-DEFAULT_OUTPUT = REPO / "apps/kinelab-motion/assets/anatomy/bodyparts3d-4-0"
+# Not under apps/kinelab-motion: static hosts publish that folder, and this pack is held.
+DEFAULT_OUTPUT = HERE / "pack/assets/anatomy/bodyparts3d-4-0"
 ATTRIBUTION = "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International"
 LICENSE_URL = "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html"
 NOTICE_URL = "https://dbarchive.biosciencedbc.jp/update_histories/180"
