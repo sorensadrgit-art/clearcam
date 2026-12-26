@@ -752,6 +752,7 @@ The owner chose "Show angle with range".
 - **Change:** Auto starts every device on Full. A model the user chose is kept, and the Precision mode still asks for Heavy. The app no longer calls Heavy "High accuracy".
 - **Leg recovery:** when a leg is unclear, a session on Full can borrow readings from Heavy. They were already shown apart from the measured angles, with `±?`.
 - **Tests:** a phone and a computer with default settings, and a computer where Heavy was chosen. The computer case failed before the change. A made-up camera and pose, not a real person.
+- **Deployed 2026-12-25, 8:19 PM EST:** `main` `8b9fa88`. On the live site a phone and a computer with default settings both start on Full and show `±35°`. See the [deployment ledger](../../../../docs/engineering/DEPLOYMENT_LEDGER.md#render-deployment-of-8b9fa88-2026-12-26).
 
 ### Waiting on the owner
 
