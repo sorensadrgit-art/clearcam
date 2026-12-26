@@ -78,6 +78,17 @@ class AnatomyDevelopmentServeTests(unittest.TestCase):
             self.assertEqual(headers['Content-Type'], 'text/javascript')
             self.assertEqual(module, (ROOT / 'src/anatomy/app-bridge.mjs').read_bytes())
 
+    def test_reference_meshes_are_served_to_local_development_only(self):
+        mesh = '/assets/anatomy/bodyparts3d-4-0/bp3d-left-femur.glb'
+        with server(SERVE.NoCacheHandler) as port:
+            self.assertEqual(request(port, 'GET', mesh)[0], 404)
+        with server(SERVE.AnatomyDevelopmentHandler) as port:
+            status, _, body = request(port, 'GET', mesh)
+            self.assertEqual((status, body), (200, (SERVE.ANATOMY_PACK_ROOT / mesh.lstrip('/')).read_bytes()))
+            for outside in ('/assets/anatomy/bodyparts3d-4-0/../../../../prepare.py',
+                            '/assets/anatomy/bodyparts3d-4-0/%2e%2e/%2e%2e/%2e%2e/%2e%2e/prepare.py'):
+                self.assertEqual(request(port, 'GET', outside)[0], 404)
+
     def test_development_rejects_an_authority_other_than_its_actual_loopback_address(self):
         handler = getattr(SERVE, 'AnatomyDevelopmentHandler', SERVE.NoCacheHandler)
         with server(handler) as port:

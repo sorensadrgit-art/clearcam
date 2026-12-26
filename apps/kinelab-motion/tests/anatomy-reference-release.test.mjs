@@ -8,14 +8,15 @@ import { REFERENCE_ATLAS_REVIEWED_ASSETS as pins } from '../src/anatomy/referenc
 
 const app = new URL('../', import.meta.url);
 const offline = new URL('../../tools/kinelab-anatomy-offline/reference-atlas/', app);
-const metadata = JSON.parse(readFileSync(new URL('assets/anatomy/bodyparts3d-4-0/asset-metadata.json', app), 'utf8'));
+const pack = new URL('pack/', offline);
+const metadata = JSON.parse(readFileSync(new URL('assets/anatomy/bodyparts3d-4-0/asset-metadata.json', pack), 'utf8'));
 const selectionBytes = readFileSync(new URL('selection.json', offline));
 const selection = JSON.parse(selectionBytes);
 const sourceLockBytes = readFileSync(new URL('input/source-lock.json', offline));
 const sourceLock = JSON.parse(sourceLockBytes);
 const licenceReview = JSON.parse(readFileSync(new URL('licence-review.json', offline), 'utf8'));
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const actualBytes = new Map(release.manifest.assets.map(entry => [entry.id, readFileSync(new URL(entry.path, app))]));
+const actualBytes = new Map(release.manifest.assets.map(entry => [entry.id, readFileSync(new URL(entry.path, pack))]));
 const expectedParts = {
   elbow: {
     bone: ['humerus', 'radius', 'ulna'],
@@ -229,7 +230,7 @@ test('source and licence records remain traceable to release 4.0 while all patie
     assert.match(evidence.get(purpose).accessDate, /^\d{4}-\d{2}-\d{2}$/);
   }
   assert.equal(release.source.licenseUrl, 'https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html');
-  const credits = readFileSync(new URL('assets/anatomy/bodyparts3d-4-0/CREDITS.md', app), 'utf8');
+  const credits = readFileSync(new URL('assets/anatomy/bodyparts3d-4-0/CREDITS.md', pack), 'utf8');
   for (const text of [release.source.attribution, release.source.licenseUrl, metadata.licenseClarificationUrl,
     'https://creativecommons.org/licenses/by/4.0/', 'https://doi.org/10.1093/nar/gkn613']) assert.ok(credits.includes(text));
   assert.equal(metadata.coordinates.outputUnits, 'metres');

@@ -119,7 +119,7 @@ introduced. Hosting bills and actual device frame time have not been benchmarked
 | Files | Responsibility |
 |---|---|
 | `tools/kinelab-anatomy-offline/reference-atlas/` | Exact selected source inputs, source locks, licence evidence, deterministic conversion and source-preservation tests. |
-| `assets/anatomy/bodyparts3d-4-0/` in the motion app | 32 GLBs, metadata and attribution. The hyphenated folder respects the existing loader grammar. |
+| `tools/kinelab-anatomy-offline/reference-atlas/pack/assets/anatomy/bodyparts3d-4-0/`, served as `assets/anatomy/bodyparts3d-4-0/` by the local development server and the cloud-preview build only | 32 GLBs, metadata and attribution. The hyphenated folder respects the existing loader grammar. |
 | `reference-atlas-release.mjs`, `reference-atlas-pins.mjs` | Immutable manifest, separate reviewed pins, source region map, exact pack limits and empty live-binding inventory. |
 | `reference-atlas-panel.mjs`, `reference-atlas-scene.mjs`, `reference-three-binding.mjs`, `vendor/three-r160/` | On-demand camera-free UI, display transforms, lights and qualified local decoder. |
 | `dev-study-panel.mjs`, `dev-study-panel.css` | Existing Study entry, retry/close lifecycle and responsive presentation. |

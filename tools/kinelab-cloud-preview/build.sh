@@ -64,7 +64,9 @@ for row in inventory["files"]:
 if (len(asset_pins) != 34 or sum(path.endswith(".glb") for path in asset_pins) != 32
         or not {"assets/anatomy/bodyparts3d-4-0/CREDITS.md", "assets/anatomy/bodyparts3d-4-0/asset-metadata.json"}.issubset(asset_pins)):
     raise RuntimeError("Incomplete reference pack inventory")
-entries = subprocess.check_output(["git", "ls-tree", "-r", "-z", "HEAD", "--", app + "assets/anatomy/bodyparts3d-4-0/"], timeout=30)
+# The pack is stored outside the app folder, which Render publishes whole.
+pack_root = "tools/kinelab-anatomy-offline/reference-atlas/pack/"
+entries = subprocess.check_output(["git", "ls-tree", "-r", "-z", "HEAD", "--", pack_root + "assets/anatomy/bodyparts3d-4-0/"], timeout=30)
 admitted_paths = set()
 for entry in entries.split(b"\0"):
     if not entry:
@@ -72,7 +74,7 @@ for entry in entries.split(b"\0"):
     metadata, name = entry.split(b"\t", 1)
     mode, kind, oid = metadata.split()
     path = pathlib.PurePosixPath(name.decode("utf-8"))
-    relative = str(path.relative_to(app))
+    relative = str(path.relative_to(pack_root))
     if relative not in asset_pins:
         continue
     if mode not in (b"100644", b"100755") or kind != b"blob":
