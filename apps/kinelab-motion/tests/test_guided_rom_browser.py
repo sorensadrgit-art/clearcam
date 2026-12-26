@@ -486,10 +486,10 @@ class GuidedRomBrowser(unittest.TestCase):
                     page.locator('#stop-button').click()
                     expect(page.get_by_role('button', name='Start ROM session')).to_be_enabled()
 
-    def test_default_model_is_full_on_phones_and_heavy_on_computers(self):
-        """With no setting changed, a side-on squat on a phone must show the tested range."""
+    def test_default_model_is_full_on_phones_and_computers(self):
+        """With no setting changed, a side-on squat must show the tested range. A model the user chose is kept."""
         android = 'Mozilla/5.0 (Linux; Android 14; SM-S928U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36'
-        for user_agent, model, shown in ((android, 'FULL', '±35°'), (None, 'HEAVY', 'Range unknown')):
+        for user_agent, chosen, model, shown in ((android, None, 'FULL', '±35°'), (None, None, 'FULL', '±35°'), (None, 'heavy', 'HEAVY', 'Range unknown')):
             context = self.browser.new_context(user_agent=user_agent, viewport={'width': 412, 'height': 915}, service_workers='block')
             try:
                 context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(self.origin + '/') else route.abort())
@@ -497,6 +497,9 @@ class GuidedRomBrowser(unittest.TestCase):
                 page.goto(self.origin + '/', wait_until='networkidle')
                 self.install_synthetic_camera(page)
                 page.locator('#analysis-mode').select_option('squat')
+                if chosen:
+                    page.locator('.advanced-controls').evaluate('el => { el.open = true; }')
+                    page.locator('#model-choice').select_option(chosen)
                 page.get_by_role('button', name='Start ROM session').click()
                 expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=10000)
                 expect(page.locator('#model-name')).to_have_text(model)

@@ -203,7 +203,7 @@ test('four precision modes exist with the documented differences', () => {
   const a = resolvePrecisionProfile('adaptive'), p = resolvePrecisionProfile('precision'), l = resolvePrecisionProfile('lowLight');
   assert.equal(resolvePrecisionProfile('bogus'), a);
   assert.equal(p.preferredModel, 'heavy');
-  // The default mode leaves the model to the device: Full on phones, Heavy on computers.
+  // The default mode does not ask for a model, so Auto starts on Full, the one with a tested range.
   assert.equal(PRECISION_MODES.maximum.preferredModel, null);
   assert.ok(p.controller.highLatencyThresholdMs > a.controller.highLatencyThresholdMs);
   assert.ok(p.minSubjectPx > a.minSubjectPx);

@@ -20,7 +20,7 @@ export const DEFAULT_SETTINGS = deepFreeze({
     resolution: '1080p', // '480p' | '720p' | '1080p'
   },
   tracking: {
-    model: 'auto', // 'auto' (Full on phones, Heavy on desktop) | 'heavy' | 'full' | 'lite'
+    model: 'auto', // 'auto' (starts on Full) | 'heavy' | 'full' | 'lite'
     autoFallback: true,
     smoothing: 'medium', // 'off' | 'low' | 'medium' | 'high'
     confidenceThreshold: 0.55,

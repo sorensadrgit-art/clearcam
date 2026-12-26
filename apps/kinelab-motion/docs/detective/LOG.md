@@ -747,10 +747,15 @@ The owner chose "Show angle with range".
 - **Weak spots:** time matching for `P06` from `Cam4` was poor (correlation 0.34 to 0.71; 0.97 or more everywhere else). Nine people and one run are too few to call one model better than the other in general.
 - **Effect on the app: none.** Heavy keeps "Range unknown", and `trust-data.json` does not change. Computers still start on Heavy.
 
+**Changed, 2026-12-25: computers start on Full too.** The owner approved the change and its deployment after the Heavy result.
+
+- **Change:** Auto starts every device on Full. A model the user chose is kept, and the Precision mode still asks for Heavy. The app no longer calls Heavy "High accuracy".
+- **Leg recovery:** when a leg is unclear, a session on Full can borrow readings from Heavy. They were already shown apart from the measured angles, with `±?`.
+- **Tests:** a phone and a computer with default settings, and a computer where Heavy was chosen. The computer case failed before the change. A made-up camera and pose, not a real person.
+
 ### Waiting on the owner
 
 - Whether PBL also runs on the other 108 clips. Only the 36 gate clips are approved.
-- Whether computers should start on Full too. Recommended: yes. Full passed the limit on these clips and has a range to show; Heavy did not.
 - Whether the correction stays held. Recommended: yes.
 - The phone check, the screen choice, and any deletions on the PC.
 

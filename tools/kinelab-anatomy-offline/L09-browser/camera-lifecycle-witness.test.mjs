@@ -172,7 +172,7 @@ function cameraHarness({ anatomy = false, negativeControl, heldStart } = {}) {
       setSubjectExtent: noop, setEnhancer: noop, setMinSubjectPx: noop,
     },
     frameLoop() { calls.frameLoop++; }, overlay: { clear: noop }, deviceLevel: { stop: noop },
-    resolveModelChoice, isLikelyMobile: () => false, switchExercise: noop, supportsVideoFrameCallback, FrameSampler,
+    resolveModelChoice, switchExercise: noop, supportsVideoFrameCallback, FrameSampler,
     missedFrames, selectFrameTime, performance: { now: () => frameNow },
     readAnatomySurfaceAuthorization,
     // The camera path now goes through the real acquisition helpers and precision engine

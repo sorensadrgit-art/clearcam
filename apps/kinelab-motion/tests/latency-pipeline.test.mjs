@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { selectFrameTime, missedFrames, supportsVideoFrameCallback } from '../src/tracking/frame-clock.mjs';
-import { isLikelyMobile, resolveModelChoice } from '../src/tracking/device-profile.mjs';
+import { resolveModelChoice } from '../src/tracking/device-profile.mjs';
 import { PerformanceMonitor, percentile } from '../src/tracking/performance-monitor.mjs';
 import { PoseInterpolator } from '../src/filters/pose-interpolator.mjs';
 import { validateSettings } from '../src/settings/settings-schema.mjs';
@@ -33,21 +33,11 @@ test('Missed camera frames come from presentedFrames gaps', () => {
   assert.equal(supportsVideoFrameCallback({}), false);
 });
 
-test('Auto model starts phones on Full and desktops on Heavy; explicit choices win', () => {
-  assert.equal(resolveModelChoice('auto', { mobile: true }), 'full');
-  assert.equal(resolveModelChoice('auto', { mobile: false }), 'heavy');
-  assert.equal(resolveModelChoice('heavy', { mobile: true }), 'heavy');
-  assert.equal(resolveModelChoice('lite', { mobile: false }), 'lite');
-  const nav = ua => ({ userAgent: ua, maxTouchPoints: 0 });
-  assert.equal(isLikelyMobile({ navigator: nav('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)') }), true);
-  assert.equal(isLikelyMobile({ navigator: nav('Mozilla/5.0 (Linux; Android 15; Pixel 9)') }), true);
-  assert.equal(isLikelyMobile({ navigator: nav('Mozilla/5.0 (X11; Linux x86_64) Chrome/131') , matchMedia: () => ({ matches: false }) }), false);
-  // iPadOS with a desktop UA: touch + coarse pointer.
-  assert.equal(isLikelyMobile({
-    navigator: { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 5 },
-    matchMedia: () => ({ matches: true }),
-  }), true);
-  assert.equal(isLikelyMobile({ navigator: { userAgentData: { mobile: true }, userAgent: '' } }), true);
+test('Auto model starts every device on Full; explicit choices win', () => {
+  assert.equal(resolveModelChoice('auto'), 'full');
+  assert.equal(resolveModelChoice('auto', { mobile: false }), 'full', 'a computer too: Full is the only model with a tested range');
+  assert.equal(resolveModelChoice('heavy'), 'heavy');
+  assert.equal(resolveModelChoice('lite'), 'lite');
 });
 
 test('Settings v4: stored Heavy default moves to Auto; explicit Full/Lite stay; prediction defaults on', () => {
@@ -187,8 +177,8 @@ test('A live fallback keeps an Auto preference; explicit models are replaced', a
   const { modelPreferenceAfterFallback, resolveModelChoice } = await import('../src/tracking/device-profile.mjs');
   const saved = modelPreferenceAfterFallback('auto', 'lite');
   assert.equal(saved, 'auto');
-  // Next session starts from the device default again, not Lite.
-  assert.equal(resolveModelChoice(saved, { mobile: true }), 'full');
+  // The next session starts on Full again, not Lite.
+  assert.equal(resolveModelChoice(saved), 'full');
   assert.equal(modelPreferenceAfterFallback('heavy', 'full'), 'full');
 });
 

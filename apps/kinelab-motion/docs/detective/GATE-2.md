@@ -78,7 +78,7 @@ The owner decided on 2026-12-25 that students see the live knee angle, always wi
 
 - **Squats on the Full model with the Auto angle setting, seen from nearly side-on:** `±35°`, the worst range of the 70° views, with a sentence saying where it comes from.
 - **Everything else:** `±?` or "Range unknown". This includes every other movement, turning more than 35° away from side-on, and the Heavy model.
-- **Which model starts:** phones and tablets start on Full, so a side-on squat shows `±35°` with default settings. Computers start on Heavy and show "Range unknown". The owner decided this on 2026-12-25. In the first release with the range (`8a6fba8`), phones also started on Heavy.
+- **Which model starts:** Full, on every device, so a side-on squat shows `±35°` with default settings. The owner decided this on 2026-12-25: first for phones, then for computers after Heavy failed the same test. A model the user chose is kept, and the Precision mode still asks for Heavy.
 - PC-check, RTMPose and correction numbers stay hidden.
 - Replays mark every knee angle `±?` on the picture and in the angle list, because a recording does not store the view and settings it was made with. Session results, charts and exports do not show a range yet. Live rep range of motion, change from the standing baseline and the left-right difference are knee differences that were not tested, so they show `±?`. In the releases of 2026-12-25 (`8a6fba8`, `6928309`) they showed nothing.
 
@@ -86,7 +86,6 @@ The owner decided on 2026-12-25 that students see the live knee angle, always wi
 
 - Whether the correction stays held.
 - Whether PBL also runs on the other 108 clips. It would not change this gate.
-- Whether computers should start on Full, as phones do. Recommended: yes.
 - The phone check, the screen choice, and any deletions on the PC.
 
 Deploying `main` is no longer open: `babcb6f` is live on `cam-tracker.onrender.com` since 2026-12-25, after the owner's explicit go ([record](../../../../docs/engineering/DEPLOYMENT_LEDGER.md#render-deployment-of-babcb6f-2026-12-25)).
