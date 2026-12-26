@@ -13,8 +13,8 @@ function deepFreeze(obj) {
 export const PRECISION_MODES = deepFreeze({
   maximum: {
     label: 'Maximum enhancement',
-    description: 'Responsive lighting assistance, joint-angle checks and brief visual tracking continuity. With Model on Auto, starts on Full on phones and Heavy on computers, then adapts to the performance your device can sustain.',
-    preferredModel: null, // device default: the accuracy range was tested on Full, so phones start there
+    description: 'Responsive lighting assistance, joint-angle checks and brief visual tracking continuity. With Model on Auto, starts on Full, then adapts to the performance your device can sustain.',
+    preferredModel: null, // Auto starts on Full, the model with a tested accuracy range
     minSubjectPx: 480,
     enhancement: true,
     responsiveLighting: true,
@@ -26,7 +26,7 @@ export const PRECISION_MODES = deepFreeze({
   adaptive: {
     label: 'Adaptive',
     description: 'Balanced speed and strictness. Steps down to a faster model when the device cannot keep up.',
-    preferredModel: null, // device default (Heavy on desktop, Full on phones)
+    preferredModel: null, // Auto starts on Full
     minSubjectPx: 320, // source pixels kept on the person for the landmark crop
     enhancement: false,
     controller: { highLatencyThresholdMs: 110, lowFpsThreshold: 8, allowUpgrade: true },

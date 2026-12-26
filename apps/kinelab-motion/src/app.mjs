@@ -34,7 +34,7 @@ import { KinematicBoneFilter } from './filters/kinematic-filter.mjs';
 import { PoseInterpolator } from './filters/pose-interpolator.mjs';
 import { PerformanceMonitor } from './tracking/performance-monitor.mjs';
 import { supportsVideoFrameCallback, selectFrameTime, missedFrames, FrameSampler } from './tracking/frame-clock.mjs';
-import { isLikelyMobile, resolveModelChoice, modelPreferenceAfterFallback } from './tracking/device-profile.mjs';
+import { resolveModelChoice, modelPreferenceAfterFallback } from './tracking/device-profile.mjs';
 import { DeviceLevel, correctImageRoll, correctWorldRoll } from './tracking/device-level.mjs';
 import { setAngleConvention, getAngleConvention, formatAngle, angleLabel } from './biomechanics/angle-convention.mjs';
 import { angleReliability } from './biomechanics/angle-reliability.mjs';
@@ -1752,7 +1752,7 @@ async function startCamera() {
     // and the performance controller steps down if the device cannot sustain it.
     const wantedModel = cfg.tracking.model === 'auto' && precision.profile.preferredModel
       ? precision.profile.preferredModel
-      : resolveModelChoice(cfg.tracking.model, { mobile: isLikelyMobile() });
+      : resolveModelChoice(cfg.tracking.model);
     await runner.initialize(wantedModel, statusStr => announce(statusStr));
     if (appState.sessionToken !== currentToken) return;
     // initialize() may itself fall back from Heavy to Full if Heavy fails to load.

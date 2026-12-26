@@ -73,7 +73,7 @@
 
 KineLab Motion 2.0 is an interactive, single-camera real-time motion analysis and biomechanics platform integrated directly into the Clearcam project.
 
-- **33-Landmark Pose Tracking**: Powered by Google MediaPipe Tasks Vision (`@mediapipe/tasks-vision@1.2.3`), defaulting to the Heavy model with automatic Full fallback.
+- **33-Landmark Pose Tracking**: Powered by Google MediaPipe Tasks Vision (`@mediapipe/tasks-vision@1.2.3`), starting on the Full model, with automatic fallback to Lite.
 - **3D Metric Vector Kinematics**: Computes 3D joint angles and sagittal trunk tilt from pelvis-centered metric coordinates in meters ($X, Y, Z$), perspective-invariant to camera angle or depth foreshortening.
 - **Smart Body Framing Assistant**: Real-time on-canvas positioning radar and limb guidance, with upper-body decoupling for seated or close-up exercise tracking.
 - **One Euro Temporal Smoothing**: Eliminates joint jitter at rest while preserving instantaneous response during explosive movements.
