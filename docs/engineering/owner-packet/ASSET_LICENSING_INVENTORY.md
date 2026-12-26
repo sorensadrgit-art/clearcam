@@ -7,15 +7,15 @@ All paths are relative to the repository root. `file:N` means line N.
 
 > **Note, 2026-12-25: this inventory misses one pack.** Since 2026-12-13 the repository holds 32 elbow and knee meshes
 > converted from BodyParts3D (`tools/kinelab-anatomy-offline/reference-atlas/pack/assets/anatomy/bodyparts3d-4-0/`; source, licence CC BY 4.0 and
-> changes are in its [CREDITS.md](../../../tools/kinelab-anatomy-offline/reference-atlas/pack/assets/anatomy/bodyparts3d-4-0/CREDITS.md)). Render publishes
-> the folder it was added to (`apps/kinelab-motion/assets/`), so the files can be downloaded from the live site, but the app there cannot show them
+> changes are in its [CREDITS.md](../../../tools/kinelab-anatomy-offline/reference-atlas/pack/assets/anatomy/bodyparts3d-4-0/CREDITS.md)). Render published
+> the folder it was added to (`apps/kinelab-motion/assets/`), so the files could be downloaded from the live site (see the update below), but the app there cannot show them
 > (`apps/kinelab-motion/src/anatomy/preview-gate.mjs:27-46`). So the rows "Mesh bytes in repo or shipped: None" and
 > "Already on the public web" below are out of date. The pack is separate from rows M01-M23, which are still held. No
 > licence reviewer or educator sign-off for the pack is recorded here.
 >
 > **Update, 2026-12-26 (UTC):** `main` now stores this pack outside the folder Render publishes. That was not enough:
 > `11b1df8` removed the files, but Render still served all 34 ten minutes after the deployment. So each old address now holds
-> a short "Not available" note, which replaces the file at the next Render deployment. Keep the notes: deleting them, or going
+> a short "Not available" note, live since 03:01:55Z ([record](../DEPLOYMENT_LEDGER.md#render-deployment-of-1146f7d-2026-12-26)). Keep the notes: deleting them, or going
 > back to `8b9fa88` or earlier, can bring the files back. The pack stays held until it can be shown with credit there and the
 > licence and educator reviews exist. On the licence: the publisher's licence page and its
 > [notice of 2026-11-26](https://dbarchive.biosciencedbc.jp/update_histories/180), both read again on 2026-12-26, say CC BY 4.0 is

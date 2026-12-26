@@ -1,8 +1,8 @@
 # ClearCam / KineLab Motion — project status
 
-> **Current state (2026-12-26 UTC) — read this first.** `main` was `8b9fa88` (PR #155) when this was written,
-> the live commit. Render `cam-tracker` serves `8b9fa88` (PR #155) since 2026-12-26 01:19:54Z, after the owner's explicit go.
-> Auto-Deploy is off. The rollback target is `babcb6f`, not rehearsed ([record](DEPLOYMENT_LEDGER.md#render-deployment-of-8b9fa88-2026-12-26)).
+> **Current state (2026-12-26 UTC) — read this first.** `main` was `1146f7d` (PR #158) when this was written,
+> the live commit. Render `cam-tracker` serves `1146f7d` (PR #158) since 2026-12-26 03:01:55Z, after the owner's explicit go.
+> Auto-Deploy is off. The rollback target is `11b1df8`, not rehearsed; older versions publish the withdrawn meshes ([record](DEPLOYMENT_LEDGER.md#render-deployment-of-1146f7d-2026-12-26)).
 > Cloudflare is unchanged: Anatomy `5043898d`, Motion recovery `09b452f0`. T36 stays on **HOLD**; the Render
 > deployment is not T36 acceptance. Waiting on the owner: [T36 checklist](owner-packet/T36_REMAINING_HUMAN_CHECKS.md)
 > and [movement detective](../../apps/kinelab-motion/docs/detective/GATE-2.md#open-for-the-owner). Everything below
