@@ -11,6 +11,7 @@ import { ExposureAdapter } from './tracking/exposure-adapter.mjs';
 import { JointAngleStabilizer } from './precision/joint-angle-stabilizer.mjs';
 import { restartObservedMovement } from './precision/exercise-observation.mjs';
 import { GuidedRomController } from './ui/guided-rom.mjs';
+import { StageView, cameraErrorKind } from './ui/stage-view.mjs';
 import { ANGLE_DEFINITIONS, SKELETON_CONNECTIONS } from './pose-math.mjs';
 import {
   getJointAngles,
@@ -253,6 +254,7 @@ const continuity = new PoseContinuity({ holdMs: 250 });
 const angleGuard = new JointAngleStabilizer();
 const exposure = new ExposureAdapter();
 const guidedRom = new GuidedRomController({ document });
+const stageView = new StageView(document);
 let trustData = null;
 void loadTrustData().then(data => { trustData = data; });
 
@@ -753,7 +755,7 @@ function announce(message, isError = false) {
 }
 
 function updateTrackingHUD(status, framing = null, bodyLock = 'lost') {
-  let text = status === 'good' ? 'Body visible · Tracking stable'
+  let text = status === 'good' ? 'Tracking your body'
     : status === 'partial' ? 'Partial body · Angles may be missing'
     : status === 'lost' ? 'Move into frame · Full body needed'
     : 'Waiting for camera';
@@ -1100,7 +1102,6 @@ function frameLoop(callbackTime) {
       landmarks: renderedLandmarks,
       angles: appState.lastAngles,
       timestampMs: now,
-      framing: appState.lastFraming,
     }, {
       armObservation: appState.armObservation,
       freeTracking: cfg.exercise.activeExercise === 'free' && !precision.validity?.subjectLost &&
@@ -1111,6 +1112,7 @@ function frameLoop(callbackTime) {
       showJointMarkers: cfg.overlays.showJointMarkers,
       showDegreeLabels: cfg.overlays.showDegreeLabels && nodes.showAngles.checked,
       kneeRange: liveKneeRange(),
+      focusJoint: cfg.exercise.activeExercise === 'free' ? null : guidedRom.model?.joint,
       showAngleArcs: cfg.overlays.showAngleArcs && nodes.showArcs.checked,
       showMotionTrails: !continuityFrame.hasStale && cfg.overlays.showMotionTrails,
       showDirection: !continuityFrame.hasStale && cfg.overlays.showDirection,
@@ -1549,6 +1551,7 @@ function setLiveUI(isLive) {
   nodes.captureLabel.classList.toggle('is-live', isLive);
   nodes.captureLabel.lastElementChild.textContent = isLive ? 'LIVE' : (appState.starting ? 'STARTING' : 'OFFLINE');
   nodes.empty.hidden = isLive;
+  stageView.setSession(isLive ? 'live' : appState.starting ? 'starting' : 'idle');
 }
 
 function clearMetricsUI() {
@@ -1572,6 +1575,7 @@ function watchCamera(stream, token) {
     stopCamera();
     if (anatomyDevPage) retireDevelopmentStage();
     announce('Camera disconnected. Start it manually to resume live Motion.', true);
+    stageView.error('disconnected');
   }
   unwatchCamera = () => {
     for (const track of tracks) track.removeEventListener('ended', ended);
@@ -1683,6 +1687,7 @@ async function startCamera() {
   }
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     announce('Camera access requires HTTPS or localhost and a supported browser.', true);
+    stageView.error('unsupported', 'Camera access requires HTTPS or localhost and a supported browser.');
     return;
   }
 
@@ -1753,7 +1758,7 @@ async function startCamera() {
     const wantedModel = cfg.tracking.model === 'auto' && precision.profile.preferredModel
       ? precision.profile.preferredModel
       : resolveModelChoice(cfg.tracking.model);
-    await runner.initialize(wantedModel, statusStr => announce(statusStr));
+    await runner.initialize(wantedModel, status => { announce(status); stageView.loadStatus(status); });
     if (appState.sessionToken !== currentToken) return;
     // initialize() may itself fall back from Heavy to Full if Heavy fails to load.
     adaptive.setCurrentModel(runner.activeModel);
@@ -1764,7 +1769,8 @@ async function startCamera() {
     appState.starting = false;
     appState.active = true;
     setLiveUI(true);
-    nodes.stage?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    announce('Camera on. Press Record to save this session.');
+    stageView.reveal(matchMedia('(prefers-reduced-motion: reduce)').matches);
 
     switchExercise(cfg.exercise.activeExercise);
     appState.useVideoFrameCallback = supportsVideoFrameCallback(nodes.video);
@@ -1788,6 +1794,7 @@ async function startCamera() {
           : 'Unable to start. Verify camera connection, network access for model, then retry.',
       true
     );
+    stageView.error(cameraErrorKind(name), nodes.message.textContent);
     nodes.message.scrollIntoView?.({ block: 'nearest' });
   }
 }
@@ -1895,8 +1902,15 @@ function fillSelect(select, items, placeholder = null) {
   for (const [value, label] of items) select.append(new Option(label, value));
 }
 
+/** Shows only what has data: nothing saved, a list to choose from, or one open session. */
+function syncSessionsView(count) {
+  nodes.analyticsDrawer.dataset.view = appState.currentSessionViewing ? 'session' : count ? 'list' : 'empty';
+  nodes.analyticsDrawer.dataset.compare = String(count > 1);
+}
+
 function updateSessionsList() {
   const index = storage.getIndex();
+  syncSessionsView(index.length);
   nodes.sessionCountBadge.textContent = String(index.length);
   nodes.savedSessionsList.innerHTML = '';
 
@@ -1905,7 +1919,7 @@ function updateSessionsList() {
     fillSelect(nodes.sessionSelectTop, index.map(item => [
       item.id,
       `${String(item.exerciseId).toUpperCase()} · ${item.recordedAt ? new Date(item.recordedAt).toLocaleTimeString() : item.id} (${item.finalReps} reps)`,
-    ]), '-- Choose a session --');
+    ]), 'Choose a session');
     if (curId && index.some(item => item.id === curId)) {
       nodes.sessionSelectTop.value = curId;
     }
@@ -1924,7 +1938,6 @@ function updateSessionsList() {
   }
 
   if (index.length === 0) {
-    nodes.savedSessionsList.innerHTML = '<div style="color: #6d7d93; font-size: 11px; padding: 10px;">No saved sessions yet. Click "Record" during a movement to save a session.</div>';
     return;
   }
 
@@ -1941,7 +1954,7 @@ function updateSessionsList() {
     const meta = document.createElement('span');
     meta.className = 'session-meta';
     const durSec = (item.durationMs / 1000).toFixed(1);
-    meta.textContent = `${durSec}s · ${item.frameCount} frames ${item.hasVideo ? '📹 Video' : ''}`;
+    meta.textContent = `${durSec}s · ${item.frameCount} frames ${item.hasVideo ? '· video' : ''}`;
 
     info.append(title, meta);
 
@@ -1949,6 +1962,7 @@ function updateSessionsList() {
     btn.type = 'button';
     btn.className = 'btn btn-ghost';
     btn.textContent = 'Load & Inspect';
+    btn.setAttribute('aria-label', `Load & Inspect ${title.textContent}`);
     btn.addEventListener('click', () => loadSessionForPlayback(item.id));
 
     div.append(info, btn);
@@ -1966,6 +1980,7 @@ function releaseReplayVideo() {
 
 function resetReplayView(title) {
   appState.currentSessionViewing = null;
+  syncSessionsView(storage.getIndex().length);
   appState.cancelReview();
   showMovementReport(null);
   player.stop();
@@ -2005,7 +2020,7 @@ function renderRepResults(reps, profile) {
     return;
   }
   nodes.resAvgRom.textContent = s.avgRomDeg !== null
-    ? `${Math.round(s.avgRomDeg)}°${s.romCvPct !== null ? ` ±${Math.round(s.romCvPct)}%` : ''}`
+    ? `${Math.round(s.avgRomDeg)}°${s.romCvPct !== null ? ` · varies ${Math.round(s.romCvPct)}%` : ''}`
     : '—';
   nodes.resTempo.textContent = s.avgPhase1Ms !== null
     ? `${fmtSec(s.avgPhase1Ms)} / ${fmtSec(s.avgPhase2Ms)}${s.repsPerMin !== null ? ` · ${Math.round(s.repsPerMin)}/min` : ''}`
@@ -2021,6 +2036,7 @@ async function loadSessionForPlayback(sessionId) {
 
   replayStageEpoch = stageEpoch;
   appState.currentSessionViewing = fullSession;
+  syncSessionsView(storage.getIndex().length);
   appState.cancelReview();
   safeUi(() => showMovementReport(fullSession));
   player.loadSession(fullSession);
@@ -2086,9 +2102,9 @@ async function loadSessionForPlayback(sessionId) {
     renderRepResults(reps, repProfile);
     if (symCount > 0) {
       const avgSym = Math.round((symSum / symCount) * 10) / 10;
-      nodes.resSymmetry.textContent = avgSym <= 10 ? `Balanced (±${avgSym}°)` : `Asymmetric (±${avgSym}°)`;
+      nodes.resSymmetry.textContent = avgSym <= 10 ? `Balanced (${avgSym}° apart)` : `Asymmetric (${avgSym}° apart)`;
     } else {
-      nodes.resSymmetry.textContent = 'Stable';
+      nodes.resSymmetry.textContent = 'Not measured';
     }
   }
 
@@ -2126,7 +2142,7 @@ async function loadSessionForPlayback(sessionId) {
 
 // Timeline Player subscription
 player.subscribe((frame, isPlaying) => {
-  nodes.playPauseBtn.textContent = isPlaying ? '⏸ Pause' : '▶ Play';
+  nodes.playPauseBtn.textContent = isPlaying ? 'Pause' : 'Play';
   if (!frame) return;
 
   nodes.timelineScrubber.value = String(frame.index);

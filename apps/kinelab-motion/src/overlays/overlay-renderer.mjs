@@ -123,7 +123,7 @@ export class OverlayRenderer {
     if (showDegreeLabels) {
       AngleArcRenderer.drawLabels(ctx, landmarks, angles, project, width, height, {
         freeTracking: options.freeTracking, armObservation: options.armObservation, kneeRange: options.kneeRange,
-        scale: angleScale, highContrast: options.highContrast,
+        focusJoint: options.focusJoint, scale: angleScale, highContrast: options.highContrast,
         minVisibility,
       });
     }

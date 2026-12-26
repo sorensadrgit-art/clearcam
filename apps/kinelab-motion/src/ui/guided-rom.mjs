@@ -95,6 +95,23 @@ export function deriveGuidedRom({
       reached ? 'Practice target reached. No need to move farther.' : movement.cue };
 }
 
+/** Where the angle, its range and the target sit on the 0 to 180 degree scale, as fractions. Drawing only. */
+export function scalePositions({ value = null, rangeDeg = null, target = null } = {}) {
+  const at = deg => cap(deg, 0, 180) / 180;
+  return {
+    value: finite(value) ? at(value) : null,
+    band: finite(value) && finite(rangeDeg) ? [at(value - rangeDeg), at(value + rangeDeg)] : null,
+    target: finite(target) ? at(target) : null,
+  };
+}
+
+// The dial is a circle of 100 path units with the scale on the first 75.
+const DIAL_UNITS = 75;
+function placeOnDial(node, start, length) {
+  node?.setAttribute('stroke-dasharray', `${length * DIAL_UNITS} 100`);
+  node?.setAttribute('stroke-dashoffset', String(-start * DIAL_UNITS));
+}
+
 function text(node, value) {
   if (node && node.textContent !== value) node.textContent = value;
 }
@@ -109,7 +126,8 @@ export class GuidedRomController {
       'guided-cue', 'guided-setup', 'guided-progress', 'guided-progress-fill', 'guided-progress-text',
       'guided-best', 'guided-best-label', 'guided-reps', 'guided-side', 'guided-joint', 'guided-joint-row',
       'guide-step-position', 'guide-step-move', 'guided-camera-angle', 'guided-camera-target',
-      'guided-camera-status', 'guided-range', 'guided-camera-range', 'guided-range-note'].map(id => [id, document?.getElementById(id)]));
+      'guided-camera-status', 'guided-camera-title', 'guided-camera-reps', 'camera-readout',
+      'guided-range-band', 'guided-target-tick', 'guided-range', 'guided-camera-range', 'guided-range-note'].map(id => [id, document?.getElementById(id)]));
     this.frame = { exerciseId: document?.getElementById('analysis-mode')?.value ?? 'squat', live: false };
     this.peaks = new Map();
     this.previousKey = null;
@@ -175,20 +193,25 @@ export class GuidedRomController {
       // The peak keeps the range it was measured with; the model or view may change later.
       if (!(this.peaks.get(model.key)?.value > model.value)) this.peaks.set(model.key, { value: model.value, range });
     }
-    if (n['guided-rom']) {
-      n['guided-rom'].dataset.state = model.state;
-      n['guided-rom'].dataset.target = model.target === null ? 'unset' : 'set';
+    // The desktop card and the phone readout show the same state.
+    const counted = !['free', 'single_leg_balance'].includes(model.exerciseId);
+    for (const view of [n['guided-rom'], n['camera-readout']]) {
+      if (!view) continue;
+      Object.assign(view.dataset, { state: model.state, kind: model.kind, target: model.target === null ? 'unset' : 'set',
+        reached: String(model.reached), reps: counted ? 'counted' : 'none',
+        range: !shownRange ? 'none' : range.deg === null ? 'unknown' : 'known' });
     }
     text(n['guided-rom-title'], model.title);
     text(n['guided-status'], model.status);
     text(n['guided-current'], model.value === null ? '—' : model.kind === 'balance' ? model.value.toFixed(1) : String(Math.round(model.value)));
-    text(n['guided-unit'], model.kind === 'balance' ? 'seconds' : 'degrees');
+    text(n['guided-unit'], model.value === null ? '' : model.kind === 'balance' ? ' s' : '°');
+    text(n['guided-camera-title'], model.title);
     text(n['guided-camera-angle'], model.value === null ? '—' : model.kind === 'balance' ? `${model.value.toFixed(1)} s` : `${Math.round(model.value)}°`);
     text(n['guided-range'], shownRange);
     text(n['guided-camera-range'], shownRange);
     text(n['guided-range-note'], range?.note ?? '');
     if (n['guided-range-note']) n['guided-range-note'].hidden = !range || !this.frame.live;
-    text(n['guided-camera-target'], model.kind === 'balance' ? 'Hold timer' : model.target === null ? 'Optional' : `${model.target}°`);
+    text(n['guided-camera-target'], model.target === null ? 'Not set' : `${model.target}°`);
     text(n['guided-camera-status'], model.state === 'paused' && this.frame.framing?.missingSegments?.includes('selectedJoint')
       ? model.cue : model.status);
     text(n['guided-cue'], model.cue);
@@ -200,9 +223,18 @@ export class GuidedRomController {
     text(n['guided-best-label'], model.kind === 'balance' ? 'Best observed hold'
       : `Best observed angle${peak?.range ? ` (${peak.range.short})` : ''}`);
     text(n['guided-best'], finite(best) ? `${model.kind === 'balance' ? best.toFixed(1) + ' s' : Math.round(best) + '°'}` : '—');
-    text(n['guided-reps'], String(Math.max(0, Math.floor(this.frame.repCount ?? 0))));
+    const reps = String(Math.max(0, Math.floor(this.frame.repCount ?? 0)));
+    text(n['guided-reps'], reps);
+    text(n['guided-camera-reps'], reps);
     const progress = model.progress;
-    n['guided-progress-fill']?.setAttribute('stroke-dasharray', `${(progress ?? 0) * 0.75} 100`);
+    const scale = scalePositions({ value: model.kind === 'angle' ? model.value : null, rangeDeg: range?.deg, target: model.target });
+    const [low, high] = scale.band ?? [0, 0];
+    placeOnDial(n['guided-progress-fill'], scale.value ?? 0, 0);
+    placeOnDial(n['guided-range-band'], low, high - low);
+    placeOnDial(n['guided-target-tick'], scale.target ?? 0, 1 / DIAL_UNITS);
+    for (const [name, position] of Object.entries({ value: scale.value ?? 0, low, high, target: scale.target ?? 0 })) {
+      n['camera-readout']?.style?.setProperty(`--${name}`, `${(position * 100).toFixed(1)}%`);
+    }
     const meter = n['guided-progress'];
     if (meter) {
       meter.setAttribute('aria-valuemax', String(model.target ?? 180));
@@ -215,7 +247,7 @@ export class GuidedRomController {
         : `${Math.round(model.value)} degrees${range ? `, ${range.spoken}` : ''}; practice target ${model.target} degrees.`);
     }
     text(n['guided-progress-text'], model.kind === 'balance' ? 'Observed time only' : model.value === null ? 'Waiting for a clear observation' : model.target === null
-      ? 'Watch your comfortable range' : model.reached ? 'Practice target reached' : `${Math.round(progress)}% of your practice target`);
+      ? 'Move within your comfort' : model.reached ? 'Practice target reached' : `${Math.round(progress)}% of your practice target`);
     text(n['guided-target-label'], model.target === null ? 'Your practice target' : `Your practice target · ${model.target}°`);
     const invalidTarget = target !== '' && model.target === null;
     n['guided-target']?.setAttribute('aria-invalid', String(invalidTarget));
