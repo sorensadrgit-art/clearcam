@@ -520,6 +520,93 @@ class GuidedRomBrowser(unittest.TestCase):
             expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=10000)
             page.wait_for_function(on_screen, timeout=3000)
 
+    def test_live_angle_range_and_controls_share_one_screen(self):
+        """The angle is never shown without its range beside it, and Stop and Record never scroll away."""
+        for width, height in ((320, 640), (390, 844), (844, 390), (932, 430), (820, 1180), (1440, 900)):
+            with self.subTest(width=width, height=height), self.open_app(width, height) as page:
+                page.emulate_media(reduced_motion='reduce')
+                self.install_synthetic_camera(page)
+                page.locator('#analysis-mode').select_option('squat')
+                page.get_by_role('button', name='Start ROM session').click()
+                expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=10000)
+                strip = page.locator('#camera-readout').is_visible()
+                self.assertEqual(strip, width <= 900 or height <= 500)
+                self.assertNotEqual(strip, page.locator('#guided-progress').is_visible())
+                figure, spread = ('#guided-camera-angle', '#guided-camera-range') if strip else ('.angle-figure', '#guided-range')
+                for exercise, shown in (('squat', '±35°'), ('sit_to_stand', 'Range unknown')):
+                    page.locator('#analysis-mode').evaluate(
+                        "(el, value) => { el.value = value; el.dispatchEvent(new Event('change', {bubbles: true})); }", exercise)
+                    expect(page.locator(spread)).to_have_text(shown, timeout=5000)
+                    expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=5000)
+                    for size in ('compact', 'large', 'xl'):
+                        page.locator('#angle-size').evaluate(
+                            "(el, value) => { el.value = value; el.dispatchEvent(new Event('change', {bubbles: true})); }", size)
+                        with self.subTest(width=width, height=height, exercise=exercise, size=size):
+                            layout = page.evaluate("""([figure, spread]) => {
+                              const box = q => { const el = document.querySelector(q), r = el.getBoundingClientRect();
+                                return {left:r.left, right:r.right, top:r.top, bottom:r.bottom, width:r.width, font:parseFloat(getComputedStyle(el).fontSize)}; };
+                              return {figure:box(figure), spread:box(spread), stop:box('#stop-button'), record:box('#record-button'),
+                                live:box('#capture-label'), stage:box('#video-stage'), strip:box('#camera-readout'),
+                                scroll:document.documentElement.scrollWidth, screen:[innerWidth, innerHeight]};
+                            }""", [figure, spread])
+                            for name in ('figure', 'spread', 'stop', 'record', 'live'):
+                                box = layout[name]
+                                self.assertTrue(box['width'] > 0 and box['left'] >= 0 and box['top'] >= 0
+                                                and box['right'] <= width and box['bottom'] <= height, (name, layout))
+                            number, spread_box = layout['figure'], layout['spread']
+                            if strip:
+                                self.assertLess(spread_box['top'], number['bottom'], layout)
+                                self.assertLess(spread_box['left'] - number['right'], 32, layout)
+                                dock = layout['stop']['top'] if height > 500 else height
+                                self.assertLessEqual(max(number['bottom'], spread_box['bottom']), dock, layout)
+                            else:
+                                self.assertLess(spread_box['top'] - number['bottom'], 16, layout)
+                            self.assertGreaterEqual(spread_box['font'], number['font'] * .45 if shown == '±35°' else 14, layout)
+                            self.assertLessEqual(layout['scroll'], width, layout)
+                            if strip and height > 500:
+                                self.assertAlmostEqual(layout['stage']['width'], layout['strip']['width'], delta=1)
+                page.locator('#stop-button').click()
+                expect(page.get_by_role('button', name='Start ROM session')).to_be_enabled()
+
+    def test_camera_area_says_starting_blocked_and_ready(self):
+        with self.open_app(412, 915) as page:
+            stage, title = page.locator('#stage-empty'), page.locator('#stage-title')
+            expect(stage).to_have_attribute('data-state', 'idle')
+            page.evaluate("""() => { navigator.mediaDevices.getUserMedia = () => new Promise((_, reject) => { window.refuse = reject; }); }""")
+            page.get_by_role('button', name='Start ROM session').click()
+            expect(stage).to_have_attribute('data-state', 'starting')
+            expect(title).to_have_text('Starting your camera')
+            expect(page.locator('#stop-button')).to_be_visible()
+            page.evaluate("() => refuse(new DOMException('no', 'NotAllowedError'))")
+            expect(stage).to_have_attribute('data-state', 'error')
+            expect(title).to_have_text('Camera access is blocked')
+            expect(page.locator('#stage-caption')).to_contain_text('Enable camera access in browser settings')
+            self.install_synthetic_camera(page)
+            page.get_by_role('button', name='Start ROM session').click()
+            expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=10000)
+            expect(stage).to_be_hidden()
+            page.locator('#stop-button').click()
+            expect(stage).to_be_visible()
+            expect(stage).to_have_attribute('data-state', 'idle')
+
+    def test_sessions_panel_shows_only_what_exists(self):
+        with self.open_app(412, 915) as page:
+            page.locator('#open-recordings').click()
+            expect(page.locator('#sessions-empty')).to_be_visible()
+            for hidden in ('#play-pause-btn', '#replay-stage', '#compare-btn', '#session-select-top'):
+                expect(page.locator(hidden)).to_be_hidden()
+            expect(page.locator('#import-bundle-btn')).to_be_visible()
+            self.install_synthetic_camera(page)
+            page.evaluate('scrollTo(0, 0)')
+            page.get_by_role('button', name='Start ROM session').click()
+            expect(page.locator('#guided-status')).to_have_text('Live observed angle', timeout=10000)
+            page.locator('#record-button').click()
+            page.wait_for_timeout(700)
+            page.locator('#stop-button').click()
+            expect(page.locator('#play-pause-btn')).to_be_visible(timeout=5000)
+            expect(page.locator('#sessions-empty')).to_be_hidden()
+            expect(page.locator('#compare-btn')).to_be_hidden()
+
     def test_a_recording_shown_after_stopping_marks_its_knee_angles(self):
         with self.open_app(412, 915) as page:
             self.install_synthetic_camera(page)

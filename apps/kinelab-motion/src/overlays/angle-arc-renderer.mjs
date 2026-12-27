@@ -113,16 +113,23 @@ export class AngleArcRenderer {
     scale = 1.0,
     minVisibility = 0.55,
     kneeRange = null, // the range that belongs beside a knee angle
+    focusJoint = null, // the joint being practised; the other labels are drawn smaller and later
   } = {}) {
     if (!landmarks || !angles) return;
 
     ctx.save();
     const placed = [];
     const area = visibleArea(ctx.canvas, canvasWidth, canvasHeight);
-    const fontSize = Math.max(11, 14 * scale);
-    ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    const baseScale = scale;
+    const inFocus = def => !focusJoint || def.key.endsWith(focusJoint);
+    // The practised joint picks its place first, so other labels move out of its way.
+    const order = [...ANGLE_DEFINITIONS].sort((a, b) => Number(inFocus(b)) - Number(inFocus(a)));
 
-    for (const def of ANGLE_DEFINITIONS) {
+    for (const def of order) {
+      const focused = inFocus(def);
+      const scale = focused ? baseScale : baseScale * 0.75;
+      const fontSize = Math.max(11, 14 * scale);
+      ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
       const angle = angles[def.key];
       const tilt = freeTracking && def.key.endsWith('Shoulder') &&
         measuredTriplet(landmarks,{...def,to:def.joint},minVisibility)
@@ -153,13 +160,13 @@ export class AngleArcRenderer {
       start = Math.max(area.top + 6, Math.min(area.bottom - boxHeight - 6, start));
       const y = [0, 1, -1, 2, -2].map(step => start + step * (boxHeight + 2 * scale))
         .find(top => top >= area.top + 6 && top + boxHeight <= area.bottom - 5.99 &&
-          placed.every(b => x + boxWidth <= b.x || b.x + b.width <= x || Math.abs(b.y - top) >= boxHeight));
+          placed.every(b => x + boxWidth <= b.x || b.x + b.width <= x || top + boxHeight <= b.y || b.y + b.height <= top));
       if (y === undefined || boxWidth > area.right - area.left - 12) continue;
-      placed.push({ x, y, width: boxWidth });
+      placed.push({ x, y, width: boxWidth, height: boxHeight });
 
       // Dark translucent pill badge
       ctx.fillStyle = highContrast ? '#000' : 'rgba(7, 18, 32, 0.88)';
-      ctx.strokeStyle = highContrast ? '#ffed65' : 'rgba(120, 245, 222, 0.65)';
+      ctx.strokeStyle = highContrast ? '#ffed65' : focused ? 'rgba(120, 245, 222, 0.65)' : 'rgba(160, 180, 200, 0.35)';
       ctx.lineWidth = Math.max(1, scale);
 
       ctx.beginPath();
@@ -168,7 +175,7 @@ export class AngleArcRenderer {
       ctx.stroke();
 
       // Text label
-      ctx.fillStyle = highContrast ? '#ffed65' : '#a6ffe9';
+      ctx.fillStyle = highContrast ? '#ffed65' : focused ? '#a6ffe9' : '#c5d2e0';
       ctx.fillText(text, x + padX, y + boxHeight - padY - 1);
     }
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deriveGuidedRom, practiceTarget, GuidedRomController } from '../src/ui/guided-rom.mjs';
+import { deriveGuidedRom, practiceTarget, scalePositions, GuidedRomController } from '../src/ui/guided-rom.mjs';
 
 function landmarks() {
   return Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.95, presence: 0.95 }));
@@ -165,4 +165,11 @@ test('controller exercise switch cannot reuse the previous exercise peak', () =>
   assert.equal(nodes.get('guided-target').value, '');
   assert.equal(nodes.get('guided-best').textContent, '—');
   assert.equal(nodes.get('guided-current').textContent, '—');
+});
+
+test('the dial and range bar place the angle, its range and the target on one 0 to 180 degree scale', () => {
+  assert.deepEqual(scalePositions({ value: 90, rangeDeg: 45, target: 135 }), { value: .5, band: [.25, .75], target: .75 });
+  assert.deepEqual(scalePositions({ value: 18, rangeDeg: 36 }).band, [0, .3]); // cut at the end of the scale
+  assert.deepEqual(scalePositions({ value: 90, rangeDeg: null }), { value: .5, band: null, target: null }); // an unknown range draws no band
+  assert.deepEqual(scalePositions(), { value: null, band: null, target: null });
 });

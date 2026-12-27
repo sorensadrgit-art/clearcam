@@ -163,30 +163,39 @@ The AI component is **pose estimation**: predicting where body landmarks appear 
 
 ## 4. The live interface and every control
 
-The app uses a dark, motion-focused interface. Its main screen has a large **Live Canvas** and a **Live Telemetry** column.
+One dark theme with fixed colour roles: mint is live or primary, amber is a warning, lavender on the page is your practice target. Text on the page is 12 px or larger.
+
+The order is the same on every screen: movement, camera, reading, coaching cue, target, then **Display and setup**.
 
 ### Top bar
 
-- **KineLab / Motion 2.0:** Application identity and home.
-- **LOCAL PROCESSING:** Indicates that analysis is designed to run in the browser; downloading model assets still requires network access on first use.
-- **SESSIONS + count:** Opens or closes the saved-session analytics area; the count reflects entries in local browser storage.
-- **SETTINGS:** Opens the five-section Studio Settings dialog.
+- **KineLab:** Application identity and home. **Motion / Anatomy** switches module where Anatomy is enabled.
+- **Sessions + count:** Opens or closes the saved-session area; the count reflects entries in local browser storage. On phones this is an icon.
+- **Settings:** Opens the five-section Studio Settings dialog. On phones this is an icon.
 
-### Live canvas
+### The reading: angle and range together
 
-- **Video preview:** The incoming picture from the selected camera.
-- **Pose canvas:** Transparent rendering layer placed over that picture.
-- **Empty state:** Setup instructions shown when the camera is not active.
-- **Status chip:** OFFLINE/LIVE and tracking feedback.
-- **Tracking HUD:** STANDBY, TRACKING, PARTIAL, or NO POSE depending on recognized landmark coverage.
-- **Performance HUD:** Inference FPS, active model, last model-call latency, E2E camera→overlay latency (p50), render FPS, and camera frames the page missed.
-- **Overlay legend:** Reminds the user that the interface works with 33 body landmarks, smoothing, and an automatic choice of 2D or 3D angles.
+A live knee angle is never shown without its range. The range is `±35°` when it is known and `Range unknown` when it is not. It has the same colour as the angle and is about half its size.
+
+- **Computers (wider than 900 px):** a dial from 0° to 180°. The dot is the angle, the band is the range, and the lavender mark is your target. An unknown range draws no band.
+- **Phones and tablets (900 px or narrower, and phones on their side):** a readout joined to the picture, with the same scale as a bar.
+- **Angle size** and **High contrast** in Display and setup change both.
+
+### Camera area
+
+- **Before the camera is on:** setup instructions, a starting state, or the reason the camera did not start.
+- **Pose canvas:** the skeleton and joint labels. When a movement is selected, the joint you practise has the largest label.
+- **Tracking status:** one line over the picture. On phones it appears only when something needs fixing.
+- **OFFLINE / STARTING / LIVE** and the red **REC** timer sit above the picture.
+- **Diagnostics** (tracking state, inference FPS, active model, latency, dropped frames) are in **Camera & tracking options**.
 
 ### Capture buttons
 
+On phones, Stop, Flip and Record stay in a bar at the bottom of the screen while the camera is on.
+
 | Control | What it does | Important detail |
 | --- | --- | --- |
-| **Start camera** | Requests permission, starts video, loads the tracker, and begins inference | Requires a supported secure browser context |
+| **Start ROM session** | Requests permission, starts video, loads the tracker, and begins inference | Requires a supported secure browser context. Hidden while live |
 | **Stop** | Stops camera tracks, closes the model, cancels the loop, and clears the overlay | If motion-data recording is active, it ends that recording |
 | **Flip** | Changes preferred front/rear facing mode | Stops and restarts capture; result depends on actual device cameras |
 | **Record / Stop REC** | Starts or finishes recording of the movement data **and the camera video** | Both stay in this browser. The video shows the person |
@@ -401,7 +410,7 @@ Browser storage is **not an encrypted vault**. Anyone with appropriate access to
 
 ### Sessions drawer and replay
 
-Open **SESSIONS**, choose a saved item and select **Load & Inspect**:
+Open **Sessions**. The player and comparison appear only when there is something to play or compare. Choose a saved item and select **Load & Inspect**:
 
 - Play/pause a recorded skeletal sequence.
 - Scrub through its frame timeline.
@@ -468,7 +477,7 @@ On Windows, `python` or `py` may be the available launcher instead of `python3`.
 
 `serve.py` binds to `127.0.0.1` so the app directory is not exposed on your network. To reach it from another device, pass `--host 0.0.0.0`; note that browsers only allow camera access over HTTPS or `localhost`, so a phone on plain-HTTP LAN will not get the camera.
 
-Open **http://localhost:4173**, select an exercise, press **Start camera**, and approve the browser permission request. The first model download may take longer than subsequent starts.
+Open **http://localhost:4173**, select an exercise, press **Start ROM session**, and approve the browser permission request. The first model download may take longer than subsequent starts.
 
 **Note:** This runs KineLab only. To run the original Clearcam NVR, follow the repository's root [README](../../README.md); it uses a separate Python process and port.
 
@@ -486,7 +495,7 @@ A plain LAN URL such as `http://192.168.1.50:4173` is generally **not** consider
 2. Open the KineLab static app on a secure address.
 3. Select **Squat** or **Free Tracking**.
 4. For squats, choose Full: it is the only model with a tested range (`±35°`). On the same lab clips Heavy was further off (13.7° against 9.4° for the worst knee) and often lost the far knee.
-5. Press **Start camera** and grant video permission.
+5. Press **Start ROM session** and grant video permission.
 6. Confirm the skeleton appears and the HUD reports tracking.
 7. Move gently through a few test repetitions. Watch the joint labels and movement-phase feedback.
 8. Open **Settings** to adjust smoothing, overlays and confidence.

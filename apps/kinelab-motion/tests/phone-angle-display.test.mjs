@@ -21,6 +21,23 @@ test('crowded knees stay in view without overlapping badges', () => {
   assert.ok(boxes[1][1] >= boxes[0][1] + boxes[0][3]);
 });
 
+test('the practised joint is labelled first and larger; without one, every label is equal', () => {
+  const draw = focusJoint => {
+    const labels = [];
+    const ctx = { save(){}, restore(){}, measureText: () => ({width: 44}), beginPath(){}, fill(){}, stroke(){},
+      roundRect(){}, fillText(text){ labels.push([text, parseFloat(this.font.split(' ')[1])]); } };
+    AngleArcRenderer.drawLabels(ctx, Array.from({length: 33}, (_, i) => ({x: i * 200, y: 200, visibility: 1})),
+      {leftKnee: 90, leftHip: 100, leftElbow: 110}, p => p, 9000, 900, {scale: 2, focusJoint, kneeRange: {short: '±35°'}});
+    return labels;
+  };
+  const focused = draw('Knee'), equal = draw(null);
+  assert.equal(focused.length, 3);
+  assert.equal(focused[0][0], '90° ±35°');
+  assert.ok(focused.slice(1).every(([, size]) => size < focused[0][1]));
+  assert.equal(new Set(equal.map(([, size]) => size)).size, 1);
+  assert.equal(equal[0][1], focused[0][1]);
+});
+
 test('large phone arcs stay inside short projected limb segments', () => {
   const radii = [];
   const ctx = { save(){}, restore(){}, beginPath(){}, moveTo(){}, arc(x,y,r){radii.push(r);},
